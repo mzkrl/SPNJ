@@ -86,6 +86,13 @@ INSERT INTO peminjaman (id, fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_s
   ('15151515-1515-4151-8151-151515151515', '77777777-7777-4777-8777-777777777777', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '2026-11-28', '13:00', '15:00', 'Latihan paduan suara', 25, 'disetujui', '44444444-4444-4444-8444-444444444444', now())
 ON CONFLICT DO NOTHING;
 
+-- 1 event publikasi (Aula, Sabtu 2026-11-28 16.00–18.00 WIB) — HARUS sebelum
+-- room_reservations di bawah (FK event_id). Sebelumnya event di-insert
+-- SETELAH reservasi sehingga seed gagal FK saat dijalankan (diperbaiki 25 Nov 2026, local).
+INSERT INTO event (id, judul, deskripsi, penyelenggara_id, ruangan_id, lokasi_teks, tanggal, jam_mulai, jam_selesai, kuota, status) VALUES
+  ('20202020-2020-4202-8202-020202020202', 'Workshop Public Speaking', 'Latihan berbicara di depan umum untuk mahasiswa baru.', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', '77777777-7777-4777-8777-777777777777', 'Aula Utama', '2026-11-28', '16:00', '18:00', 50, 'publikasi')
+ON CONFLICT DO NOTHING;
+
 -- Reservasi ruangan untuk 2 pertemuan kuliah + peminjaman + event di bawah.
 -- Slot tidak tumpang tindih (EXCLUDE 002 menolak bila bentrok).
 INSERT INTO room_reservations (id, room_id, start_at, end_at, status, peminjaman_id, event_id, class_session_id) VALUES
@@ -95,11 +102,7 @@ INSERT INTO room_reservations (id, room_id, start_at, end_at, status, peminjaman
   ('19191919-1919-4191-8191-191919191919', '77777777-7777-4777-8777-777777777777', '2026-11-28T16:00:00+07:00', '2026-11-28T18:00:00+07:00', 'disetujui', NULL, '20202020-2020-4202-8202-020202020202', NULL)
 ON CONFLICT DO NOTHING;
 
--- 1 event publikasi (Aula, Sabtu 2026-11-28 16.00–18.00 WIB) + 1 registrasi.
-INSERT INTO event (id, judul, deskripsi, penyelenggara_id, ruangan_id, lokasi_teks, tanggal, jam_mulai, jam_selesai, kuota, status) VALUES
-  ('20202020-2020-4202-8202-020202020202', 'Workshop Public Speaking', 'Latihan berbicara di depan umum untuk mahasiswa baru.', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', '77777777-7777-4777-8777-777777777777', 'Aula Utama', '2026-11-28', '16:00', '18:00', 50, 'publikasi')
-ON CONFLICT DO NOTHING;
-
+-- 1 registrasi event.
 INSERT INTO registrasi_event (id, event_id, mahasiswa_id, status) VALUES
   ('21212121-2121-4212-8212-212121212121', '20202020-2020-4202-8202-020202020202', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'terdaftar')
 ON CONFLICT DO NOTHING;
