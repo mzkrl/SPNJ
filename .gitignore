@@ -20,3 +20,6 @@ Thumbs.db
 
 # Uploads lokal (jangan commit file demo)
 uploads/
+
+# Data runtime MinIO lokal (jangan commit — dibuat saat server jalan)
+local/minio-data/
