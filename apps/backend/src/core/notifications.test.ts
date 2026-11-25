@@ -36,6 +36,12 @@ function createFakeTx(routes: Route[]) {
     }
     return []
   }) as unknown as Tx
+  // core/audit.ts assertTransaction menuntut tx membawa `.savepoint`
+  // (tanda client dari sql.begin); fake ini memodelkan client transaksi,
+  // jadi savepoint ikut dimodelkan (rekonsiliasi 25 Nov 2026 — sebelumnya
+  // changeLaporanStatus -> publishStatusChange -> writeAudit melempar di
+  // sini karena fake tidak punya savepoint).
+  ;(tx as unknown as Record<string, unknown>).savepoint = async (fn: (t: unknown) => unknown) => fn(tx)
   return { tx, calls }
 }
 
@@ -91,7 +97,7 @@ describe('event domain -> notifikasi tertulis (L4, P0-05)', () => {
     ])
     await dispatchDomainEvent(tx, {
       type: 'LaporanStatusBerubah',
-      laporanId: 'lap-1',
+      laporanId: '22222222-2222-4222-8222-222222222222',
       statusLama: 'diajukan',
       statusBaru: 'diverifikasi',
       lokasi: 'Lab 3',
@@ -140,8 +146,8 @@ describe('event domain -> notifikasi tertulis (L4, P0-05)', () => {
 
 describe('C104 — perubahan status laporan (gerbang keras)', () => {
   const base = {
-    laporanId: 'lap-1',
-    penulisId: 'admin-1',
+    laporanId: '22222222-2222-4222-8222-222222222222',
+    penulisId: '11111111-1111-4111-8111-111111111111',
     penulisNama: 'Bu Sari',
     actorRole: 'admin_jurusan' as const,
   }
@@ -164,7 +170,7 @@ describe('C104 — perubahan status laporan (gerbang keras)', () => {
     const { tx, calls } = createFakeTx([
       {
         match: 'FROM laporan WHERE id',
-        rows: [{ id: 'lap-1', status: 'diajukan', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: null }],
+        rows: [{ id: '22222222-2222-4222-8222-222222222222', status: 'diajukan', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: null }],
       },
       { match: 'FROM laporan l JOIN mahasiswa', rows: [{ user_id: 'user-pelapor' }] },
     ])
@@ -173,7 +179,7 @@ describe('C104 — perubahan status laporan (gerbang keras)', () => {
       statusBaru: 'diverifikasi',
       pesan: 'Laporan diterima, sedang dicek ke Lab 3.',
     })
-    expect(res).toEqual({ laporan_id: 'lap-1', status_lama: 'diajukan', status_baru: 'diverifikasi' })
+    expect(res).toEqual({ laporan_id: '22222222-2222-4222-8222-222222222222', status_lama: 'diajukan', status_baru: 'diverifikasi' })
     expect(has(calls, 'UPDATE laporan')).toBe(true)
     expect(has(calls, 'INSERT INTO laporan_update')).toBe(true)
     expect(has(calls, 'INSERT INTO audit_log')).toBe(true)
@@ -194,7 +200,7 @@ describe('C104 — perubahan status laporan (gerbang keras)', () => {
     const { tx, calls } = createFakeTx([
       {
         match: 'FROM laporan WHERE id',
-        rows: [{ id: 'lap-1', status: 'selesai', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: 'staf-1' }],
+        rows: [{ id: '22222222-2222-4222-8222-222222222222', status: 'selesai', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: 'staf-1' }],
       },
     ])
     let err: unknown
@@ -213,7 +219,7 @@ describe('C104 — perubahan status laporan (gerbang keras)', () => {
     const { tx, calls } = createFakeTx([
       {
         match: 'FROM laporan WHERE id',
-        rows: [{ id: 'lap-1', status: 'diajukan', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: null }],
+        rows: [{ id: '22222222-2222-4222-8222-222222222222', status: 'diajukan', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: null }],
       },
     ])
     let err: unknown
@@ -230,7 +236,7 @@ describe('C104 — perubahan status laporan (gerbang keras)', () => {
     const { tx, calls } = createFakeTx([
       {
         match: 'FROM laporan WHERE id',
-        rows: [{ id: 'lap-1', status: 'diverifikasi', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: null }],
+        rows: [{ id: '22222222-2222-4222-8222-222222222222', status: 'diverifikasi', lokasi: 'Lab 3', pelapor_id: 'pel-1', petugas_id: null }],
       },
     ])
     let err: unknown

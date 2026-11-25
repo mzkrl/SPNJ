@@ -52,34 +52,47 @@ const RESET_TABLES = [
 ]
 
 export const seedAdmin = new Elysia({ name: 'seed-admin', prefix: '/api/v1/admin/seed' })
-  .onBeforeHandle(({ headers, status, request }) => {
-    // status() TIDAK lewat onError global — request_id top-level
-    // (observabilitas §2.3.2) disertakan manual (lihat core/auth.ts).
-    const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
-    if (!env.allowSeedReset)
-      return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' }, request_id: reqId })
-    const got = headers['x-api-key']
-    if (!got || !timingSafeEqual(sha(got), EXPECTED)) {
-      return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' }, request_id: reqId })
-    }
-  })
+  // PENTING (bug ditemukan 25 Nov 2026, rekonsiliasi): cek key ini HARUS
+  // `beforeHandle` DI ROUTE, BUKAN `.onBeforeHandle` di plugin. Hook
+  // plugin-level "bocor" ke semua route parent yang didaftarkan SETELAH
+  // `.use(seedAdmin)` (aturan hook Elysia 2 rc.4 — dibuktikan empiris:
+  // seedAdmin + authRoutes -> login 404; authRoutes + seedAdmin -> 401) —
+  // karena ALLOW_SEED_RESET mati / tanpa x-api-key, hook itu 404 untuk
+  // SEMUA route modul + login, bukan hanya /reset. Route-level beforeHandle
+  // hanya jalan untuk /reset; urutan .use() di app.ts tidak lagi penting.
   // TANPA schema body/headers — lihat butir 4 di atas.
-  .post('/reset', { detail: { hide: true } }, async ({ status }) =>
-    getSql().begin(async (tx) => {
-      const [{ ok }] = (await tx`SELECT pg_try_advisory_xact_lock(42) AS ok`) as Array<{ ok: boolean }>
-      if (!ok) return status(409, { error: { code: 'CONFLICT_DETECTED', message: 'Reset sedang berjalan' } })
-      // TRUNCATE daftar tetap — audit_log TIDAK disentuh.
-      await tx.unsafe(`TRUNCATE ${RESET_TABLES.join(', ')} RESTART IDENTITY CASCADE`)
-      // TODO(Sprint 1): jalankan runSeed(tx) — isi data demo dari db/seed.sql.
-      await writeAudit(tx as never, {
-        actorId: null,
-        actorName: 'system',
-        actorRole: 'system',
-        action: 'SEED_RESET',
-        entityType: 'system',
-        entityId: null,
-      })
-      return { ok: true }
-    }),
+  .post(
+    '/reset',
+    {
+      detail: { hide: true },
+      beforeHandle: ({ headers, status, request }) => {
+        // status() TIDAK lewat onError global — request_id top-level
+        // (observabilitas §2.3.2) disertakan manual (lihat core/auth.ts).
+        const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+        if (!env.allowSeedReset)
+          return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' }, request_id: reqId })
+        const got = headers['x-api-key']
+        if (!got || !timingSafeEqual(sha(got), EXPECTED)) {
+          return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' }, request_id: reqId })
+        }
+      },
+    },
+    async ({ status }) =>
+      getSql().begin(async (tx) => {
+        const [{ ok }] = (await tx`SELECT pg_try_advisory_xact_lock(42) AS ok`) as Array<{ ok: boolean }>
+        if (!ok) return status(409, { error: { code: 'CONFLICT_DETECTED', message: 'Reset sedang berjalan' } })
+        // TRUNCATE daftar tetap — audit_log TIDAK disentuh.
+        await tx.unsafe(`TRUNCATE ${RESET_TABLES.join(', ')} RESTART IDENTITY CASCADE`)
+        // TODO(Sprint 1): jalankan runSeed(tx) — isi data demo dari db/seed.sql.
+        await writeAudit(tx as never, {
+          actorId: null,
+          actorName: 'system',
+          actorRole: 'system',
+          action: 'SEED_RESET',
+          entityType: 'system',
+          entityId: null,
+        })
+        return { ok: true }
+      }),
   )
   .as('plugin')

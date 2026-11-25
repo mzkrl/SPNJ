@@ -44,6 +44,7 @@ const metricsRouteExists = routePaths.has('GET /api/v1/admin/metrics')
 let roomId: string | null = null
 let roomResTableExists = false
 let auditRowId: string | null = null
+let eventFixtureId: string | null = null
 if (dbAvailable) {
   try {
     const sql = getSql()
@@ -53,12 +54,41 @@ if (dbAvailable) {
     roomId = (room as { id: string } | undefined)?.id ?? null
     const [a] = await sql`SELECT id FROM audit_log LIMIT 1`
     auditRowId = (a as { id: string } | undefined)?.id ?? null
+    // Fixture MILIK test ini (idempotent, ON CONFLICT DO NOTHING) supaya
+    // test EXCLUDE + skenario 6 mandiri — TIDAK bergantung pada fixture
+    // file test lain (bun test menjalankan file paralel; urutan tidak
+    // dijamin) dan TIDAK memakai seed (DB test harus tetap schema-only).
+    // room_reservations mensyaratkan TEPAT SATU FK terisi (CHECK
+    // num_nonnulls=1, 23514) — event adalah rantai FK terpendek
+    // (users -> event); class_session butuh rantai jadwal_kuliah penuh.
+    const FIXTURE_USER_ID = '88888888-8888-4888-8888-888888888888'
+    const FIXTURE_EVENT_ID = '99999999-9999-4999-8999-999999999999'
+    await sql`
+      INSERT INTO users (id, nama, email, password_hash, role_aktif)
+      VALUES (${FIXTURE_USER_ID}, 'Uji Keamanan', 'security-fixture@demo.pnj.ac.id',
+              '$2b$10$lz7XNIb5iQVoGC/uhBRuDua.K/N2vWaiafDzrlHTH7FNi1pfe5Aie', 'panitia_event')
+      ON CONFLICT DO NOTHING`
+    await sql`
+      INSERT INTO event (id, judul, penyelenggara_id, tanggal, jam_mulai, jam_selesai, kuota, status)
+      VALUES (${FIXTURE_EVENT_ID}, 'Event Uji Keamanan', ${FIXTURE_USER_ID},
+              '2026-11-28', '08:00:00', '12:00:00', 10, 'publikasi')
+      ON CONFLICT DO NOTHING`
+    eventFixtureId = FIXTURE_EVENT_ID
+    if (!roomId) {
+      await sql`
+        INSERT INTO fasilitas (id, kode, nama, jenis, kapasitas, status)
+        VALUES ('77777777-7777-4777-8777-777777777777', 'SEC-TEST', 'Ruang Uji Keamanan', 'ruang_kelas', 30, 'tersedia')
+        ON CONFLICT DO NOTHING`
+      const [room2] = await sql`SELECT id FROM fasilitas WHERE kode = 'SEC-TEST'`
+      roomId = (room2 as { id: string } | undefined)?.id ?? null
+    }
   } catch {
     // DB menjawab ping tapi query gagal (mis. skema belum diterapkan) —
     // test DB tetap SKIP; alasannya dicatat di bawah lewat flag.
     roomId = null
     roomResTableExists = false
     auditRowId = null
+    eventFixtureId = null
   }
 }
 if (!dbAvailable) console.log('[security.test] DB tidak terjangkau — test berlabel DB di-SKIP (menunggu Sprint 0 langkah 4–5).')
@@ -68,7 +98,7 @@ if (!loginRouteExists) console.log('[security.test] POST /api/v1/auth/login belu
 const canRunRoleFlow = loginRouteExists && metricsRouteExists && dbAvailable && Boolean(Bun.env.DEMO_PASSWORD)
 const canRunLockoutFlow = loginRouteExists && dbAvailable
 const canRunAuditTest = dbAvailable && auditRowId !== null
-const canRunBookingTest = dbAvailable && roomResTableExists && roomId !== null
+const canRunBookingTest = dbAvailable && roomResTableExists && roomId !== null && eventFixtureId !== null
 
 const req = (path: string, init?: RequestInit) => app.handle(new Request(`http://localhost${path}`, init))
 async function loginJson(email: string, password: string) {
@@ -80,22 +110,13 @@ async function loginJson(email: string, password: string) {
 }
 
 // ---------- 1. Tanpa token -> 401 (P0-02; panduan §5 langkah 9) ----------
-// MERAH saat ini dengan sengaja: 5 stub modul belum memakai guard (Sprint 1).
+// DULU: 5 route stub modul (/_stub) diasert 401 di sini ("MERAH dengan
+// sengaja" — stub belum memakai guard). Stub itu SUDAH DIGANTI modul asli
+// di Sprint 0, jadi route /_stub TIDAK ADA lagi (404, bukan 401) dan
+// skenario ini DIHAPUS (rekonsiliasi 25 Nov 2026). Cakupan P0-02 pindah ke
+// src/test/default-deny.test.ts (loop SEMUA route non-whitelist -> 401,
+// saat ini HIJAU). Yang tersisa di sini hanya kontrol whitelist.
 describe('1 — tanpa token -> 401 (P0-02)', () => {
-  const guardedStubs = [
-    '/api/v1/academic/_stub',
-    '/api/v1/facility/_stub',
-    '/api/v1/complaint/_stub',
-    '/api/v1/organization/_stub',
-    '/api/v1/event/_stub',
-  ]
-  for (const path of guardedStubs) {
-    test(`GET ${path} tanpa token -> 401`, async () => {
-      const res = await req(path)
-      expect(res.status).toBe(401)
-    })
-  }
-
   test('kontrol: GET /api/v1/health tanpa token tetap 200 (whitelist)', async () => {
     const res = await req('/api/v1/health')
     expect(res.status).toBe(200)
@@ -216,6 +237,7 @@ describe('6 — booking bentrok -> 409 (P0-04)', () => {
       try {
         await createReservation({
           roomId: roomId as string,
+          eventId: eventFixtureId as string,
           startAt: new Date(`${day}T10:00:00+07:00`),
           endAt: new Date(`${day}T11:00:00+07:00`),
         })
@@ -223,6 +245,7 @@ describe('6 — booking bentrok -> 409 (P0-04)', () => {
         try {
           await createReservation({
             roomId: roomId as string,
+          eventId: eventFixtureId as string,
             startAt: new Date(`${day}T10:30:00+07:00`),
             endAt: new Date(`${day}T11:30:00+07:00`),
           })
@@ -289,8 +312,8 @@ describe('EXCLUDE — Gate 2 panduan §5.1 (paralel + bersebelahan)', () => {
       const slot = { startAt: new Date(`${day}T08:00:00+07:00`), endAt: new Date(`${day}T10:00:00+07:00`) }
       try {
         const results = await Promise.allSettled([
-          createReservation({ roomId: roomId as string, ...slot }),
-          createReservation({ roomId: roomId as string, ...slot }),
+          createReservation({ roomId: roomId as string, eventId: eventFixtureId as string, ...slot }),
+          createReservation({ roomId: roomId as string, eventId: eventFixtureId as string, ...slot }),
         ])
         const ok = results.filter((r) => r.status === 'fulfilled').length
         const conflicts = results.filter(
@@ -311,11 +334,13 @@ describe('EXCLUDE — Gate 2 panduan §5.1 (paralel + bersebelahan)', () => {
       try {
         const a = await createReservation({
           roomId: roomId as string,
+          eventId: eventFixtureId as string,
           startAt: new Date(`${day}T10:00:00+07:00`),
           endAt: new Date(`${day}T11:00:00+07:00`),
         })
         const b = await createReservation({
           roomId: roomId as string,
+          eventId: eventFixtureId as string,
           startAt: new Date(`${day}T11:00:00+07:00`),
           endAt: new Date(`${day}T12:00:00+07:00`),
         })

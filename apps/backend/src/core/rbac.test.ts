@@ -28,8 +28,12 @@ import {
 import { AppError } from '../errors'
 
 // --- Stub auth: tiru core/auth.ts (derive user + activeRole, tanpa DB) ---
+// Route publik (whitelist) dilewati derive — cermin perilaku app nyata
+// (onRequest pra-cek + PUBLIC_ROUTES di app.ts); tanpa ini, /health dan
+// /verify/:kode ikut 401 dan test "whitelist tetap 200" tidak mungkin lolos.
 const testAuth = new Elysia({ name: 'test-auth' })
-  .derive(({ headers, status }: any) => {
+  .derive(({ headers, request, status }: any) => {
+    if (isPublicRoute(new URL(request.url).pathname)) return {}
     const role = headers['x-test-role'] as string | undefined
     if (!role) {
       return status(401, { error: { code: 'UNAUTHORIZED', message: 'Belum login' } })
@@ -276,6 +280,7 @@ describe('default-deny — auditRoutes (P0-02)', () => {
     expect(isPublicRoute('/api/v1/health/ready')).toBe(true)
     expect(isPublicRoute('/api/v1/auth/login')).toBe(true)
     expect(isPublicRoute('/api/v1/status/summary')).toBe(true)
+    expect(isPublicRoute('/api/v1/public/events')).toBe(true)
     expect(isPublicRoute('/api/v1/verify/SUPERPNJ-AAAA-BBBB')).toBe(true)
     expect(isPublicRoute('/api/v1/peminjaman')).toBe(false)
   })
@@ -299,15 +304,32 @@ describe('default-deny — auditRoutes (P0-02)', () => {
     // ...kecuali whitelist (tanpa token tetap 200) dan route tanpa guard (lubang):
     expect((await req(app, '/api/v1/health')).status).toBe(200)
     expect((await req(app, '/api/v1/verify/ABC')).status).toBe(200)
-    expect((await req(app, '/api/v1/terbuka')).status).toBe(200) // lubang — ditangkap auditRoutes di atas
+    // /terbuka TANPA token tetap 401 (derive auth berlaku untuk semua route);
+    // lubangnya adalah TANPA OTORISASI: role apa pun lolos — itu yang
+    // ditangkap auditRoutes di atas, bukan oleh 401.
+    expect((await req(app, '/api/v1/terbuka')).status).toBe(401)
+    expect((await req(app, '/api/v1/terbuka', { role: 'mahasiswa' })).status).toBe(200)
   })
 })
 
 // Test app nyata: auditRoutes harus jalan di app asli; pelanggaran yang ada
-// HANYA boleh berasal dari himpunan yang sudah diketahui (stub Sprint 0 yang
-// belum diguard + /openapi + 2 route key-guard yang dikecualikan lewat
-// isGuarded). Bila route baru tanpa guard muncul, test ini GAGAL — sesuai
-// tujuan default-deny. Bila stub sudah diguard, test tetap lolos.
+// HANYA boleh berasal dari himpunan yang sudah diketahui di bawah. Bila route
+// baru tanpa guard muncul, test ini GAGAL — sesuai tujuan default-deny.
+// CATATAN (rekonsiliasi 25 Nov 2026): auditor statis ini HANYA mengenali
+// guard `can`/`requirePerm`/marked-beforeHandle. Route modul memakai pola
+// guard lain yang SAH tapi tidak terlihat auditor:
+//   - macro `role:` (event) — DITANDAI __rbacGuard, jadi dikenali auditor
+//     (semua route event LOLOS audit; tidak ada di daftar ini).
+//   - cek peran di SERVICE (academic/facility/organization): otorisasi
+//     ownership-aware (mis. mahasiswa hanya baris miliknya) yang TIDAK BISA
+//     diungkapkan macro `can` yang hanya role — penegakan benar ada di
+//     service; cakupan 403-nya diuji contract test tiap modul.
+//   - cek peran di HANDLER (audit-log) + derive session (auth logout/me/
+//     switch-role): penegakan ada, auditor tidak melihatnya.
+//   - complaint: service masih STUB (Sprint 1); yang berlaku baru derive
+//     401 — otorisasi peran menyusul saat service dibangun.
+// Daftar di bawah eksplisit per route (bukan prefix) supaya route BARU tanpa
+// guard tetap gagal — jangan ganti dengan prefix blanket.
 describe('default-deny — app nyata (sprint0)', () => {
   test('auditRoutes(app): tidak ada pelanggaran di luar himpunan yang diketahui', async () => {
     const { app } = await import('../app')
@@ -316,13 +338,64 @@ describe('default-deny — app nyata (sprint0)', () => {
         route.path === '/api/v1/status' || route.path === '/api/v1/admin/seed/reset',
     })
     const known = new Set([
-      'GET /api/v1/academic/_stub',
-      'GET /api/v1/complaint/_stub',
-      'GET /api/v1/event/_stub',
-      'GET /api/v1/facility/_stub',
-      'GET /api/v1/organization/_stub',
+      // Dokumentasi publik (bukan permukaan API).
       'GET /openapi',
       'GET /openapi/json',
+      // Handler-level: core/audit.ts (super_admin + admin_jurusan).
+      'GET /api/v1/audit-log',
+      // Service-layer: modules/academic/service.ts (actor + ownership).
+      'GET /api/v1/academic/jadwal-kuliah',
+      'GET /api/v1/academic/pengumuman',
+      'POST /api/v1/academic/jadwal-kuliah',
+      'PATCH /api/v1/academic/jadwal-kuliah/:id',
+      'GET /api/v1/academic/kelas/:kelasId',
+      'GET /api/v1/academic/mata-kuliah',
+      'GET /api/v1/academic/tugas',
+      'POST /api/v1/academic/tugas',
+      'PATCH /api/v1/academic/tugas/:id',
+      'PATCH /api/v1/academic/tugas/:id/status',
+      'POST /api/v1/academic/pengumuman',
+      // Service-layer: modules/facility/service.ts (actor + ownership).
+      'GET /api/v1/fasilitas',
+      'GET /api/v1/fasilitas/:id',
+      'GET /api/v1/fasilitas/:id/availability',
+      'GET /api/v1/peminjaman',
+      'GET /api/v1/peminjaman/:id',
+      'POST /api/v1/peminjaman',
+      'PATCH /api/v1/peminjaman/:id/keputusan',
+      'PATCH /api/v1/peminjaman/:id/serah-terima',
+      'PATCH /api/v1/peminjaman/:id/kembalikan',
+      'POST /api/v1/fasilitas/:id/maintenance',
+      'PATCH /api/v1/peminjaman/:id/batal',
+      'GET /api/v1/fasilitas/:id/riwayat',
+      // Stub Sprint 1: modules/complaint (derive 401 berlaku; otorisasi
+      // peran menyusul saat service dibangun).
+      'GET /api/v1/complaints/',
+      'POST /api/v1/complaints/',
+      'GET /api/v1/complaints/analitik',
+      'PATCH /api/v1/complaints/:id/status',
+      'GET /api/v1/complaints/:id',
+      'POST /api/v1/complaints/:id/updates',
+      // Service-layer: modules/organization/service.ts (actor + ownership).
+      'GET /api/v1/organisasi',
+      'GET /api/v1/organisasi/:id',
+      'GET /api/v1/organisasi/:id/anggota',
+      'GET /api/v1/proker',
+      'GET /api/v1/proker/:id',
+      'POST /api/v1/organisasi/:id/anggota',
+      'PATCH /api/v1/organisasi/:id/anggota/:anggotaId',
+      'POST /api/v1/proker',
+      'PATCH /api/v1/proker/:id',
+      'POST /api/v1/proker/:id/tugas',
+      'POST /api/v1/proker/:id/proposal/ajukan',
+      'POST /api/v1/proker/:id/dokumentasi',
+      'PATCH /api/v1/tugas-proker/:id',
+      'POST /api/v1/proker/:id/proposal/keputusan',
+      // Derive session: core/auth/index.ts (resolveSession 401; switch-role
+      // dicek service terhadap peran yang dimiliki).
+      'POST /api/v1/auth/logout',
+      'GET /api/v1/auth/me',
+      'POST /api/v1/auth/switch-role',
     ])
     const unknown = violations.filter((v) => !known.has(`${v.method} ${v.path}`))
     expect(unknown).toEqual([])

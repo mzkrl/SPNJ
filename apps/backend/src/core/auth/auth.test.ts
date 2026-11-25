@@ -12,7 +12,7 @@ import { AppError } from '../../errors'
 import { sha256Hex } from '../crypto'
 import { createAuthPlugin } from './index'
 import { createPgStore } from './session'
-import { MAX_FAILED_LOGINS } from './service'
+import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS } from './service'
 import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext, UserRow } from './types'
 
 // ---------- Fake AuthStore (in-memory, semantik sama dengan Postgres) ----------
@@ -107,6 +107,31 @@ class FakeStore implements AuthStore {
     u.lockedUntil = justLocked ? new Date(Date.now() + 15 * 60 * 1000) : null
     return { justLocked, lockedUntil: u.lockedUntil }
   }
+
+  // ---- Lockout per identifier (A-03) — cermin PgStore, in-memory. ----
+  loginAttempts = new Map<string, { count: number; lockedUntil: Date | null }>()
+
+  async checkLoginLock(email: string) {
+    const r = this.loginAttempts.get(email.toLowerCase())
+    if (r?.lockedUntil && r.lockedUntil.getTime() > Date.now()) {
+      return { locked: true, retryAfterSec: Math.ceil((r.lockedUntil.getTime() - Date.now()) / 1000) }
+    }
+    return { locked: false }
+  }
+
+  async recordLoginFailureByEmail(email: string) {
+    const key = email.toLowerCase()
+    const r = this.loginAttempts.get(key) ?? { count: 0, lockedUntil: null }
+    r.count += 1
+    const justLocked = r.count >= MAX_FAILED_LOGINS
+    r.lockedUntil = justLocked ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000) : null
+    this.loginAttempts.set(key, r)
+    return justLocked
+  }
+
+  async clearLoginFailuresByEmail(email: string) {
+    this.loginAttempts.delete(email.toLowerCase())
+  }
 }
 
 class FakeAudit implements AuditSink {
@@ -141,8 +166,10 @@ async function buildApp() {
   const audit = new FakeAudit()
   const app = new Elysia()
     .onError(({ error, set }) => {
-      const status = error instanceof AppError ? error.status : (error as { status?: number })?.status === 422 ? 422 : 500
-      const code = error instanceof AppError ? error.code : status === 422 ? 'VALIDATION_ERROR' : 'INTERNAL_ERROR'
+      // Validasi body Elysia (status 422) dipetakan ke 400 VALIDATION_ERROR —
+      // kanonik OpenAPI §1.4 / panduan §4.2 (bukan 422 Elysia).
+      const status = error instanceof AppError ? error.status : (error as { status?: number })?.status === 422 ? 400 : 500
+      const code = error instanceof AppError ? error.code : status === 400 ? 'VALIDATION_ERROR' : 'INTERNAL_ERROR'
       set.status = status
       return { error: { code, message: error instanceof Error ? error.message : 'Terjadi kesalahan' } }
     })

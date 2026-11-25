@@ -100,13 +100,40 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
   const appOrigin = opts.appOrigin ?? env.appOrigin
 
   return new Elysia({ name: 'auth-routes', prefix: '/api/v1/auth' })
+    // Error mapping LOKAL (hanya untuk route plugin ini): Elysia default
+    // memetakan ValidationError request -> 422, sedangkan kanonik SuperPNJ
+    // (OpenAPI §1.4 + panduan §4.2) adalah VALIDATION_ERROR = 400. onError
+    // global app.ts sudah memetakan ini, TAPI plugin ini juga dipakai
+    // standalone di test (core/auth/auth.test.ts) tanpa onError global —
+    // tanpa mapping lokal, login body tidak lengkap 422 di test standalone.
+    // Error lain dikembalikan ke handler berikutnya (return undefined =
+    // lanjut ke onError global bila dipasang di app).
+    .onError(({ error, request, set }) => {
+      const errName = (error as Error)?.name
+      const errType = (error as { type?: unknown })?.type
+      if (errName === 'ValidationError' && errType !== 'response') {
+        const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+        set.status = 400
+        set.headers['x-request-id'] = reqId
+        return {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: error instanceof Error ? error.message : 'Data tidak valid',
+          },
+          request_id: reqId,
+        }
+      }
+      return undefined
+    })
     // CSRF (D-2): tolak POST yang Origin-nya tidak ada di allowlist.
     .onBeforeHandle(({ request, status }) => {
       if (request.method !== 'POST' || !appOrigin) return
       const origin = request.headers.get('origin')
       if (origin && origin !== appOrigin) {
+        const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
         return status(403, {
           error: { code: 'FORBIDDEN', message: 'Origin tidak diizinkan' },
+          request_id: reqId,
         })
       }
     })

@@ -422,6 +422,9 @@ export const PUBLIC_ROUTES = [
   '/api/v1/health/ready',
   '/api/v1/auth/login',
   '/api/v1/status/summary',
+  // Daftar event publik (landing page, tanpa login — lihat publicEventRoutes
+  // di modules/event; ditambahkan rekonsiliasi 25 Nov 2026).
+  '/api/v1/public/events',
 ] as const
 
 /** Prefix publik (pola `*`): verifikasi sertifikat publik + halaman publik. */
@@ -486,6 +489,8 @@ export function auditRoutes(
   const violations: AuditViolation[] = []
   for (const route of app.routes) {
     const path = route.path
+    // OPTIONS /* adalah preflight CORS (bukan route API) — bukan pelanggaran.
+    if (route.method === 'OPTIONS') continue
     if (isPublicRoute(path) || extraPublic.has(path)) continue
     if (routeHasRbacGuard(route)) continue
     if (opts.isGuarded?.(route)) continue

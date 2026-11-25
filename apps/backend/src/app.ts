@@ -18,6 +18,7 @@ import { bumpMetrics } from './core/health'
 import { health } from './core/health'
 import { auditLog } from './core/audit'
 import { seedAdmin } from './core/seed'
+import { authRoutes } from './core/auth/index'
 import { academicModule } from './modules/academic'
 import { facilityModule } from './modules/facility'
 import { complaintModule } from './modules/complaint'
@@ -243,5 +244,15 @@ export const app = new Elysia()
   .use(complaintModule)
   .use(organizationModule)
   .use(eventModule)
+  // Auth routes (login/logout/me/switch-role) — DITEMUKAN HILANG saat
+  // rekonsiliasi 25 Nov 2026: `authRoutes` tidak pernah .use() di app.ts
+  // (komentar di core/auth/index.ts bilang "Dipasang di app.ts" — tidak
+  // pernah terjadi), sehingga POST /api/v1/auth/login TIDAK ADA dan tidak
+  // ada yang bisa login lewat API. Diletakkan PALING AKHIR: derive auth
+  // dari plugin ini akan bocor ke route parent yang didaftarkan sesudahnya
+  // (lihat komentar urutan .use() di atas) — di akhir tidak ada lagi route
+  // parent sesudahnya, jadi tidak ada kebocoran. Login sendiri publik
+  // (PUBLIC_ROUTES di atas) sehingga pra-cek onRequest melewatinya.
+  .use(authRoutes)
 
 export type App = typeof app

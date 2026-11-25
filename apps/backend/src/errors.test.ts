@@ -22,7 +22,7 @@ const REQ_ID = 'req_test123456'
 
 describe('subclass AppError — status + kode OpenAPI §1.4', () => {
   const cases: Array<[AppError, number, ErrorCode, string]> = [
-    [new ValidationError(), 422, 'VALIDATION_ERROR', 'ValidationError'],
+    [new ValidationError(), 400, 'VALIDATION_ERROR', 'ValidationError'], // 400 kanonik (OpenAPI §1.4; sebelumnya 422 — rekonsiliasi 25 Nov 2026)
     [new AuthError(), 401, 'UNAUTHORIZED', 'AuthError'],
     [new ForbiddenError(), 403, 'FORBIDDEN', 'ForbiddenError'],
     [new NotFoundError(), 404, 'NOT_FOUND', 'NotFoundError'],

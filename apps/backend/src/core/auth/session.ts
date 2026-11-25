@@ -158,6 +158,36 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
       const lockedUntil = row?.locked_until ? new Date(row.locked_until as string) : null
       return { justLocked: failed >= MAX_FAILED_LOGINS && !!lockedUntil, lockedUntil }
     },
+
+    // ---- Lockout per identifier (A-03) — SQL sama dengan core/rate-limit.ts
+    // (checkLoginLock/recordLoginFailure/clearLoginFailures), tapi memakai
+    // tag `sql` yang di-inject ke store ini (bukan getSql() global) supaya
+    // tetap bisa diuji dengan mock tag. Identifier = email lowercase.
+    async checkLoginLock(email: string): Promise<{ locked: boolean; retryAfterSec?: number }> {
+      const rows = (await sql`
+        SELECT ceil(extract(epoch FROM locked_until - now()))::int AS retry
+        FROM login_attempts WHERE identifier = ${email} AND locked_until > now()
+      `) as Record<string, unknown>[]
+      const row = rows[0]
+      if (row) return { locked: true, retryAfterSec: (row.retry as number) ?? undefined }
+      return { locked: false }
+    },
+
+    async recordLoginFailureByEmail(email: string): Promise<boolean> {
+      const rows = (await sql`
+        INSERT INTO login_attempts (identifier, failed_count) VALUES (${email}, 1)
+        ON CONFLICT (identifier) DO UPDATE SET
+          failed_count = login_attempts.failed_count + 1,
+          locked_until = CASE WHEN login_attempts.failed_count + 1 >= ${MAX_FAILED_LOGINS}
+                              THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval END
+        RETURNING locked_until
+      `) as Record<string, unknown>[]
+      return rows[0]?.locked_until != null
+    },
+
+    async clearLoginFailuresByEmail(email: string): Promise<void> {
+      await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+    },
   }
 }
 

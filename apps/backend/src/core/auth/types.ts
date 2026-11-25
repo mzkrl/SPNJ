@@ -91,6 +91,18 @@ export interface AuthStore {
   recordLoginSuccess(userId: string): Promise<void>
   /** Login gagal: +1 percobaan; kunci 15 menit bila mencapai 5× (A-03). */
   recordLoginFailure(userId: string): Promise<LoginFailureResult>
+  // ---- Lockout per identifier (A-03) — tabel login_attempts (migrasi 002).
+  // Berbeda dari recordLoginFailure(userId): kunci per EMAIL (lowercase),
+  // sehingga email yang TIDAK ADA pun ikut terkunci setelah 5× gagal —
+  // tanpa membocorkan apakah akun terdaftar (core/rate-limit.ts mendokumentasikan
+  // semantik ini; SQL di session.ts disamakan dengan fungsi di sana — bila
+  // mengubah salah satu, ubah keduanya).
+  /** Cek apakah identifier (email lowercase) sedang terkunci. */
+  checkLoginLock(email: string): Promise<{ locked: boolean; retryAfterSec?: number }>
+  /** Catat 1 kegagalan untuk identifier; true bila BARU terkunci (5×). */
+  recordLoginFailureByEmail(email: string): Promise<boolean>
+  /** Bersihkan catatan gagal identifier (dipanggil saat login sukses). */
+  clearLoginFailuresByEmail(email: string): Promise<void>
 }
 
 /** Sink audit best-effort. Implementasi produksi memanggil core/audit.ts

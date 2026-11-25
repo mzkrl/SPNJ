@@ -177,7 +177,7 @@ describe('C08 — cek bentrok (pre-check room_reservations)', () => {
     expect(calls.length).toBe(1) // tanpa bentrok, tidak ada query kandidat
   })
 
-  test('jam tidak valid ditolak 422', async () => {
+  test('jam tidak valid ditolak 400', async () => {
     const { exec } = createFakeExec([])
     await expect(
       checkConflicts(exec, {
@@ -186,7 +186,7 @@ describe('C08 — cek bentrok (pre-check room_reservations)', () => {
         jamMulai: '15:00',
         jamSelesai: '13:00',
       }),
-    ).rejects.toMatchObject({ status: 422 })
+    ).rejects.toMatchObject({ status: 400 })
   })
 })
 
@@ -212,9 +212,9 @@ describe('C12 — pencarian global dalam lingkup peran', () => {
     expect(jadwalCall.values[1]).toEqual(['kelas-ti3a'])
   })
 
-  test('q terlalu pendek -> 422', async () => {
+  test('q terlalu pendek -> 400', async () => {
     const { exec } = createFakeExec([])
-    await expect(searchGlobal(exec, mhsScope, 'x')).rejects.toMatchObject({ status: 422 })
+    await expect(searchGlobal(exec, mhsScope, 'x')).rejects.toMatchObject({ status: 400 })
   })
 })
 

@@ -71,6 +71,14 @@ export const auth = new Elysia({ name: 'auth' })
     // merah). Bypass ini path-eksak; tidak ada route lain yang terpengaruh.
     // Handler seed-reset tidak memakai `user`/`activeRole`, jadi {} aman.
     if (new URL(request.url).pathname === '/api/v1/admin/seed/reset') return {}
+    // Login JUGA dilewati — route ini yang MEMBUAT session, jadi ia tidak
+    // boleh mensyaratkan cookie session. Tanpa bypass, derive auth yang
+    // "bocor" dari auditLog (.use() di app.ts SEBELUM authRoutes) 401
+    // 'Belum login' untuk SETIAP percobaan login — termasuk alur lockout
+    // (security.test.ts skenario 3 tidak pernah mencapai service). Handler
+    // login tidak memakai `user`/`activeRole`, jadi {} aman.
+    const pathname = new URL(request.url).pathname
+    if (pathname === '/api/v1/auth/login') return {}
     // status() di derive TIDAK lewat onError global — jadi request_id top-level
     // (observabilitas §2.3.2) harus disertakan manual di sini, kalau tidak
     // 401/403 dari derive tidak punya request_id (expectError test merah).
@@ -103,14 +111,21 @@ export const auth = new Elysia({ name: 'auth' })
   // eventModule menggabungkan keduanya. Semua modul SUDAH .use(auth),
   // jadi macro ini tersedia di semua route tanpa definisi lokal lagi.
   // (Macro `can` yang lebih halus — izin PERMS — tetap di `rbac`.)
+  // beforeHandle-nya DITANDAI `__rbacGuard` (nilai sama dengan
+  // RBAC_GUARD_MARKER di core/rbac.ts — TIDAK diimpor karena rbac.ts
+  // mengimpor auth.ts, jadi impor balik = circular) supaya auditRoutes()
+  // mengenalinya sebagai guard RBAC (rekonsiliasi 25 Nov 2026; sebelumnya
+  // semua route `role:` ditandai pelanggaran default-deny oleh auditor).
   .macro({
-    role: (roles: readonly Role[]) => ({
-      beforeHandle({ activeRole }: { activeRole: Role }) {
+    role: (roles: readonly Role[]) => {
+      const check = ({ activeRole }: { activeRole: Role }) => {
         if (!roles.includes(activeRole)) {
           throw forbidden(`peran ${activeRole} tidak berhak`)
         }
-      },
-    }),
+      }
+      ;(check as unknown as Record<string, unknown>).__rbacGuard = `role:${roles.join(',')}`
+      return { beforeHandle: check }
+    },
   })
   .as('plugin')
 

@@ -63,6 +63,13 @@ export async function login(
   input: LoginInput,
 ): Promise<LoginResult> {
   const email = input.email.trim().toLowerCase()
+  // Lockout per identifier (A-03) — dicek SEBELUM lookup user, supaya email
+  // yang tidak ada pun terkunci setelah 5× gagal (tidak membocorkan apakah
+  // akun terdaftar). Pesan 429 SAMA dengan lockout per baris users.
+  const idLock = await store.checkLoginLock(email)
+  if (idLock.locked) {
+    throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
+  }
   const user = await store.findUserByEmail(email)
 
   // Akun terkunci (A-03) — 429 + Retry-After ditangani handler (butuh header).
@@ -103,6 +110,13 @@ export async function login(
         })
         .catch(() => {})
     }
+    // Catat kegagalan per identifier — BERLAKU JUGA untuk email yang tidak
+    // ada (satu-satunya jalan lockout bekerja tanpa baris users). Percobaan
+    // ke-5 -> 429 (bukan 401), percobaan ke-6 dicegat checkLoginLock di atas.
+    const justLockedByEmail = await store.recordLoginFailureByEmail(email)
+    if (justLockedByEmail) {
+      throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
+    }
     // Pesan SAMA untuk email tidak ada / password salah / akun nonaktif.
     throw invalidCredentials()
   }
@@ -117,6 +131,9 @@ export async function login(
     maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
   })
   await store.recordLoginSuccess(user.id)
+  // Login sukses mereset hitungan gagal per identifier juga (supaya 4× gagal
+  // lalu 1× benar tidak meninggalkan akun selangkah dari kunci).
+  await store.clearLoginFailuresByEmail(email)
   await audit
     .write('LOGIN_SUCCESS', {
       actorId: user.id,
