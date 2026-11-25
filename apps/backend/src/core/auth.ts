@@ -63,9 +63,21 @@ export async function createSession(
 
 /** Plugin auth: derive user + active_role dari cookie. Jalan di beforeHandle (2.x). */
 export const auth = new Elysia({ name: 'auth' })
-  .derive(async ({ cookie, status }) => {
+  .derive(async ({ cookie, status, request }) => {
+    // SEC-09: seed-reset TIDAK BOLEH lewat derive auth. Route itu sengaja
+    // 404 tanpa key, dan derive dari plugin lain (auditLog, .use() sebelum
+    // seedAdmin) "bocor" ke route ini lewat rantai hook parent sehingga
+    // tanpa bypass ia 401 sebelum handler-nya sempat 404 (app.test.ts
+    // merah). Bypass ini path-eksak; tidak ada route lain yang terpengaruh.
+    // Handler seed-reset tidak memakai `user`/`activeRole`, jadi {} aman.
+    if (new URL(request.url).pathname === '/api/v1/admin/seed/reset') return {}
+    // status() di derive TIDAK lewat onError global — jadi request_id top-level
+    // (observabilitas §2.3.2) harus disertakan manual di sini, kalau tidak
+    // 401/403 dari derive tidak punya request_id (expectError test merah).
+    const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
     const token = cookie['__Host-sid']?.value as string | undefined
-    if (!token) return status(401, { error: { code: 'UNAUTHORIZED', message: 'Belum login' } })
+    if (!token)
+      return status(401, { error: { code: 'UNAUTHORIZED', message: 'Belum login' }, request_id: reqId })
     const sql = getSql()
     const [s] = await sql`
       SELECT u.id, u.nama, u.role_aktif AS primary_role, s.active_role,
@@ -76,10 +88,11 @@ export const auth = new Elysia({ name: 'auth' })
       WHERE s.token_hash = ${sha256(token)}
         AND s.expires_at > now() AND s.revoked_at IS NULL
       GROUP BY u.id, s.active_role`
-    if (!s) return status(401, { error: { code: 'UNAUTHORIZED', message: 'Sesi tidak valid' } })
+    if (!s)
+      return status(401, { error: { code: 'UNAUTHORIZED', message: 'Sesi tidak valid' }, request_id: reqId })
     // active_role HARUS ada di pengguna_peran user itu — header/body tidak dipercaya.
     if (!(s.roles as Role[]).includes(s.active_role as Role)) {
-      return status(403, { error: { code: 'FORBIDDEN', message: 'Peran tidak dimiliki' } })
+      return status(403, { error: { code: 'FORBIDDEN', message: 'Peran tidak dimiliki' }, request_id: reqId })
     }
     return { user: { id: s.id as string, nama: s.nama as string }, activeRole: s.active_role as Role }
   })
@@ -110,9 +123,10 @@ export const rbac = new Elysia({ name: 'rbac' })
       // di rc.4 (berbeda dengan .beforeHandle() di instance — itu TIDAK ADA,
       // pakai .onBeforeHandle). Bila macro bermasalah di spike E-05, fallback:
       // factory beforeHandle requirePerm('room.book').
-      beforeHandle({ activeRole, status }: { activeRole: Role; status: (code: number, body: unknown) => unknown }) {
+      beforeHandle({ activeRole, status, request }: { activeRole: Role; status: (code: number, body: unknown) => unknown; request: Request }) {
         if (!(PERMS[perm] as readonly Role[]).includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: `Tidak punya izin: ${perm}` } })
+          const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+          return status(403, { error: { code: 'FORBIDDEN', message: `Tidak punya izin: ${perm}` }, request_id: reqId })
         }
       },
     }),

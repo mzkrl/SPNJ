@@ -25,10 +25,72 @@ import { organizationModule } from './modules/organization'
 import { eventModule } from './modules/event'
 import { AppError } from './errors'
 
+/** Header CORS untuk satu Origin (bila di allowlist) — dipakai onRequest dan onParse. */
+function corsHeaders(origin: string | null): Record<string, string> {
+  const allowed = [env.appOrigin, env.frontendOrigin].filter(Boolean)
+  if (!origin || !allowed.includes(origin)) return {}
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-credentials': 'true',
+    vary: 'Origin',
+  }
+}
+
+/**
+ * Route publik yang BOLEH diakses tanpa cookie session (default-deny P0-02).
+ * HARUS sama dengan WHITELIST di src/test/default-deny.test.ts (4 eksak +
+ * prefix /api/v1/verify/*) + dokumentasi publik + route yang SENGAJA 404
+ * tanpa key (SEC-09 seed-reset, /status). Bila menambah route publik, ubah
+ * KEDUA tempat dan jalankan default-deny.test.ts.
+ */
+const PUBLIC_ROUTES = new Set([
+  'GET /api/v1/health',
+  'GET /api/v1/health/ready',
+  'POST /api/v1/auth/login',
+  'GET /api/v1/status/summary',
+  // Daftar event publik (landing page, tanpa login — lihat publicEventRoutes
+  // di modules/event; default-deny.test.ts WHITELIST ikut diubah).
+  'GET /api/v1/public/events',
+])
+const PUBLIC_PREFIXES = ['GET /api/v1/verify/', 'GET /openapi', 'GET /openapi/json']
+const INTENTIONAL_404 = new Set(['POST /api/v1/admin/seed/reset', 'GET /api/v1/status'])
+
+/**
+ * Apakah (method, pathname) cocok dengan salah satu route yang terdaftar di
+ * `app.routes`? Dipakai pra-cek auth di onRequest: route yang TIDAK DIKENAL
+ * harus tetap 404 (bukan 401) — kalau tidak, app.test.ts "route tidak
+ * dikenal -> 404" merah. Pola `:param` cocok dengan segmen apa pun;
+ * trailing slash dinormalisasi (Elysia memperlakukan `/events` dan
+ * `/events/` sama). Dipanggil saat request masuk (app sudah jadi), jadi
+ * `app.routes` sudah lengkap.
+ */
+function isKnownRoute(method: string, pathname: string): boolean {
+  const clean = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
+  const parts = clean.split('/').filter(Boolean)
+  return app.routes.some((r) => {
+    if (r.method !== method) return false
+    const rParts = r.path.replace(/\/$/, '').split('/').filter(Boolean)
+    if (rParts.length !== parts.length) return false
+    return rParts.every((seg, i) => seg.startsWith(':') || seg === '*' || seg === parts[i])
+  })
+}
+
 export const app = new Elysia()
-  // --- onRequest: request-id + CSRF Origin check (D-2) ---
-  // JANGAN return error/auth dari onRequest (bug #2037 -> 500). Auth ada di
-  // derive / onBeforeHandle / macro. Di sini hanya header/validasi ringan.
+  // --- onRequest: request-id + CSRF Origin check (D-2) + pra-cek auth ---
+  // JANGAN return error/auth dari onRequest (bug #2037 -> 500) — yang
+  // dilarang adalah `status()`/throw; mengembalikan `new Response(...)`
+  // polos TERBUKTI jalan di rc.4 (probe 25 Nov 2026: 401 bersih, route lain
+  // tetap 200). Pra-cek ini WAJIB di onRequest: Elysia memvalidasi skema
+  // body/params SEBELUM derive/onBeforeHandle, sehingga POST/PATCH tanpa
+  // token yang bodinya kosong/invalid mendapat 400, bukan 401 — dan onParse
+  // TIDAK BISA mengembalikan respons (return-nya selalu jadi `c.body`,
+  // dibuktikan dari jit.mjs rc.4 + probe valid-body -> 400). Di sini kami
+  // hanya memeriksa KEBERADAAN cookie (tanpa query DB): bila tidak ada
+  // cookie session pada route non-publik, kembalikan 401 langsung. Bila
+  // cookie ADA, biarkan derive auth memvalidasinya (sesi tidak valid ->
+  // 401 dari derive; sesi tidak valid + body invalid -> 400 — batasan yang
+  // didokumentasi, bukan bug: session check penuh butuh DB dan tidak boleh
+  // diduplikasi di dua tempat).
   .onRequest(({ request, set }) => {
     const reqId = `req_${crypto.randomUUID().slice(0, 12)}`
     set.headers['x-request-id'] = reqId
@@ -45,13 +107,40 @@ export const app = new Elysia()
     // Allow-Headers (D-4: seed-reset tidak boleh terekspos CORS).
     // Header ini dipasang untuk SEMUA respons (dibutuhkan juga oleh
     // request credentialed biasa, bukan hanya preflight).
-    const allowedOrigins = [env.appOrigin, env.frontendOrigin].filter(Boolean)
-    if (origin && allowedOrigins.includes(origin)) {
-      set.headers['access-control-allow-origin'] = origin
-      set.headers['access-control-allow-credentials'] = 'true'
-      set.headers['vary'] = 'Origin'
-    }
+    Object.assign(set.headers, corsHeaders(origin))
     ;(request as unknown as { _reqId: string })._reqId = reqId
+    // Pra-cek auth (default-deny P0-02) — lihat komentar blok di atas.
+    // Hanya untuk route yang DIKENAL: route tak dikenal tetap 404.
+    if (request.method !== 'OPTIONS') {
+      const pathname = new URL(request.url).pathname
+      const key = `${request.method} ${pathname}`
+      const isPublic =
+        PUBLIC_ROUTES.has(key) ||
+        PUBLIC_PREFIXES.some((p) => key.startsWith(p)) ||
+        INTENTIONAL_404.has(key) // SEC-09: handler-nya yang 404
+      if (!isPublic && isKnownRoute(request.method, pathname)) {
+        const cookieHeader = request.headers.get('cookie') ?? ''
+        const hasSessionCookie = cookieHeader
+          .split(';')
+          .some((part) => part.trim().startsWith('__Host-sid='))
+        if (!hasSessionCookie) {
+          return new Response(
+            JSON.stringify({
+              error: { code: 'UNAUTHORIZED', message: 'Belum login' },
+              request_id: reqId,
+            }),
+            {
+              status: 401,
+              headers: {
+                'content-type': 'application/json',
+                'x-request-id': reqId,
+                ...corsHeaders(origin),
+              },
+            },
+          )
+        }
+      }
+    }
   })
   // --- Preflight CORS global: OPTIONS apa pun -> 204 ---
   // Didaftarkan SEBELUM modul agar preflight tidak jatuh ke 404 onError.
@@ -133,6 +222,19 @@ export const app = new Elysia()
   // --- OpenAPI (Scalar UI /openapi, spec /openapi/json) — debug/docs ---
   .use(openapi({ path: '/openapi' }))
   .use(health)
+  // URUTAN .use() DI SINI MENGIKAT — JANGAN diacak tanpa menjalankan
+  // app.test.ts + default-deny.test.ts. Aturan kebocoran hook Elysia rc.4
+  // (dibuktikan empiris 25 Nov 2026): hook plugin yang .use() LANGSUNG di
+  // app (bukan di dalam modul) bergabung ke rantai hook parent dan berlaku
+  // untuk route parent yang didaftarkan SETELAH .use() itu. Dua kebocoran
+  // nyata: (a) derive auth auditLog bocor ke route seedAdmin -> seed-reset
+  // 401 padahal harus 404 (SEC-09) — diatasi dengan bypass path di derive
+  // core/auth.ts, BUKAN dengan memindah urutan; (b) MEMINDAH seedAdmin
+  // SEBELUM auditLog membuat onBeforeHandle seed (404 tanpa key) bocor ke
+  // route audit-log -> audit-log 404 padahal harus 401. Jadi urutan ini
+  // dipertahankan, dan seed-reset dilindungi di derive. Modul (academic/
+  // facility/complaint/organization/event) TIDAK terpengaruh kebocoran ini
+  // karena route mereka hidup di dalam instance plugin sendiri.
   .use(auditLog) // S02 — GET /api/v1/audit-log (Super Admin + Admin Jurusan)
   // Seed-reset SENGAJA tidak .use(auth) — lihat core/seed.ts (SEC-09).
   .use(seedAdmin)

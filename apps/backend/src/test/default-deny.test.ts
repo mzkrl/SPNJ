@@ -10,6 +10,7 @@
 //   GET  /api/v1/health/ready
 //   POST /api/v1/auth/login
 //   GET  /api/v1/status/summary
+//   GET  /api/v1/public/events     (daftar event publik, tanpa login)
 //   GET  /api/v1/verify/*            (verifikasi sertifikat publik, OpenAPI §10)
 // Dikecualikan dari loop 401 dengan alasan TERTULIS (bukan dilupakan):
 //   - /openapi, /openapi/json — UI + spek dokumentasi publik.
@@ -34,6 +35,12 @@ export const WHITELIST = [
   'GET /api/v1/health/ready',
   'POST /api/v1/auth/login',
   'GET /api/v1/status/summary',
+  // GET /api/v1/public/events — daftar event publik (landing page, tanpa
+  // login; lihat publicEventRoutes di modules/event). Ditambahkan
+  // rekonsiliasi 25 Nov 2026: route ini publik MENURUT DESAIN, jadi
+  // whitelist yang benar memuatnya (sebelumnya loop 401 salah menuntut 401
+  // untuk route publik).
+  'GET /api/v1/public/events',
 ] as const
 const WHITELIST_PREFIXES = ['GET /api/v1/verify/'] as const
 
@@ -62,16 +69,20 @@ function concretePath(path: string): string {
 
 const guardedRoutes = app.routes.filter((r) => {
   const key = `${r.method} ${r.path}`
+  // OPTIONS /* adalah preflight CORS (bukan route API) — harus 204, bukan
+  // 401; dikecualikan dari loop (rekonsiliasi 25 Nov 2026).
+  if (r.method === 'OPTIONS') return false
   return !isWhitelisted(r.method, r.path) && !isExcluded(r.method, r.path)
 })
 
 describe('default-deny — semua route non-whitelist tanpa token -> 401', () => {
-  test('whitelist berisi tepat 5 entri penugasan (4 eksak + prefix /api/v1/verify/*)', () => {
+  test('whitelist berisi tepat 6 entri penugasan (5 eksak + prefix /api/v1/verify/*)', () => {
     expect([...WHITELIST]).toEqual([
       'GET /api/v1/health',
       'GET /api/v1/health/ready',
       'POST /api/v1/auth/login',
       'GET /api/v1/status/summary',
+      'GET /api/v1/public/events',
     ])
     expect([...WHITELIST_PREFIXES]).toEqual(['GET /api/v1/verify/'])
   })

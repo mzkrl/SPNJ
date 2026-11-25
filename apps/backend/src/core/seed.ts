@@ -52,11 +52,15 @@ const RESET_TABLES = [
 ]
 
 export const seedAdmin = new Elysia({ name: 'seed-admin', prefix: '/api/v1/admin/seed' })
-  .onBeforeHandle(({ headers, status }) => {
-    if (!env.allowSeedReset) return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' } })
+  .onBeforeHandle(({ headers, status, request }) => {
+    // status() TIDAK lewat onError global — request_id top-level
+    // (observabilitas §2.3.2) disertakan manual (lihat core/auth.ts).
+    const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+    if (!env.allowSeedReset)
+      return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' }, request_id: reqId })
     const got = headers['x-api-key']
     if (!got || !timingSafeEqual(sha(got), EXPECTED)) {
-      return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' } })
+      return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' }, request_id: reqId })
     }
   })
   // TANPA schema body/headers — lihat butir 4 di atas.
