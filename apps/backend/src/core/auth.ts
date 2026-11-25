@@ -20,14 +20,13 @@ import { getSql } from './db'
 import { env } from '../env'
 import { forbidden } from '../errors'
 
-export type Role =
-  | 'mahasiswa'
-  | 'dosen'
-  | 'admin_jurusan'
-  | 'pengelola_fasilitas'
-  | 'pengurus_ormawa'
-  | 'panitia_event'
-  | 'super_admin'
+// `Role` kanonik tinggal di SATU tempat: ./auth/types.ts (union yang sama
+// dengan yang dulu didefinisikan di sini — rekonsiliasi 25 Nov 2026,
+// Keputusan 5: dua definisi identik disatukan lewat re-export supaya tidak
+// ada dua sumber kebenaran yang bisa menyimpang). Semua importir
+// (`../../core/auth`) tetap bekerja tanpa perubahan.
+import type { Role } from './auth/types'
+export type { Role }
 
 // Matriks izin (PERMS) — sumber kebenaran RBAC. Tambah izin baru = tambah baris
 // di sini + di stakeholder-mapping.md (matriks RBAC 14 objek × 7 peran).
