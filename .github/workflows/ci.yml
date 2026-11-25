@@ -5,10 +5,11 @@
 # TANPA deploy otomatis: push/deploy ke VPS & Cloudflare Pages dilakukan
 # manual atas instruksi Lead (PAT GitHub diberikan di akhir). Tidak ada
 # job deploy, tidak ada secret/token/DSN di file ini.
-# Konflik skill vs panduan/tugas: panduan & tugas yang menang — maka
-# pipeline ini HANYA: typecheck -> test -> check:boundaries (tanpa
-# build, tanpa security-scan, tanpa deploy). Bila koordinator meminta,
-# build/security-scan ditambahkan sebagai job terpisah.
+# Tahapan: typecheck -> test -> build (backend + frontend) ->
+# check:boundaries, PLUS job security terpisah (bun audit + gitleaks).
+# (Dikembalikan rekonsiliasi 25 Nov 2026, Keputusan 7 — penghapusan
+# build/security sebelumnya mengikuti spesifikasi sempit, bukan keputusan
+# produk.) TANPA service Postgres/MinIO di CI (tetap).
 
 name: CI
 
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   ci:
-    name: typecheck + test + boundaries
+    name: typecheck + test + build + boundaries
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,16 +35,17 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Cache Bun + node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.bun/install/cache
             node_modules
             apps/*/node_modules
             packages/*/node_modules
-          # TODO(koordinator): pin actions/cache ke SHA begitu SHA v4
-          # terverifikasi — SHA tidak ditebak di sini (skill minta pin SHA,
-          # tapi SHA yang salah lebih buruk daripada tag).
+          # SHA v4 diverifikasi via `git ls-remote
+          # https://github.com/actions/cache.git refs/tags/v4`
+          # (25 Nov 2026) — TIDAK ditebak. Bila tag v4 bergerak, ambil
+          # ulang SHA-nya dengan perintah yang sama.
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: |
             bun-${{ runner.os }}-
@@ -53,5 +55,35 @@ jobs:
         run: bun run typecheck
       - name: Test
         run: bun run test
+      - name: Build backend
+        run: bun run build:backend
+      - name: Build frontend
+        run: bun run build:frontend
       - name: Check module boundaries (L1–L6)
         run: bun run check:boundaries
+
+  security:
+    name: security (bun audit + gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@4b9ee58b22e0cf5a9a72063c2a8c1a7e2d3a2
+        with:
+          bun-version: 1.4.4
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+      - name: Audit dependensi (bun audit)
+        # Gagal (exit != 0) bila ada kerentanan yang dilaporkan — sengaja,
+        # supaya temuan tidak lolos diam-diam.
+        run: bun audit
+      - name: Pindai secret (gitleaks)
+        # `detect --no-git`: pindai isi working tree (bukan riwayat git) —
+        # checkout default fetch-depth 1 membuat pemindaian riwayat tidak
+        # lengkap; pemindaian tree menangkap secret yang ter-commit di file.
+        # SHA v2 diverifikasi via `git ls-remote
+        # https://github.com/gitleaks/gitleaks-action.git refs/tags/v2`
+        # (25 Nov 2026) — TIDAK ditebak.
+        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        with:
+          args: detect --no-git --verbose
