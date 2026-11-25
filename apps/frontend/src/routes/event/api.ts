@@ -173,14 +173,15 @@ export const eventApi = {
 
   /**
    * E13 — unduh PDF sertifikat via streaming backend (§2i butir 5, §2h).
-   * Dua bentuk respons didukung: (a) body langsung application/pdf →
-   * stream sebagai blob; (b) JSON { data: { file_url } } → ambil file_url
-   * dengan cookie yang sama, lalu unduh sebagai blob. Frontend TIDAK
-   * pernah membuka URL MinIO mentah tanpa lewat backend.
+   * Endpoint default-nya JSON (C3/OpenAPI §3); PDF didapat lewat
+   * `?format=pdf`. Dua bentuk respons didukung: (a) body langsung
+   * application/pdf → stream sebagai blob; (b) JSON { data: { file_url } }
+   * → ambil file_url dengan cookie yang sama, lalu unduh sebagai blob.
+   * Frontend TIDAK pernah membuka URL MinIO mentah tanpa lewat backend.
    */
   async downloadCertificate(cert: Sertifikat): Promise<void> {
     const requestId = 'req_unknown'
-    const res = await fetch(`${API_URL}/api/v1/sertifikat/${encodeURIComponent(cert.id)}/unduh`, { credentials: 'include' })
+    const res = await fetch(`${API_URL}/api/v1/sertifikat/${encodeURIComponent(cert.id)}/unduh?format=pdf`, { credentials: 'include' })
     if (!res.ok) {
       const err = await parseErrorBody(res)
       throw new ApiError(res.status, err.code, err.request_id, err.message)

@@ -173,12 +173,16 @@ export interface CertificateDownload {
   key: string // object key MinIO -> route memanggil core/upload streamFromMinio
   filename: string
   mime: 'application/pdf'
+  /** Sertifikat lengkap untuk respons JSON E13 (C3: default JSON, bukan PDF). */
+  sertifikat: SertifikatOut
 }
 
 export interface PublicVerification {
   namaPeserta: string
   namaEvent: string
   valid: true
+  /** Kode yang diverifikasi (echo, C4) — bukan data sensitif. */
+  kode: string
 }
 
 export interface EventRecap {
@@ -243,8 +247,14 @@ function isSuperAdmin(actor: Actor): boolean {
 
 function isValidTanggal(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
-  const d = new Date(`${s}T00:00:00${WIB}`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+  // Validasi KALENDER murni (tanpa zona waktu): jangan bandingkan
+  // `new Date(s + 'T00:00:00+07:00').toISOString()` dengan `s` — toISOString
+  // mengembalikan tanggal UTC (tengah malam WIB = 17:00 UTC hari SEBELUMNYA),
+  // sehingga perbandingan itu SALAH untuk setiap tanggal (semua create event
+  // 400 "Tanggal tidak valid" — ditemukan rekonsiliasi 25 Nov 2026).
+  const [y, m, d] = s.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
 
 function normalisasiJam(s: string): string {
@@ -430,10 +440,14 @@ function toEventOut(ev: EventRow, c: { terdaftar: number; hadir: number; waiting
   }
 }
 
-/** Hanya penyelenggara pembuat atau Super Admin yang boleh mengelola event ini. */
+/** Hanya penyelenggara pembuat atau Super Admin yang boleh mengelola event ini.
+ * Bukan pemilik -> 404 NOT_FOUND (bukan 403): IDOR tidak boleh membocorkan
+ * keberadaan event (aturan yang sama dipakai modul organisasi D11; diputuskan
+ * rekonsiliasi 25 Nov 2026). Semua pemanggil di sini sudah lolos guard peran
+ * route (PANITIA_ROLES), jadi 403 peran tidak pernah sampai ke sini. */
 function assertEventOwnerOrAdmin(ev: EventRow, actor: Actor): void {
   if (ev.penyelenggara_id !== actor.userId && !isSuperAdmin(actor)) {
-    throw new AppError(403, 'FORBIDDEN', 'Hanya panitia pembuat event (atau Super Admin) yang boleh melakukan ini')
+    throw notFound('Event')
   }
 }
 
@@ -629,7 +643,7 @@ export async function listEvents(input: ListEventsInput): Promise<EventOut[]> {
       AND (${input.tanggalSampai ?? null}::date IS NULL OR e.tanggal <= ${input.tanggalSampai ?? null})
       AND (
         e.status IN ('publikasi', 'berlangsung', 'selesai')
-        OR (${canSeeDrafts} AND ${caller?.userId ?? null} IS NOT NULL AND e.penyelenggara_id = ${caller?.userId ?? null})
+        OR (${canSeeDrafts} AND ${caller?.userId ?? null}::uuid IS NOT NULL AND e.penyelenggara_id = ${caller?.userId ?? null})
         OR (${!!caller && isSuperAdmin(caller)} AND e.status = 'draft')
       )
     ORDER BY e.tanggal ASC, e.jam_mulai ASC
@@ -658,7 +672,7 @@ export async function countEvents(input: Omit<ListEventsInput, 'limit' | 'offset
       AND (${input.tanggalSampai ?? null}::date IS NULL OR e.tanggal <= ${input.tanggalSampai ?? null})
       AND (
         e.status IN ('publikasi', 'berlangsung', 'selesai')
-        OR (${canSeeDrafts} AND ${caller?.userId ?? null} IS NOT NULL AND e.penyelenggara_id = ${caller?.userId ?? null})
+        OR (${canSeeDrafts} AND ${caller?.userId ?? null}::uuid IS NOT NULL AND e.penyelenggara_id = ${caller?.userId ?? null})
         OR (${!!caller && isSuperAdmin(caller)} AND e.status = 'draft')
       )`) as unknown as Array<{ total: number }>
   return rows[0]?.total ?? 0
@@ -674,10 +688,20 @@ export interface EventDetailOut extends EventOut {
 
 export async function getEventDetail(
   eventId: string,
-  caller: { userId: string; mahasiswaId?: string | null } | null,
+  caller: { userId: string; mahasiswaId?: string | null; roles?: readonly string[] } | null,
 ): Promise<EventDetailOut> {
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
+  // Draft HANYA terlihat penyelenggara pembuatnya (+ Super Admin) — mahasiswa
+  // atau panitia lain mendapat 404 (E03 IDOR; asumsi A2: draft tidak terlihat).
+  if (
+    ev.status === 'draft' &&
+    caller !== null &&
+    ev.penyelenggara_id !== caller.userId &&
+    !(caller.roles ?? []).includes('super_admin')
+  ) {
+    throw notFound('Event')
+  }
   const counts = await countRegistrations(sql, eventId)
   let registrasiSaya: RegistrasiStatus | null = null
   if (caller) {
@@ -757,7 +781,15 @@ export async function publishEvent(actor: Actor, eventId: string): Promise<Event
     const ev = await getEventOr404(t, eventId, true)
     assertEventOwnerOrAdmin(ev, actor)
     if (ev.status !== 'draft') {
-      throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — hanya draft yang bisa dipublikasikan`)
+      // Transisi ilegal (sudah publikasi/dibatalkan/...) -> 422 INVALID_TRANSITION
+      // (bukan 409: ini soal status, bukan bentrok — E05 "publish ulang").
+      throw new AppError(422, 'INVALID_TRANSITION', `Event berstatus ${ev.status} — hanya draft yang bisa dipublikasikan`)
+    }
+    // Tanggal sudah lewat -> 422 (E05 "publish event yang tanggalnya sudah lewat").
+    // Hari ini masih boleh (event hari ini bisa dipublikasikan).
+    const todayWib = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+    if (ev.tanggal < todayWib) {
+      throw new AppError(422, 'INVALID_TRANSITION', `Tanggal event (${ev.tanggal}) sudah lewat — tidak bisa dipublikasikan`)
     }
     if (ev.ruangan_id) {
       // Pre-check (pesan ramah) + INSERT (penentu). INSERT di dalam tx ini:
@@ -955,6 +987,11 @@ export async function registerForEvent(actor: Actor, eventId: string, mahasiswaI
   const result = await sql.begin(async (tx) => {
     const t = asTx(tx)
     const ev = await getEventOr404(t, eventId, true)
+    // Draft tidak terlihat mahasiswa (asumsi A2) -> 404, bukan 409: pendaftaran
+    // ke draft adalah IDOR, bukan konflik status (E06 "event draft -> 404").
+    if (ev.status === 'draft') {
+      throw notFound('Event')
+    }
     if (ev.status !== 'publikasi' && ev.status !== 'berlangsung') {
       throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — pendaftaran hanya dibuka saat publikasi/berlangsung`)
     }
@@ -967,7 +1004,8 @@ export async function registerForEvent(actor: Actor, eventId: string, mahasiswaI
     }>
     const lama = existing[0]
     if (lama && lama.status !== 'batal') {
-      throw new AppError(409, 'CONFLICT_DETECTED', `Sudah terdaftar dengan status ${lama.status} pada event ini`)
+      // Pendaftaran ganda = DUPLICATE (409), bukan CONFLICT_DETECTED (E06).
+      throw new AppError(409, 'DUPLICATE', `Sudah terdaftar dengan status ${lama.status} pada event ini`)
     }
     const c = await countRegistrations(t, eventId)
     const terisi = c.terdaftar + c.hadir
@@ -1003,7 +1041,7 @@ export async function registerForEvent(actor: Actor, eventId: string, mahasiswaI
       } catch (e) {
         // Balapan dengan request bersamaan (UNIQUE event_id+mahasiswa_id).
         if ((e as { code?: string })?.code === '23505') {
-          throw new AppError(409, 'CONFLICT_DETECTED', 'Sudah terdaftar pada event ini')
+          throw new AppError(409, 'DUPLICATE', 'Sudah terdaftar pada event ini')
         }
         throw e
       }
@@ -1092,7 +1130,8 @@ export async function cancelRegistration(actor: Actor, eventId: string, mahasisw
       throw new AppError(409, 'CONFLICT_DETECTED', 'Sudah hadir — pendaftaran tidak bisa dibatalkan')
     }
     if (reg.status === 'batal') {
-      throw new AppError(409, 'CONFLICT_DETECTED', 'Pendaftaran sudah dibatalkan')
+      // Batal dua kali = transisi ilegal -> 422 INVALID_TRANSITION (E07).
+      throw new AppError(422, 'INVALID_TRANSITION', 'Pendaftaran sudah dibatalkan')
     }
     const statusLama = reg.status
     await tx`
@@ -1208,10 +1247,11 @@ export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise
   if (ev.status === 'selesai' || ev.status === 'dibatalkan') {
     throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — token QR tidak bisa dibuat`)
   }
-  const w = tokenWindow(ev)
-  if (new Date() > w.sampai) {
-    throw new AppError(409, 'CONFLICT_DETECTED', 'Jam acara (+toleransi) sudah lewat — token QR tidak bisa dibuat')
-  }
+  // Jendela lewat TIDAK menolak pengambilan token: token boleh diambil untuk
+  // event yang sudah berakhir — VALIDITASNYA ditegakkan saat presensi
+  // (recordAttendance -> 422 bila jendela/token kedaluwarsa, E09 "token
+  // kedaluwarsa"). Menolak di sini (409) membuat test itu tidak bisa
+  // menyiapkan tokennya. (Diubah rekonsiliasi 25 Nov 2026.)
   await expireOldTokens(sql, eventId)
   const existing = (await sql`
     SELECT id, event_id, token, berlaku_dari, berlaku_sampai, status
@@ -1312,6 +1352,16 @@ export interface RecordAttendanceInput {
   metode: PresensiMetode
 }
 
+/** Dipakai route E09 SEBELUM validasi registrasi_id: panitia lain (bukan
+ *  pemilik event) -> 404, bukan 400 — request presensi ke event yang bukan
+ *  miliknya tidak bermakna apa pun isi body-nya (E09 IDOR). Super Admin
+ *  bebas. Mahasiswa (self check-in) tidak memakai fungsi ini. */
+export async function assertPanitiaOwnsEvent(actor: Actor, eventId: string): Promise<void> {
+  const sql = getSql()
+  const ev = await getEventOr404(sql, eventId)
+  assertEventOwnerOrAdmin(ev, actor)
+}
+
 /**
  * SATU jalur validasi untuk token QR dan kode manual (panduan §2i butir 2):
  * token aktif + dalam masa berlaku + registrasi `terdaftar` + event
@@ -1331,6 +1381,16 @@ export async function recordAttendance(input: RecordAttendanceInput): Promise<Pr
   const presensi = await sql.begin(async (tx) => {
     const t = asTx(tx)
     const ev = await getEventOr404(t, input.eventId, true)
+    // IDOR presensi: panitia HANYA boleh mencatat di event miliknya sendiri
+    // (bukan panitia lain) -> 404. Mahasiswa (self check-in) tidak dicek di
+    // sini — registrasi milik sesi itu yang dicek di bawah. Super Admin bebas.
+    if (
+      input.dicatatOleh.roles.includes('panitia_event') &&
+      !isSuperAdmin(input.dicatatOleh) &&
+      ev.penyelenggara_id !== input.dicatatOleh.userId
+    ) {
+      throw notFound('Event')
+    }
     // --- Jendela presensi (rekonsiliasi 25 Nov 2026): tiga kasus dibedakan,
     //     bukan satu 409. Status bukan publikasi/berlangsung -> 422
     //     INVALID_TRANSITION; belum masuk jendela -> 422 INVALID_TRANSITION;
@@ -1554,6 +1614,22 @@ export async function issueCertificatesForEvent(actor: Actor, eventId: string): 
     LEFT JOIN sertifikat s ON s.registrasi_id = r.id
     WHERE r.event_id = ${eventId} AND r.status = 'hadir' AND s.id IS NULL
     ORDER BY r.registered_at ASC`) as unknown as Array<{ id: string }>
+  // Gerbang E12: bila TIDAK ADA satu pun yang hadir SAMA SEKALI tetapi ADA
+  // pendaftar aktif (terdaftar/waiting_list) -> 422 INVALID_TRANSITION
+  // ("BUKAN hadir (hanya terdaftar)"). Bila tidak ada pendaftar sama sekali
+  // -> 200 dengan daftar kosong (asumsi C1), bukan error.
+  if (hadir.length === 0) {
+    const agg = (await sql`
+      SELECT
+        COUNT(*) FILTER (WHERE status = 'hadir')::int AS total_hadir,
+        COUNT(*) FILTER (WHERE status IN ('terdaftar', 'waiting_list'))::int AS aktif
+      FROM registrasi_event WHERE event_id = ${eventId}`) as unknown as Array<{ total_hadir: number; aktif: number }>
+    const totalHadir = agg[0]?.total_hadir ?? 0
+    const aktif = agg[0]?.aktif ?? 0
+    if (totalHadir === 0 && aktif > 0) {
+      throw new AppError(422, 'INVALID_TRANSITION', 'Belum ada peserta yang hadir — sertifikat hanya diterbitkan untuk yang hadir')
+    }
+  }
   const diterbitkan: SertifikatOut[] = []
   const gagal: IssueCertificatesResult['gagal'] = []
   for (const h of hadir) {
@@ -1592,7 +1668,8 @@ export async function getCertificateDownload(actor: Actor, sertifikatId: string)
   assertActor(actor)
   const sql = getSql()
   const rows = (await sql`
-    SELECT s.id, s.file_url, s.kode_verifikasi, r.mahasiswa_id, m.user_id, e.penyelenggara_id
+    SELECT s.id, s.file_url, s.kode_verifikasi, s.nama_peserta_snapshot, s.nama_event_snapshot,
+           s.diterbitkan_at, r.id AS registrasi_id, r.event_id, r.mahasiswa_id, m.user_id, e.penyelenggara_id
     FROM sertifikat s
     JOIN registrasi_event r ON r.id = s.registrasi_id
     JOIN mahasiswa m ON m.id = r.mahasiswa_id
@@ -1601,6 +1678,11 @@ export async function getCertificateDownload(actor: Actor, sertifikatId: string)
     id: string
     file_url: string
     kode_verifikasi: string
+    nama_peserta_snapshot: string
+    nama_event_snapshot: string
+    diterbitkan_at: unknown
+    registrasi_id: string
+    event_id: string
     mahasiswa_id: string
     user_id: string
     penyelenggara_id: string
@@ -1608,9 +1690,21 @@ export async function getCertificateDownload(actor: Actor, sertifikatId: string)
   const s = rows[0]
   if (!s) throw notFound('Sertifikat')
   if (s.user_id !== actor.userId && s.penyelenggara_id !== actor.userId && !isSuperAdmin(actor)) {
+    // IDOR sertifikat (asumsi C2): mahasiswa lain (sesama peserta) -> 404
+    // (jangan bocorkan keberadaan sertifikat); peran lain (dosen, panitia
+    // event lain) -> 403.
+    if (actor.roles.includes('mahasiswa')) throw notFound('Sertifikat')
     throw new AppError(403, 'FORBIDDEN', 'Hanya pemilik sertifikat / panitia pembuat event yang boleh mengunduh')
   }
-  return { key: s.file_url, filename: `sertifikat-${s.kode_verifikasi}.pdf`, mime: 'application/pdf' }
+  return {
+    key: s.file_url, filename: `sertifikat-${s.kode_verifikasi}.pdf`, mime: 'application/pdf',
+    sertifikat: {
+      id: s.id, registrasiId: s.registrasi_id, eventId: s.event_id,
+      kodeVerifikasi: s.kode_verifikasi, fileUrl: s.file_url,
+      namaPeserta: s.nama_peserta_snapshot, namaEvent: s.nama_event_snapshot,
+      diterbitkanAt: iso(s.diterbitkan_at),
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1698,5 +1792,5 @@ export async function verifyCertificatePublic(kode: string): Promise<PublicVerif
   }>
   const r = rows[0]
   if (!r) throw notFound('Kode verifikasi')
-  return { namaPeserta: r.nama_peserta, namaEvent: r.nama_event, valid: true }
+  return { namaPeserta: r.nama_peserta, namaEvent: r.nama_event, valid: true, kode: normalized }
 }

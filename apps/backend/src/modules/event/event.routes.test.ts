@@ -157,7 +157,10 @@ describe('E01 GET /api/v1/events (UC-34)', () => {
 
   test('filter ?status=publikasi -> semua item berstatus publikasi', async () => {
     const id = await createPublished()
-    const { status, json } = await call('GET', '/api/v1/events?status=publikasi', { role: 'mahasiswa' })
+    // per_page=100: daftar dibagi 20/halaman (default) dan file-file test lain
+    // berjalan paralel di DB yang sama — event baru (tanggal +7 hari) bisa
+    // jatuh ke halaman 2 bila ada >20 event bertanggal lebih awal.
+    const { status, json } = await call('GET', '/api/v1/events?status=publikasi&per_page=100', { role: 'mahasiswa' })
     expect(status).toBe(200)
     const items = dataOf(json) as any[]
     expect(items.length).toBeGreaterThanOrEqual(1)
@@ -354,9 +357,13 @@ describe('E04 PATCH /api/v1/events/{id} (UC-34)', () => {
   })
 
   test('ubah ke slot bentrok -> 409 CONFLICT_DETECTED (butuh SUPERPNJ_TEST_FASILITAS_ID)', async () => {
-    const slot = { ruangan_id: FASILITAS_ID, jam_mulai: '10:00', jam_selesai: '12:00' }
+    // Tanggal +8 hari (BUKAN +7 default): test E02 sudah menempati slot yang
+    // sama pada +7 hari di file ini — DB test dibagi semua test dalam satu
+    // run harness (bukan reset per test), jadi slot harus beda per test.
+    const t8 = wib(8 * 24 * 3600 * 1000).tanggal
+    const slot = { ruangan_id: FASILITAS_ID, tanggal: t8, jam_mulai: '10:00', jam_selesai: '12:00' }
     await createPublished(slot) // event A menempati slot
-    const idB = await createPublished({ ruangan_id: FASILITAS_ID, jam_mulai: '13:00', jam_selesai: '15:00' })
+    const idB = await createPublished({ ruangan_id: FASILITAS_ID, tanggal: t8, jam_mulai: '13:00', jam_selesai: '15:00' })
     const { status, json } = await call('PATCH', `/api/v1/events/${idB}`, {
       role: 'panitia',
       body: { jam_mulai: '10:00', jam_selesai: '12:00' },
@@ -423,10 +430,13 @@ describe('E05 POST /api/v1/events/{id}/publish (UC-34)', () => {
   })
 
   test('publish ke slot bentrok -> 409 CONFLICT_DETECTED (butuh SUPERPNJ_TEST_FASILITAS_ID)', async () => {
-    const slot = { ruangan_id: FASILITAS_ID, jam_mulai: '10:00', jam_selesai: '12:00' }
+    // Tanggal +9 hari (BUKAN +7 default): E02 (+7) dan E04 (+8) sudah
+    // menempati slot yang sama pada tanggalnya masing-masing.
+    const t9 = wib(9 * 24 * 3600 * 1000).tanggal
+    const slot = { ruangan_id: FASILITAS_ID, tanggal: t9, jam_mulai: '10:00', jam_selesai: '12:00' }
     await createPublished(slot) // event A menempati slot
     // Draft B di slot bebas dulu (lolos E02), lalu digeser ke slot A via E04…
-    const createdB = await createDraft({ ruangan_id: FASILITAS_ID, jam_mulai: '13:00', jam_selesai: '15:00' })
+    const createdB = await createDraft({ ruangan_id: FASILITAS_ID, tanggal: t9, jam_mulai: '13:00', jam_selesai: '15:00' })
     const idB = dataOf(createdB.json)?.id as string
     const patched = await call('PATCH', `/api/v1/events/${idB}`, {
       role: 'panitia',

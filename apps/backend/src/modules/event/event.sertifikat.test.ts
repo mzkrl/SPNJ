@@ -78,6 +78,29 @@ function wib(offsetMs = 0): { tanggal: string; jam: string } {
   return { tanggal: `${g('year')}-${g('month')}-${g('day')}`, jam: `${g('hour')}:${g('minute')}` }
 }
 
+/**
+ * Jendela event SATU hari kalender WIB dari dua offset relatif terhadap
+ * sekarang. Model produk (satu `tanggal` + jam_mulai/jam_selesai) tidak bisa
+ * mewakili event lintas tengah malam: `wib(-1 jam)` + `wib(+2 jam)` pada
+ * 22.30 WIB menghasilkan jam_selesai 00.30 < jam_mulai 21.30 pada tanggal
+ * yang sama -> create 400 dan SEMUA test E09/E11/E12/E13 yang memakai setup
+ * berlangsung GAGAL SETELAH 22.00 WIB (ditemukan rekonsiliasi 25 Nov 2026).
+ * Jepit: akhir yang jatuh besok -> selesai 23.59 hari ini; awal yang masih
+ * kemarin -> mulai 00.00 hari ini. Jendela "berlangsung" tetap mengandung
+ * sekarang; jendela lampau tetap seluruhnya sebelum sekarang.
+ */
+function windowSatuHari(startOffsetMs: number, endOffsetMs: number): { tanggal: string; jam_mulai: string; jam_selesai: string } {
+  const start = wib(startOffsetMs)
+  const end = wib(endOffsetMs)
+  if (start.tanggal === end.tanggal) {
+    return { tanggal: start.tanggal, jam_mulai: start.jam, jam_selesai: end.jam }
+  }
+  if (start.tanggal === wib(0).tanggal) {
+    return { tanggal: start.tanggal, jam_mulai: start.jam, jam_selesai: '23:59' }
+  }
+  return { tanggal: end.tanggal, jam_mulai: '00:00', jam_selesai: end.jam }
+}
+
 async function call(
   method: string,
   path: string,
@@ -142,12 +165,11 @@ async function registrantList(eventId: string): Promise<any[]> {
 
 /** Rantai UC-36+UC-37: event berlangsung + mahasiswa HADIR (via token_qr). */
 async function setupHadir() {
-  const start = wib(-60 * 60 * 1000)
-  const end = wib(2 * 60 * 60 * 1000)
+  const win = windowSatuHari(-60 * 60 * 1000, 2 * 60 * 60 * 1000)
   const eventId = await createPublished({
-    tanggal: start.tanggal,
-    jam_mulai: start.jam,
-    jam_selesai: end.jam,
+    tanggal: win.tanggal,
+    jam_mulai: win.jam_mulai,
+    jam_selesai: win.jam_selesai,
     kuota: 10,
   })
   const reg = await call('POST', `/api/v1/events/${eventId}/registrasi`, { role: 'mahasiswa' })

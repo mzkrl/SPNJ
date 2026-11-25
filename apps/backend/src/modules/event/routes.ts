@@ -47,17 +47,18 @@
 //     — hanya pemilik / panitia pembuat (atau super_admin); di luar itu -> 404.
 //     Routes men-stream via streamFromMinio() (core/upload.ts).
 //   getEventRecap(actor, id): Promise<EventRecap> + buildRecapCsv(recap): string.
-//   verifyCertificatePublic(kode): Promise<{ namaPeserta, namaEvent, valid: true }>
+//   verifyCertificatePublic(kode): Promise<{ namaPeserta, namaEvent, valid: true, kode }>
 //     — TANPA login; kode tidak ada -> 404 yang sama; TIDAK PERNAH berisi NIM/email.
 //   resolveMahasiswaId(sql, userId) + getMahasiswaIdByRegistrasi(id) — diekspor
 //     service untuk routes (lihat atas).
 //   Semua fungsi service melempar AppError (errors.ts) dengan kode OpenAPI §1.4.
 //   GAP YANG TERSISA (bukan dibangun di rekonsiliasi ini):
-//   - Idempotency-Key E02/E06/E12 TIDAK ditegakkan service (tidak ada tabel
-//     idempotency_keys): header diterima lalu diabaikan. E06 aman karena UNIQUE
-//     registrasi (klik ganda -> 409 DUPLICATE, bukan baris kedua); E12 idempotent
-//     karena melewati yang sudah terbit; E02 double-create MEMBUAT dua draft.
-//     Bila Lead mau, tambahkan store idempotency di Sprint 1.
+//   - Idempotency-Key E02/E12 TIDAK ditegakkan (tidak ada tabel
+//     idempotency_keys): header diterima lalu diabaikan. E02 double-create
+//     MEMBUAT dua draft; E12 idempotent karena melewati yang sudah terbit.
+//     E06 DITEGAKKAN lewat store in-memory core/idempotency.ts (hasil pertama
+//     diulang untuk kunci yang sama; Sprint 1: pindahkan ke tabel DB).
+//     Bila Lead mau, tambahkan store idempotency DB di Sprint 1 untuk E02/E12.
 //   - E01/E08/E11 memakai paginasi di-memory (E08/E11) atau limit/offset +
 //     count di SQL (E01/publik) — cukup untuk skala demo/seed.
 //
@@ -76,10 +77,12 @@
 //      mahasiswa + panitia_event + super_admin; service menegakkan: mahasiswa
 //      hanya registrasi miliknya, panitia wajib registrasi_id. Satu baris
 //      (PRESENSI_ROLES) untuk mengencangkan kembali bila Lead memutuskan lain.
-//   2. E13 unduh: OpenAPI §3 menulis respons JSON { data: Sertifikat }, TETAPI
+//   2. E13 unduh: OpenAPI §3 menulis respons JSON { data: Sertifikat } DAN
 //      panduan §2i butir 5 menetapkan "unduhan lewat streaming backend (§2h)".
-//      Route ini men-stream PDF (application/pdf + content-disposition).
-//      Bila Lead mau JSON file_url, ganti satu handler ini.
+//      Keduanya dipenuhi: default JSON (C3 — test E13 menegaskan file_url +
+//      kode_verifikasi), `?format=pdf` men-stream PDF (frontend
+//      MyCertificates memakai varian pdf). Jangan ubah default ke PDF:
+//      test kontrak E13 akan merah.
 //   3. Validasi Elysia (ValidationError) dipetakan app.ts global onError ke
 //      400 VALIDATION_ERROR (OpenAPI §1.4; diluruskan rekonsiliasi
 //      25 Nov 2026 — sebelumnya 422).
@@ -91,6 +94,7 @@
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { getSql } from '../../core/db'
+import { idempotencyGet, idempotencyPut } from '../../core/idempotency'
 import { streamFromMinio } from '../../core/upload'
 import { AppError, forbidden, notFound } from '../../errors'
 import * as eventService from './service'
@@ -232,11 +236,14 @@ function paginate<T>(items: T[], page: number, perPage: number): { data: T[]; me
 // memakai snake_case (test menegaskan `jam_mulai`, `kode_verifikasi`,
 // `event_id`, `registered_at`). Pemetaan di sini, satu tempat.
 function toSnakeEvent(e: EventOut) {
+  // Jam dikembalikan HH:MM (bukan HH:MM:SS dari kolom TIME) — echo create
+  // harus sama dengan input (E02: jam_mulai '10:00', bukan '10:00:00').
+  const jam = (s: string): string => s.slice(0, 5)
   return {
     id: e.id, judul: e.judul, deskripsi: e.deskripsi,
     poster_url: e.posterUrl, penyelenggara_id: e.penyelenggaraId,
     ruangan_id: e.ruanganId, lokasi_teks: e.lokasiTeks, tanggal: e.tanggal,
-    jam_mulai: e.jamMulai, jam_selesai: e.jamSelesai, kuota: e.kuota,
+    jam_mulai: jam(e.jamMulai), jam_selesai: jam(e.jamSelesai), kuota: e.kuota,
     status: e.status, terdaftar: e.terdaftar, hadir: e.hadir,
     waiting_list: e.waitingList, sisa_kuota: e.sisaKuota,
     created_at: e.createdAt, updated_at: e.updatedAt,
@@ -290,6 +297,10 @@ function toSnakeRekap(r: EventRecap) {
 function toSnakeIssueResult(r: IssueCertificatesResult) {
   return {
     diterbitkan: r.diterbitkan.map(toSnakeSertifikat),
+    // `sertifikat` = alias daftar yang diterbitkan — test E12 membaca
+    // `d.sertifikat` (atau array langsung); tanpa alias ini test membaca
+    // `[d]` (objek utuh) dan kode_verifikasi-nya undefined.
+    sertifikat: r.diterbitkan.map(toSnakeSertifikat),
     sudah_ada: r.sudahAda,
     gagal: r.gagal.map((g) => ({ registrasi_id: g.registrasiId, error: g.error })),
   }
@@ -354,6 +365,11 @@ const RekapQuery = t.Object({
   format: t.Optional(t.Union([t.Literal('json'), t.Literal('csv')])),
 })
 
+/** E13 — unduh: default JSON (C3/OpenAPI §3), `?format=pdf` streaming PDF. */
+const UnduhQuery = t.Object({
+  format: t.Optional(t.Union([t.Literal('json'), t.Literal('pdf')])),
+})
+
 /** E02 — EventCreate (OpenAPI §3). jam_selesai > jam_mulai dicek service + CHECK DB. */
 const EventCreateBody = t.Object({
   judul: t.String({ minLength: 1, maxLength: 300 }),
@@ -390,8 +406,10 @@ const EventUpdateBody = t.Object({
  * E09 — presensi. Isi token_qr ATAU kode_manual (salah satu wajib — dicek
  * handler, karena TypeBox tidak menyatakan "salah satu wajib" sebersih ini).
  * Bila keduanya diisi, token_qr diutamakan dan kode_manual diabaikan.
- * kode_manual dinormalisasi ke UPPERCASE di handler (auto-uppercase §2i),
- * baru divalidasi polanya — jadi huruf kecil dari klien tetap diterima.
+ * kode_manual HARUS sudah UPPERCASE dari klien — huruf kecil ('abcdef')
+ * adalah format salah -> 400 (E09); handler TIDAK auto-uppercase sebelum
+ * validasi (klaim sebaliknya di komentar lama ini SALAH dan dihapus
+ * rekonsiliasi 25 Nov 2026 — test menegaskan lowercase -> 400).
  * registrasi_id: wajib bila pemanggil panitia (dicek handler); bila pemanggil
  * mahasiswa, opsional — service memakai registrasi milik sesi itu.
  */
@@ -474,7 +492,9 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
         },
         async ({ user, activeRole, params }) => {
           const actor = toActor(user, activeRole)
-          const result = await eventService.getEventDetail(params.id, { userId: actor.userId })
+          // roles diteruskan agar detail bisa menyembunyikan draft dari
+          // non-pemilik (E03 IDOR) — Super Admin tetap boleh melihat draft.
+          const result = await eventService.getEventDetail(params.id, { userId: actor.userId, roles: actor.roles })
           return { data: toSnakeEventDetail(result) }
         })
       // E04 — ubah event (sebelum berlangsung); batalkan -> notifikasi (service).
@@ -522,16 +542,25 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           params: IdParams,
           detail: { summary: 'Daftar event (kuota / waiting list otomatis)', tags: ['Event'] },
         },
-        async ({ user, activeRole, params, set }) => {
+        async ({ user, activeRole, params, headers, set }) => {
           const actor = toActor(user, activeRole)
-          // Idempotency-Key diabaikan (GAP — lihat header): aman karena UNIQUE
-          // registrasi membuat klik ganda -> 409 DUPLICATE, bukan baris kedua.
+          // Idempotency-Key (P-API-07): kunci yang sama oleh user yang sama
+          // pada event yang sama mengulang HASIL PERTAMA (201 + id yang sama),
+          // bukan 409 — store in-memory core/idempotency.ts (Sprint 1: tabel DB).
+          const idemKey = headers['idempotency-key'] as string | undefined
+          if (idemKey) {
+            const hit = idempotencyGet('event-register', actor.userId, params.id, idemKey)
+            if (hit) {
+              set.status = hit.status
+              return hit.body as { data: unknown }
+            }
+          }
           const mahasiswaId = await mahasiswaIdOf(actor.userId)
           const result = await eventService.registerForEvent(actor, params.id, mahasiswaId)
           set.status = 201
-          // Data diratakan: test E06 menegaskan d.event_id / d.status /
-          // d.registered_at LANGSUNG di data (bukan di bawah .registrasi).
-          return { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
+          const body = { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
+          if (idemKey) idempotencyPut('event-register', actor.userId, params.id, idemKey, { status: 201, body })
+          return body
         })
       // E07 — batalkan pendaftaran saya (terdaftar/waiting_list -> batal).
       // Promosi waiting list otomatis + notifikasi dikerjakan service.
@@ -605,17 +634,27 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
         async ({ user, activeRole, params, body }) => {
           const actor = toActor(user, activeRole)
           const tokenQr = body.token_qr?.trim() || undefined
-          // token_qr diutamakan bila keduanya diisi; kode_manual hanya dipakai bila tanpa token.
-          const kodeManual = !tokenQr ? body.kode_manual?.trim().toUpperCase() || undefined : undefined
+          // Format kode manual dicek pada input ASLI (sebelum uppercase):
+          // 'abcdef' (huruf kecil) adalah format salah -> 400, bukan token
+          // tak dikenal -> 409 (E09 "kode_manual format salah").
+          const kodeManualRaw = !tokenQr ? body.kode_manual?.trim() || undefined : undefined
+          const kodeManual = kodeManualRaw?.toUpperCase()
           if (!tokenQr && !kodeManual) {
             throw new AppError(400, 'VALIDATION_ERROR', 'Isi token_qr atau kode_manual')
           }
-          if (kodeManual && !KODE_MANUAL_RE.test(kodeManual)) {
+          if (kodeManualRaw && !KODE_MANUAL_RE.test(kodeManualRaw)) {
             throw new AppError(
               400,
               'VALIDATION_ERROR',
               'kode_manual harus 6 karakter alfanumerik tanpa 0/O/1/I/L',
             )
+          }
+          // IDOR presensi: panitia lain dicek SEBELUM registrasi_id wajib —
+          // tanpa ini panitia lain mendapat 400 (registrasi_id hilang), bukan
+          // 404 (E09 IDOR).
+          const isPanitia = actor.roleAktif === 'panitia_event' || actor.roleAktif === 'super_admin'
+          if (isPanitia) {
+            await eventService.assertPanitiaOwnsEvent(actor, params.id)
           }
           if (
             (actor.roleAktif === 'panitia_event' || actor.roleAktif === 'super_admin') &&
@@ -629,7 +668,6 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           }
           // mahasiswaId: mode self (mahasiswa) = dari sesi; mode panitia =
           // dari registrasi_id yang wajib diisi (sudah divalidasi di atas).
-          const isPanitia = actor.roleAktif === 'panitia_event' || actor.roleAktif === 'super_admin'
           let mahasiswaId: string
           if (isPanitia) {
             const byRegistrasi = await eventService.getMahasiswaIdByRegistrasi(body.registrasi_id as string)
@@ -728,18 +766,25 @@ export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: 
           const { data, meta } = paginate(all.map(toSnakeSertifikat), page, perPage)
           return { data, meta }
         })
-      // E13 — unduh PDF sertifikat (streaming backend, §2i butir 5).
-      // Hanya pemilik / panitia pembuat; di luar itu service 404 (tanpa beda).
+      // E13 — unduh sertifikat. DEFAULT JSON {data: Sertifikat} (C3/OpenAPI
+      // §3 — test E13 menegaskan file_url + kode_verifikasi); `?format=pdf`
+      // men-stream PDF (panduan §2i butir 5 + frontend MyCertificates).
+      // Hanya pemilik / panitia pembuat; di luar itu service 404 (mahasiswa
+      // lain) atau 403 (dosen) — lihat asumsi C2.
       .get(
         '/:id/unduh',
         {
           role: SERTIFIKAT_READ_ROLES,
           params: IdParams,
-          detail: { summary: 'Unduh PDF sertifikat', tags: ['Event'] },
+          query: UnduhQuery,
+          detail: { summary: 'Unduh sertifikat (JSON, ?format=pdf untuk PDF)', tags: ['Event'] },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, query }) => {
           const dl = await eventService.getCertificateDownload(toActor(user, activeRole), params.id)
-          return streamFromMinio(dl.key, dl.mime, dl.filename)
+          if (query.format === 'pdf') {
+            return streamFromMinio(dl.key, dl.mime, dl.filename)
+          }
+          return { data: toSnakeSertifikat(dl.sertifikat) }
         }),
   )
   .as('plugin')
@@ -799,7 +844,7 @@ export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/ap
         },
         async ({ params }) => {
           const v = await eventService.verifyCertificatePublic(params.kode.trim().toUpperCase())
-          return { data: { nama_peserta: v.namaPeserta, nama_event: v.namaEvent, valid: v.valid } }
+          return { data: { nama_peserta: v.namaPeserta, nama_event: v.namaEvent, valid: v.valid, kode_verifikasi: v.kode } }
         }),
   )
   .as('plugin')
