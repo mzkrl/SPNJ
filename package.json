@@ -23,6 +23,7 @@
     "spike": "bash scripts/spike-test.sh",
     "start": "bun --filter backend start",
     "test": "DATABASE_URL=${DATABASE_URL:-postgres://superpnj_test:superpnj_test@localhost:5432/superpnj_test} MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://localhost:9000} MINIO_BUCKET=superpnj-test MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-test-access}-key MINIO_SECRET_KEY=test-secret-key-dummy STATUS_KEY=test-status-key-dummy APP_ORIGIN=http://localhost:5173 NODE_ENV=test SEED_RESET_KEY=0123456789abcdef0123456789abcdef bun test ./apps/backend ./apps/frontend/src",
+    "test:fixtures": "bash scripts/test-with-fixtures.sh",
     "typecheck": "bun --filter backend typecheck && bun --filter frontend typecheck",
     "test:e2e": "bun --filter frontend test:e2e"
   },

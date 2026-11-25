@@ -243,3 +243,29 @@ bash scripts/spike-test.sh   # JALANKAN ULANG SETELAH §7 diperbaiki
   di sini 404 — perlu verifikasi nama asset mc yang benar).
 - PAT GitHub Lead (di akhir, via Secure Vault) untuk push + nama repo.
 - Hasil Technical Meeting 25 Nov 19.30 (track = hero module).
+
+## 10. Database test `superpnj_test` (untuk harness `scripts/test-fixtures.ts`)
+
+- **BUKAN bagian dari setup §2–§4 di atas** — dibuat rekonsiliasi 25 Nov 2026
+  khusus untuk test HTTP kontrak (academic/event/organization/complaint).
+  Harness me-reset-nya tiap run (TRUNCATE 34 tabel + seed.sql + fixture),
+  jadi isinya selalu segar — JANGAN seed manual ke DB ini.
+- **PERINGATAN:** rebuild cluster (`initdb` ulang, 25 Nov 2026 ~22.09 WIB)
+  MENGHAPUS DB ini beserta role-nya (bukan bagian prosedur rebuild).
+  Bila harness gagal `database "superpnj_test" does not exist`, buat ulang:
+  ```bash
+  psql "postgres://postgres@127.0.0.1:5433/postgres" \
+    -c "CREATE ROLE superpnj_test LOGIN PASSWORD 'superpnj_test';" \
+    -c "CREATE DATABASE superpnj_test OWNER superpnj_owner;"
+  export PGPASSWORD='<redacted>'
+  for f in db/database-schema.sql db/migrations/002-reservations-sessions.sql db/migrations/003-login-throttle.sql; do
+    psql -h 127.0.0.1 -p 5433 -U superpnj_owner -d superpnj_test -f "$f"
+  done
+  psql -h 127.0.0.1 -p 5433 -U superpnj_owner -d superpnj_test -c \
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO superpnj_test;
+     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO superpnj_test;
+     REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_test;"
+  ```
+  Semua kredensial di atas DUMMY LOKAL. Verifikasi: 34 tabel +
+  `bash scripts/test-with-fixtures.sh apps/backend/src/modules/organization/`
+  harus 104 pass / 0 fail.

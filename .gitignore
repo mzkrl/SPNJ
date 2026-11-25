@@ -27,3 +27,4 @@ local/minio-data/
 # local/README-LOCAL.md §3; blob lama pernah ter-commit korup, dihapus
 # dari tracking 25 Nov 2026 — JANGAN git add lagi)
 local/bin/
+scripts/__pycache__/

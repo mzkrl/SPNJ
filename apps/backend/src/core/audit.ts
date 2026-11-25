@@ -341,6 +341,11 @@ export interface LegacyAuditEntry {
   entityType: string
   entityId: string | null
   meta?: Record<string, unknown>
+  /** State sebelum perubahan — diteruskan ke kolom `sebelum` (DITAMBAH
+   *  rekonsiliasi 25 Nov 2026: shim ini sebelumnya MEMBUANG sebelum —
+   *  kolom `sebelum` selalu NULL untuk semua pemanggil legacy, dan test
+   *  audit D09/D12/D13 gagal karena itu). */
+  sebelum?: Record<string, unknown>
   ip?: string | null
 }
 
@@ -416,6 +421,7 @@ export async function writeAudit(tx: AuditTx, e: LegacyAuditEntry): Promise<void
     entity: e.entityType as AuditEntity,
     entityId: e.entityId,
     meta: Object.keys(meta).length > 0 ? meta : undefined,
+    ...(e.sebelum ? { sebelum: e.sebelum } : {}),
     ip: e.ip,
   })
 }

@@ -311,6 +311,14 @@ async function auditInTx(
   sebelum: unknown,
   sesudah: unknown,
 ): Promise<void> {
+  // writeAudit() memetakan AuditInput.sebelum -> kolom `sebelum` dan
+  // AuditInput.meta -> kolom `sesudah` (diratakan). Versi lama helper ini
+  // meletakkan sebelum/sesudah BERSARANG di meta ({sebelum, sesudah}),
+  // sehingga kolom `sebelum` NULL dan `sesudah` berisi objek bersarang —
+  // pola yang sama diperbaiki di Modul D (test audit D09/D12/D13) pada
+  // rekonsiliasi 25 Nov 2026. Sebelum/sesudah di sini selalu objek/null.
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
   await writeAudit(tx as never, {
     actorId: actor.userId,
     actorName: actor.nama,
@@ -318,7 +326,8 @@ async function auditInTx(
     action,
     entityType,
     entityId,
-    meta: { sebelum, sesudah },
+    ...(isRecord(sebelum) ? { sebelum } : {}),
+    meta: isRecord(sesudah) ? sesudah : {},
     ip: actor.ip ?? null,
   })
 }

@@ -11,14 +11,11 @@
 // - database-schema.sql (nama kolom + CHECK: periode, tanggal, proposal)
 // - core/auth.ts (cookie `__Host-sid`, 401 UNAUTHORIZED, 403 FORBIDDEN)
 //
-// STATUS SAAT DITULIS (25 Nov 2026, Sprint 0):
-// Modul D masih STUB — src/modules/organization/index.ts hanya punya
-// GET /api/v1/organization/_stub. Route D01–D14 BELUM ADA, route login
-// (/auth/login) BELUM ADA, seed data demo (db/seed.sql) masih TODO.
-// Karena itu suite ini DUA LAPIS:
-//  (1) Test 401 tanpa auth — SELALU jalan. Hari ini GAGAL dengan 404
-//      (route belum ada) — itu sinyal "menunggu implementasi" yang benar.
-//      Begitu route + auth terpasang, test ini harus HIJAU.
+// STATUS SAAT DITULIS (25 Nov 2026, Sprint 0 — DIPERBARUI rekonsiliasi):
+// Modul D SUDAH diimplementasikan (service + routes D01–D14 terpasang,
+// login /auth/login ada, harness test-fixtures.ts menyediakan seed + cookie).
+// Suite ini DUA LAPIS:
+//  (1) Test 401 tanpa auth — SELALU jalan.
 //  (2) Test terautentikasi — SKIP bila harness belum disediakan (lihat
 //      HARNESS di bawah). Skip di sini BUKAN lolos: tiap test yang skip
 //      adalah test yang masih menunggu implementasi + harness test-DB.
@@ -42,7 +39,9 @@
 //      _DISETUJUI_ID, _SELESAI_ID, _TANPA_TUGAS_ID
 //      SUPERPNJ_TEST_TUGAS_SELESAI_ID (status selesai, terminal)
 //      SUPERPNJ_TEST_ANGGOTA_A_ID, _MAHASISWA_ANGGOTA_ID (sudah anggota aktif
-//        org A, periode seed), _MAHASISWA_BARU_ID (belum anggota org mana pun),
+//        org A, periode seed), _MAHASISWA_BARU_ID (belum anggota — TAPI D04
+//        menambahkannya sebagai anggota org A, jadi setelah D04 ia anggota
+//        aktif; test "bukan anggota" memakai _MAHASISWA_LUAR_ID),
 //      _PEMBIMBING_ID (dosen pembimbing proker fixture)
 //  - Test audit butuh DB terjangkau (pingDb); bila DB tidak terjangkau,
 //    test audit ikut skip.
@@ -56,7 +55,9 @@
 //  - 404 NOT_FOUND (IDOR): resource MILIK ORGANISASI LAIN — keberadaannya
 //    disembunyikan, bukan 403 (pola yang sama dipakai seed-reset SEC-09).
 //    Juga untuk id yang memang tidak ada.
-//  - 422 VALIDATION_ERROR: body/query tidak valid (Elysia ValidationError).
+//  - 400 VALIDATION_ERROR: body/query tidak valid. (DITUTUP rekonsiliasi
+//    25 Nov 2026: dulu 422 — kanonik OpenAPI §1.4 + panduan §4.2 menetapkan
+//    VALIDATION_ERROR = 400, INVALID_TRANSITION = 422. Jangan kembalikan ke 422.)
 //  - 422 INVALID_TRANSITION: lompat tahap / transisi status terlarang
 //    (panduan §3.6 + §4.2: `draft`→`disetujui` langsung harus 422
 //    INVALID_TRANSITION). BUKAN 400, BUKAN 409.
@@ -70,14 +71,13 @@
 //    catatan?: string }. Tolak WAJIB pakai catatan (CHECK proker:
 //    proposal_status='ditolak' → proposal_catatan NOT NULL).
 //  - ASUMSI-2: filter query bernilai enum di luar enum (mis. jenis=X)
-//    → 422 VALIDATION_ERROR (konsisten dengan validasi skema Elysia).
+//    → 400 VALIDATION_ERROR (kanonik OpenAPI §1.4; dulu 422 — diubah
+//    rekonsiliasi 25 Nov 2026, lihat pemetaan kode di atas).
 //  - ASUMSI-3 (audit): baris audit_log dikunci entitas_id = id entitas
 //    yang dimutasi; kolom ikut DDL database-schema.sql (aktor_id, aksi,
-//    entitas, entitas_id, sebelum, sesudah). CATATAN: core/audit.ts saat
-//    ini INSERT dengan nama kolom LAIN (actor_id/action/entity_type/meta)
-//    yang TIDAK ADA di DDL — audit tidak akan tertulis sampai Core
-//    diselaraskan; test audit di sini akan mengekspos itu (bukan
-//    menutupinya).
+//    entitas, entitas_id, sebelum, sesudah). (DITUTUP rekonsiliasi 25 Nov
+//    2026: core/audit.ts kini INSERT ke kolom kanonik persis — catatan lama
+//    soal kolom Inggris sudah tidak berlaku.)
 //  - K-07: label "menunggu Wakil Direktur III" adalah tanggung jawab UI
 //    (fondasi K-07) — API TIDAK punya field label. Yang diuji di sini
 //    adalah invarian API-nya: tahap tetap `menunggu_jurusan`, TIDAK ADA
@@ -142,6 +142,7 @@ const F = {
   ANGGOTA_A_ID: envStr('SUPERPNJ_TEST_ANGGOTA_A_ID'),
   MAHASISWA_ANGGOTA_ID: envStr('SUPERPNJ_TEST_MAHASISWA_ANGGOTA_ID'),
   MAHASISWA_BARU_ID: envStr('SUPERPNJ_TEST_MAHASISWA_BARU_ID'),
+  MAHASISWA_LUAR_ID: envStr('SUPERPNJ_TEST_MAHASISWA_LUAR_ID'),
   PEMBIMBING_ID: envStr('SUPERPNJ_TEST_PEMBIMBING_ID'),
   PERIODE_SEED: envStr('SUPERPNJ_TEST_PERIODE_SEED') ?? '2025/2026',
 } as const
@@ -303,9 +304,9 @@ describe('D01 — GET /api/v1/organisasi (direktori, UC-27)', () => {
     for (const o of data) expect(String(o.jurusan ?? '')).toContain('Teknik Informatika')
   })
 
-  test.skipIf(!HAS_HARNESS)('filter jenis di luar enum → 422 VALIDATION_ERROR (ASUMSI-2)', async () => {
+  test.skipIf(!HAS_HARNESS)('filter jenis di luar enum → 400 VALIDATION_ERROR (ASUMSI-2)', async () => {
     const res = await call('GET', '/api/v1/organisasi?jenis=BUKAN_JENIS', { persona: 'MAHASISWA_LUAR' })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -410,20 +411,20 @@ describe('D04 — POST /api/v1/organisasi/{id}/anggota (UC-28)', () => {
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('periode format salah (bukan YYYY/YYYY) → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('periode format salah (bukan YYYY/YYYY) → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/organisasi/${F.ORG_A_ID}/anggota`, {
       persona: 'PENGURUS_A',
       body: { mahasiswa_id: F.MAHASISWA_BARU_ID, jabatan: 'Anggota', periode: '2025' },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('jabatan kosong / hilang → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('jabatan kosong / hilang → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/organisasi/${F.ORG_A_ID}/anggota`, {
       persona: 'PENGURUS_A',
       body: { mahasiswa_id: F.MAHASISWA_BARU_ID, periode: F.PERIODE_SEED },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -444,6 +445,17 @@ describe('D05 — PATCH /api/v1/organisasi/{id}/anggota/{anggotaId} (UC-28)', ()
     })
     const data = await expectData<Record<string, unknown>>(res)
     expect(data.status_aktif).toBe(false)
+    // KEMBALIKAN fixture: ANGGOTA_A adalah PJ yang dipakai D07/D09/D10/D11/
+    // D12/D13 + test audit (assertActiveMember mensyaratkan anggota AKTIF).
+    // Tanpa pengembalian ini, semua test alur setelah D05 gagal 400 — itu
+    // yang terjadi sebelum perbaikan ini (kaskade 400 di D07/D09/D10/D11/
+    // D12/D13 + audit). Jabatan yang diubah test sebelumnya sengaja dibiarkan.
+    const kembali = await call('PATCH', `/api/v1/organisasi/${F.ORG_A_ID}/anggota/${F.ANGGOTA_A_ID}`, {
+      persona: 'PENGURUS_A',
+      body: { status_aktif: true },
+    })
+    const dataKembali = await expectData<Record<string, unknown>>(kembali)
+    expect(dataKembali.status_aktif).toBe(true)
   })
 
   test.skipIf(!HAS_HARNESS)('pengurus org LAIN mengubah anggota org ini → 404 NOT_FOUND (IDOR)', async () => {
@@ -470,12 +482,12 @@ describe('D05 — PATCH /api/v1/organisasi/{id}/anggota/{anggotaId} (UC-28)', ()
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('jabatan string kosong → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('jabatan string kosong → 400 VALIDATION_ERROR', async () => {
     const res = await call('PATCH', `/api/v1/organisasi/${F.ORG_A_ID}/anggota/${F.ANGGOTA_A_ID}`, {
       persona: 'PENGURUS_A',
       body: { jabatan: '' },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -520,9 +532,9 @@ describe('D06 — GET /api/v1/proker (daftar + progres dihitung, UC-29/UC-30)', 
     await expectError(res, 403, 'FORBIDDEN')
   })
 
-  test.skipIf(!HAS_HARNESS)('filter status di luar enum → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('filter status di luar enum → 400 VALIDATION_ERROR', async () => {
     const res = await call('GET', `/api/v1/proker?status=bukan_status`, { persona: 'PENGURUS_A' })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -574,7 +586,7 @@ describe('D07 — POST /api/v1/proker (UC-29)', () => {
     await expectError(res, 403, 'FORBIDDEN')
   })
 
-  test.skipIf(!HAS_HARNESS)('penanggung jawab BUKAN anggota org itu → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('penanggung jawab BUKAN anggota org itu → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', '/api/v1/proker', {
       persona: 'PENGURUS_A',
       body: {
@@ -582,13 +594,13 @@ describe('D07 — POST /api/v1/proker (UC-29)', () => {
         nama: 'Proker PJ Luar',
         tanggal_mulai: '2026-12-01',
         tanggal_selesai: '2026-12-02',
-        penanggung_jawab_id: F.MAHASISWA_BARU_ID,
+        penanggung_jawab_id: F.MAHASISWA_LUAR_ID,
       },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('tanggal_selesai < tanggal_mulai → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('tanggal_selesai < tanggal_mulai → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', '/api/v1/proker', {
       persona: 'PENGURUS_A',
       body: {
@@ -599,10 +611,10 @@ describe('D07 — POST /api/v1/proker (UC-29)', () => {
         penanggung_jawab_id: F.MAHASISWA_ANGGOTA_ID,
       },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('nama hilang → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('nama hilang → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', '/api/v1/proker', {
       persona: 'PENGURUS_A',
       body: {
@@ -612,7 +624,7 @@ describe('D07 — POST /api/v1/proker (UC-29)', () => {
         penanggung_jawab_id: F.MAHASISWA_ANGGOTA_ID,
       },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -692,12 +704,12 @@ describe('D09 — PATCH /api/v1/proker/{id} (ubah status proker, UC-29)', () => 
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('nilai status di luar enum → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('nilai status di luar enum → 400 VALIDATION_ERROR', async () => {
     const res = await call('PATCH', `/api/v1/proker/${F.PROKER_DRAFT_ID}`, {
       persona: 'PENGURUS_A',
       body: { status: 'ngambang' },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -741,16 +753,16 @@ describe('D10 — POST /api/v1/proker/{id}/tugas (UC-30)', () => {
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('PJ tugas BUKAN anggota org itu → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('PJ tugas BUKAN anggota org itu → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/proker/${F.PROKER_DRAFT_ID}/tugas`, {
       persona: 'PENGURUS_A',
       body: {
         judul: 'Tugas PJ Luar',
-        penanggung_jawab_id: F.MAHASISWA_BARU_ID,
+        penanggung_jawab_id: F.MAHASISWA_LUAR_ID,
         deadline: '2026-12-03T00:00:00Z',
       },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 
   test.skipIf(!HAS_HARNESS)('proker tidak ada → 404 NOT_FOUND', async () => {
@@ -765,12 +777,12 @@ describe('D10 — POST /api/v1/proker/{id}/tugas (UC-30)', () => {
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('judul / deadline hilang → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('judul / deadline hilang → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/proker/${F.PROKER_DRAFT_ID}/tugas`, {
       persona: 'PENGURUS_A',
       body: { penanggung_jawab_id: F.MAHASISWA_ANGGOTA_ID },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -889,13 +901,13 @@ describe('D12 — POST /api/v1/proker/{id}/proposal/ajukan (UC-32)', () => {
     await expectError(res, 422, 'INVALID_TRANSITION', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('ajukan tanpa pembimbing_id (proker segar tanpa pembimbing) → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('ajukan tanpa pembimbing_id (proker segar tanpa pembimbing) → 400 VALIDATION_ERROR', async () => {
     const id = await buatProkerSegar()
     const res = await call('POST', `/api/v1/proker/${id}/proposal/ajukan`, {
       persona: 'PENGURUS_A',
       body: {},
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 
   test.skipIf(!HAS_HARNESS)('pengurus org LAIN mengajukan proker org ini → 404 NOT_FOUND (IDOR)', async () => {
@@ -947,7 +959,7 @@ describe('D13 — POST /api/v1/proker/{id}/proposal/keputusan (UC-32, rantai 3 t
     expect((await json<DataBody<Record<string, unknown>>>(olehAdmin)).data.proposal_status).toBe('disetujui')
   })
 
-  test.skipIf(!HAS_HARNESS)('pembimbing menolak (+ catatan) → ditolak; tolak tanpa catatan → 422', async () => {
+  test.skipIf(!HAS_HARNESS)('pembimbing menolak (+ catatan) → ditolak; tolak tanpa catatan → 400', async () => {
     const idTolak = await buatProkerSegar()
     await call('POST', `/api/v1/proker/${idTolak}/proposal/ajukan`, {
       persona: 'PENGURUS_A',
@@ -957,7 +969,7 @@ describe('D13 — POST /api/v1/proker/{id}/proposal/keputusan (UC-32, rantai 3 t
       persona: 'PEMBIMBING',
       body: keputusan('tolak'),
     })
-    await expectError(tanpaCatatan, 422, 'VALIDATION_ERROR', true)
+    await expectError(tanpaCatatan, 400, 'VALIDATION_ERROR', true)
     const ditolak = await call('POST', `/api/v1/proker/${idTolak}/proposal/keputusan`, {
       persona: 'PEMBIMBING',
       body: keputusan('tolak', 'Anggaran belum rinci'),
@@ -1030,12 +1042,12 @@ describe('D13 — POST /api/v1/proker/{id}/proposal/keputusan (UC-32, rantai 3 t
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('keputusan di luar {setuju,tolak} → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('keputusan di luar {setuju,tolak} → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/proker/${F.PROKER_MENUNGGU_PEMBIMBING_ID}/proposal/keputusan`, {
       persona: 'PEMBIMBING',
       body: { keputusan: 'mungkin', catatan: 'Ragu' },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 
@@ -1076,20 +1088,20 @@ describe('D14 — POST /api/v1/proker/{id}/dokumentasi (UC-33, P2)', () => {
     await expectError(res, 404, 'NOT_FOUND', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('jenis di luar {foto, dokumen, lainnya} → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('jenis di luar {foto, dokumen, lainnya} → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/proker/${F.PROKER_SELESAI_ID}/dokumentasi`, {
       persona: 'PENGURUS_A',
       body: { judul: 'LPJ', berkas_url: 'https://contoh.invalid/x.mp4', jenis: 'video' },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 
-  test.skipIf(!HAS_HARNESS)('judul / berkas_url hilang → 422 VALIDATION_ERROR', async () => {
+  test.skipIf(!HAS_HARNESS)('judul / berkas_url hilang → 400 VALIDATION_ERROR', async () => {
     const res = await call('POST', `/api/v1/proker/${F.PROKER_SELESAI_ID}/dokumentasi`, {
       persona: 'PENGURUS_A',
       body: { jenis: 'dokumen' },
     })
-    await expectError(res, 422, 'VALIDATION_ERROR', true)
+    await expectError(res, 400, 'VALIDATION_ERROR', true)
   })
 })
 

@@ -391,6 +391,15 @@ async function auditTx(
 ): Promise<void> {
   // `as never`: mengikuti preseden core/seed.ts — writeAudit menerima Tx
   // berupa template-tag postgres.js; lihat D3 soal ketidakcocokan kolom.
+  // writeAudit() memetakan AuditInput.sebelum -> kolom `sebelum` dan
+  // AuditInput.meta -> kolom `sesudah` (diratakan). Pemanggil di file ini
+  // meletakkan sebelum/sesudah BERSARANG di meta ({sebelum, sesudah}) —
+  // bongkar di sini seperti Modul D (rekonsiliasi 25 Nov 2026), supaya
+  // kolom `sebelum` tidak NULL dan `sesudah` tidak berisi objek bersarang.
+  const { sebelum, sesudah, ...sisa } = (entry.meta ?? {}) as {
+    sebelum?: Record<string, unknown>
+    sesudah?: Record<string, unknown>
+  } & Record<string, unknown>
   await writeAudit(tx as never, {
     actorId: actor.id,
     actorName: actor.nama,
@@ -398,7 +407,8 @@ async function auditTx(
     action: entry.action,
     entityType: entry.entityType,
     entityId: entry.entityId,
-    meta: entry.meta,
+    ...(sebelum ? { sebelum } : {}),
+    meta: { ...sisa, ...(sesudah ?? {}) },
     ip: actor.ip ?? null,
   })
 }

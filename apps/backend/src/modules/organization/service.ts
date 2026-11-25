@@ -92,6 +92,10 @@ export interface AnggotaOrganisasi {
 }
 
 export interface OrganizationDetail extends OrganizationSummary {
+  /** Alias jumlah anggota aktif (kontrak D02 membaca `jumlah_anggota_aktif`
+   *  (atau `jumlah_anggota`); nilainya = `anggota_aktif` dari ringkasan). */
+  jumlah_anggota_aktif: number
+  jumlah_anggota: number
   anggota: AnggotaOrganisasi[]
 }
 
@@ -118,6 +122,8 @@ export interface ProkerSummary {
   proposal_catatan: string | null
   pembimbing_id: string | null
   progres_persen: number
+  /** Alias `progres_persen` — kontrak D06/D08 membaca field `progres`. */
+  progres: number
   total_tugas: number
   tugas_selesai: number
 }
@@ -163,6 +169,27 @@ function validation(message: string): AppError {
 
 function conflict(message: string): AppError {
   return new AppError(409, 'CONFLICT_DETECTED', message)
+}
+
+/**
+ * Duplikat deterministik (bukan bentrok sumber daya): 409 DUPLICATE — kode
+ * tertutup OpenAPI §1.4 (mis. tambah anggota yang sudah aktif di periode
+ * itu, UC-28). BEDA dari CONFLICT_DETECTED (bentrok jadwal/ruang).
+ */
+function duplicate(message: string): AppError {
+  return new AppError(409, 'DUPLICATE', message)
+}
+
+/**
+ * ID path (param URL) yang BUKAN UUID -> 404 NOT_FOUND, bukan 400.
+ * Kontrak Modul D (test D02): "id bukan UUID -> 404 NOT_FOUND (bukan 500)".
+ * Alasan: id path mengidentifikasi resource; format yang tidak bisa menjadi
+ * id tidak pernah cocok dengan baris mana pun, jadi 404. ID di BODY tetap
+ * memakai requireUuid() -> 400 VALIDATION_ERROR.
+ */
+function requireUuidPath(value: string, label: string): string {
+  if (typeof value !== 'string' || !UUID_RE.test(value)) throw notFound(label)
+  return value
 }
 
 /**
@@ -224,7 +251,7 @@ function clampOffset(offset?: number): number {
 /** Map error Postgres yang umum di Modul D -> AppError (jangan bocorkan pesan DB mentah). */
 function mapOrgPgError(e: unknown): unknown {
   const code = (e as { code?: string })?.code
-  if (code === '23505') return conflict('Data sudah tercatat (duplikat tidak diizinkan)')
+  if (code === '23505') return duplicate('Data sudah tercatat (duplikat tidak diizinkan)')
   if (code === '23503') return validation('Referensi tidak ditemukan (data terkait sudah tidak ada)')
   if (code === '23514') return validation('Data melanggar aturan validasi database (cek tanggal/status/catatan)')
   return e
@@ -279,6 +306,16 @@ async function auditInTx(
   entityId: string,
   meta: Record<string, unknown>,
 ): Promise<void> {
+  // writeAudit() memetakan AuditInput.sebelum -> kolom `sebelum` dan
+  // AuditInput.meta -> kolom `sesudah` (diratakan). Service ini selama ini
+  // meletakkan sebelum/sesudah BERSARANG di dalam meta, sehingga kolom
+  // `sebelum` NULL dan `sesudah` berisi {sebelum, sesudah} bersarang —
+  // test audit D09/D12/D13 (yang membaca r.sebelum/r.sesudah) gagal.
+  // Bongkar di sini: sebelum -> top-level, sesudah -> diratakan ke meta.
+  const { sebelum, sesudah, ...sisa } = meta as {
+    sebelum?: Record<string, unknown>
+    sesudah?: Record<string, unknown>
+  } & Record<string, unknown>
   await writeAudit(tx as unknown as AuditTx, {
     actorId: actor.id,
     actorName: actor.nama,
@@ -286,7 +323,8 @@ async function auditInTx(
     action,
     entityType,
     entityId,
-    meta,
+    ...(sebelum ? { sebelum } : {}),
+    meta: { ...sisa, ...(sesudah ?? {}) },
   })
 }
 
@@ -337,6 +375,23 @@ async function isPengurusOfOrg(db: Db | Tx, userId: string, organisasiId: string
   return Boolean(row)
 }
 
+/**
+ * Pengurus organisasi MANA PUN (konteks apa pun) — dipakai aturan IDOR:
+ * pengurus org LAIN yang mengakses resource org ini mendapat 404
+ * (keberadaan disembunyikan), BUKAN 403. Yang bukan pengurus sama sekali
+ * tetap 403. Lihat header kontrak Modul D (test D03/D04/D05/D07/D08/D09/
+ * D10/D11/D12/D14) + pola seed-reset SEC-09.
+ */
+async function isPengurusOfAnyOrg(db: Db | Tx, userId: string): Promise<boolean> {
+  if (!userId) return false
+  const [row] = await db`
+    SELECT 1 AS ok FROM pengguna_peran
+    WHERE user_id = ${userId} AND role = 'pengurus_ormawa'
+      AND konteks_type = 'organisasi' AND konteks_id IS NOT NULL AND aktif
+  `
+  return Boolean(row)
+}
+
 async function isActiveMemberOfOrg(db: Db | Tx, userId: string, organisasiId: string): Promise<boolean> {
   const [row] = await db`
     SELECT 1 AS ok FROM anggota_organisasi a
@@ -350,25 +405,30 @@ async function isSuperAdmin(actor: Actor): Promise<boolean> {
   return actor.activeRole === 'super_admin'
 }
 
-/** Hanya pengurus organisasi itu (atau super_admin). Dipakai semua mutasi D03–D14 kecuali D11/D13. */
+/** Hanya pengurus organisasi itu (atau super_admin). Dipakai semua mutasi D03–D14 kecuali D11/D13.
+ * IDOR: pengurus org LAIN -> 404 (bukan 403); yang bukan pengurus -> 403. */
 async function requirePengurusOfOrg(db: Db | Tx, actor: Actor, organisasiId: string): Promise<void> {
   if (await isSuperAdmin(actor)) return
   if (actor.activeRole !== 'pengurus_ormawa') throw forbidden('organisasi.kelola')
   if (!(await isPengurusOfOrg(db, actor.id, organisasiId))) {
+    if (await isPengurusOfAnyOrg(db, actor.id)) throw notFound('Organisasi')
     throw forbidden('Hanya pengurus organisasi itu yang boleh melakukan ini')
   }
 }
 
-/** Baca direktori anggota (D03): pengurus org itu, anggota org itu, dosen, admin jurusan, super_admin. */
+/** Baca direktori anggota (D03): pengurus org itu, anggota org itu, dosen, admin jurusan, super_admin.
+ * IDOR: pengurus org LAIN -> 404; yang lain (bukan pengurus/anggota) -> 403. */
 async function requireCanViewMembers(db: Db | Tx, actor: Actor, organisasiId: string): Promise<void> {
   if (await isSuperAdmin(actor)) return
   if (actor.activeRole === 'dosen' || actor.activeRole === 'admin_jurusan') return
   if (actor.activeRole === 'pengurus_ormawa' && (await isPengurusOfOrg(db, actor.id, organisasiId))) return
   if (await isActiveMemberOfOrg(db, actor.id, organisasiId)) return
+  if (await isPengurusOfAnyOrg(db, actor.id)) throw notFound('Organisasi')
   throw forbidden('Hanya pengurus/anggota organisasi itu, dosen, atau admin jurusan yang boleh melihat anggota')
 }
 
-/** Baca proker (D06/D08/D14): pengurus/anggota org itu, pembimbing proker, dosen, admin jurusan, super_admin. */
+/** Baca proker (D06/D08/D14): pengurus/anggota org itu, pembimbing proker, dosen, admin jurusan, super_admin.
+ * IDOR: pengurus org LAIN -> 404; yang lain (bukan pengurus/anggota) -> 403. */
 async function requireCanViewProker(
   db: Db | Tx,
   actor: Actor,
@@ -378,6 +438,7 @@ async function requireCanViewProker(
   if (actor.activeRole === 'dosen' || actor.activeRole === 'admin_jurusan') return
   if (actor.activeRole === 'pengurus_ormawa' && (await isPengurusOfOrg(db, actor.id, proker.organisasi_id))) return
   if (await isActiveMemberOfOrg(db, actor.id, proker.organisasi_id)) return
+  if (await isPengurusOfAnyOrg(db, actor.id)) throw notFound('Organisasi')
   throw forbidden('Hanya pengurus/anggota organisasi itu, pembimbing, dosen, atau admin jurusan yang boleh melihat proker ini')
 }
 
@@ -494,6 +555,7 @@ function toProkerSummary(row: ProkerRow): ProkerSummary {
     proposal_catatan: row.proposal_catatan,
     pembimbing_id: row.pembimbing_id,
     progres_persen: progres,
+    progres,
     total_tugas: row.total_tugas,
     tugas_selesai: row.tugas_selesai,
   }
@@ -544,9 +606,9 @@ export async function listOrganizations(
              WHERE a.organisasi_id = o.id AND a.status_aktif) AS anggota_aktif
     FROM organisasi o
     WHERE o.deleted_at IS NULL
-      AND (${jenis} IS NULL OR o.jenis = ${jenis})
-      AND (${jurusan} IS NULL OR o.jurusan = ${jurusan})
-      AND (${q} IS NULL OR o.nama ILIKE ${q} OR COALESCE(o.deskripsi, '') ILIKE ${q})
+      AND (${jenis}::organisasi_jenis_enum IS NULL OR o.jenis = ${jenis})
+      AND (${jurusan}::text IS NULL OR o.jurusan = ${jurusan})
+      AND (${q}::text IS NULL OR o.nama ILIKE ${q} OR COALESCE(o.deskripsi, '') ILIKE ${q})
     ORDER BY o.nama ASC
     LIMIT ${limit} OFFSET ${offset}
   `
@@ -580,9 +642,9 @@ export async function countOrganizations(
     SELECT COUNT(*)::int AS total
     FROM organisasi o
     WHERE o.deleted_at IS NULL
-      AND (${jenis} IS NULL OR o.jenis = ${jenis})
-      AND (${jurusan} IS NULL OR o.jurusan = ${jurusan})
-      AND (${q} IS NULL OR o.nama ILIKE ${q} OR COALESCE(o.deskripsi, '') ILIKE ${q})
+      AND (${jenis}::organisasi_jenis_enum IS NULL OR o.jenis = ${jenis})
+      AND (${jurusan}::text IS NULL OR o.jurusan = ${jurusan})
+      AND (${q}::text IS NULL OR o.nama ILIKE ${q} OR COALESCE(o.deskripsi, '') ILIKE ${q})
   `) as unknown as Array<{ total: number }>
   return rows[0]?.total ?? 0
 }
@@ -612,7 +674,11 @@ export async function countProker(
     if (!(await isSuperAdmin(actor)) && actor.activeRole !== 'dosen' && actor.activeRole !== 'admin_jurusan') {
       const okPengurus = await isPengurusOfOrg(db, actor.id, organisasiId)
       const okAnggota = okPengurus ? true : await isActiveMemberOfOrg(db, actor.id, organisasiId)
-      if (!okAnggota) throw forbidden('Hanya pengurus/anggota organisasi itu yang boleh melihat proker ini')
+      if (!okAnggota) {
+        // IDOR (D06): pengurus org LAIN -> 404; bukan pengurus/anggota -> 403.
+        if (await isPengurusOfAnyOrg(db, actor.id)) throw notFound('Organisasi')
+        throw forbidden('Hanya pengurus/anggota organisasi itu yang boleh melihat proker ini')
+      }
     }
   }
   let orgScope: string[] | null = null
@@ -640,10 +706,10 @@ export async function countProker(
     SELECT COUNT(*)::int AS total
     FROM proker p
     WHERE p.deleted_at IS NULL
-      AND (${organisasiId} IS NULL OR p.organisasi_id = ${organisasiId})
-      AND (${orgScope} IS NULL OR p.organisasi_id = ANY(${orgScope}))
-      AND (${status} IS NULL OR p.status = ${status})
-      AND (${proposalStatus} IS NULL OR p.proposal_status = ${proposalStatus})
+      AND (${organisasiId}::uuid IS NULL OR p.organisasi_id = ${organisasiId})
+      AND (${orgScope}::uuid[] IS NULL OR p.organisasi_id = ANY(${orgScope}::uuid[]))
+      AND (${status}::proker_status_enum IS NULL OR p.status = ${status})
+      AND (${proposalStatus}::proposal_status_enum IS NULL OR p.proposal_status = ${proposalStatus})
   `) as unknown as Array<{ total: number }>
   return rows[0]?.total ?? 0
 }
@@ -676,10 +742,17 @@ export async function getOrganization(
   _actor: Actor,
   organisasiId: string,
 ): Promise<{ data: OrganizationDetail }> {
-  requireUuid(organisasiId, 'organisasi_id')
+  requireUuidPath(organisasiId, 'organisasi_id')
   const org = await getOrganisasiRow(db, organisasiId)
   const anggota = await listActiveMembers(db, organisasiId)
-  return { data: { ...org, anggota } }
+  return {
+    data: {
+      ...org,
+      jumlah_anggota_aktif: org.anggota_aktif,
+      jumlah_anggota: org.anggota_aktif,
+      anggota,
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -693,7 +766,7 @@ export async function listMembers(
   organisasiId: string,
   input: { aktifOnly?: boolean } = {},
 ): Promise<{ data: AnggotaOrganisasi[] }> {
-  requireUuid(organisasiId, 'organisasi_id')
+  requireUuidPath(organisasiId, 'organisasi_id')
   await getOrganisasiRow(db, organisasiId)
   await requireCanViewMembers(db, actor, organisasiId)
   const aktifOnly = input.aktifOnly !== false
@@ -743,7 +816,7 @@ export async function addMember(
   organisasiId: string,
   input: AddMemberInput,
 ): Promise<{ data: AnggotaOrganisasi }> {
-  requireUuid(organisasiId, 'organisasi_id')
+  requireUuidPath(organisasiId, 'organisasi_id')
   const mahasiswaId = requireUuid(input.mahasiswaId, 'mahasiswa_id')
   const jabatan = requireText(input.jabatan, 'jabatan', 100)
   const periode = requireText(input.periode, 'periode', 20)
@@ -763,7 +836,7 @@ export async function addMember(
       `
       let anggotaId: string
       if (existing) {
-        if (existing.status_aktif) throw conflict('Mahasiswa itu sudah menjadi anggota aktif organisasi ini pada periode tersebut')
+        if (existing.status_aktif) throw duplicate('Mahasiswa itu sudah menjadi anggota aktif organisasi ini pada periode tersebut')
         await tx`
           UPDATE anggota_organisasi SET jabatan = ${jabatan}, status_aktif = TRUE, updated_at = now()
           WHERE id = ${existing.id as string}
@@ -827,8 +900,8 @@ export async function updateMember(
   anggotaId: string,
   input: UpdateMemberInput,
 ): Promise<{ data: AnggotaOrganisasi; warning?: string }> {
-  requireUuid(organisasiId, 'organisasi_id')
-  requireUuid(anggotaId, 'anggota_id')
+  requireUuidPath(organisasiId, 'organisasi_id')
+  requireUuidPath(anggotaId, 'anggota_id')
   const jabatan = input.jabatan !== undefined ? requireText(input.jabatan, 'jabatan', 100) : null
   if (jabatan === null && input.statusAktif === undefined) {
     throw validation('Tidak ada perubahan yang diminta (isi jabatan dan/atau statusAktif)')
@@ -944,7 +1017,11 @@ export async function listProker(
     if (!(await isSuperAdmin(actor)) && actor.activeRole !== 'dosen' && actor.activeRole !== 'admin_jurusan') {
       const okPengurus = await isPengurusOfOrg(db, actor.id, organisasiId)
       const okAnggota = okPengurus ? true : await isActiveMemberOfOrg(db, actor.id, organisasiId)
-      if (!okAnggota) throw forbidden('Hanya pengurus/anggota organisasi itu yang boleh melihat proker ini')
+      if (!okAnggota) {
+        // IDOR (D06): pengurus org LAIN -> 404; bukan pengurus/anggota -> 403.
+        if (await isPengurusOfAnyOrg(db, actor.id)) throw notFound('Organisasi')
+        throw forbidden('Hanya pengurus/anggota organisasi itu yang boleh melihat proker ini')
+      }
     }
   }
   // Organisasi yang boleh dilihat mahasiswa/pengurus (tanpa filter org eksplisit).
@@ -982,10 +1059,10 @@ export async function listProker(
     LEFT JOIN mahasiswa m ON m.id = p.penanggung_jawab_id
     LEFT JOIN users u ON u.id = m.user_id
     WHERE p.deleted_at IS NULL
-      AND (${organisasiId} IS NULL OR p.organisasi_id = ${organisasiId})
-      AND (${orgScope} IS NULL OR p.organisasi_id = ANY(${orgScope}))
-      AND (${status} IS NULL OR p.status = ${status})
-      AND (${proposalStatus} IS NULL OR p.proposal_status = ${proposalStatus})
+      AND (${organisasiId}::uuid IS NULL OR p.organisasi_id = ${organisasiId})
+      AND (${orgScope}::uuid[] IS NULL OR p.organisasi_id = ANY(${orgScope}::uuid[]))
+      AND (${status}::proker_status_enum IS NULL OR p.status = ${status})
+      AND (${proposalStatus}::proposal_status_enum IS NULL OR p.proposal_status = ${proposalStatus})
     ORDER BY p.tanggal_mulai DESC, p.created_at DESC
     LIMIT ${limit} OFFSET ${offset}
   `
@@ -1048,7 +1125,7 @@ export async function getProker(
   actor: Actor,
   prokerId: string,
 ): Promise<{ data: ProkerDetail }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   const row = await getProkerRow(db, prokerId)
   await requireCanViewProker(db, actor, row)
   const tugasRows = await db`
@@ -1080,7 +1157,7 @@ export async function listDokumentasi(
   actor: Actor,
   prokerId: string,
 ): Promise<{ data: Dokumentasi[] }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   const row = await getProkerRow(db, prokerId)
   await requireCanViewProker(db, actor, row)
   const rows = await db`
@@ -1177,7 +1254,7 @@ export async function updateProker(
   prokerId: string,
   input: UpdateProkerInput,
 ): Promise<{ data: ProkerSummary }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   const nama = input.nama !== undefined ? requireText(input.nama, 'nama', 300) : null
   const deskripsi =
     input.deskripsi !== undefined ? optionalText(input.deskripsi, 'deskripsi', 10000) : undefined
@@ -1251,7 +1328,7 @@ export async function deleteProkerDraft(
   actor: Actor,
   prokerId: string,
 ): Promise<{ data: { id: string; deleted: true } }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   try {
     return await db.begin(async (tx) => {
       const row = await getProkerRow(tx, prokerId)
@@ -1294,7 +1371,7 @@ export async function createTugasProker(
   prokerId: string,
   input: CreateTugasProkerInput,
 ): Promise<{ data: TugasProker }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   const judul = requireText(input.judul, 'judul', 300)
   const penanggungJawabId = requireUuid(input.penanggungJawabId, 'penanggung_jawab_id')
   const deadline = requireDateTime(input.deadline, 'deadline')
@@ -1364,7 +1441,7 @@ export async function updateTugasProkerStatus(
   tugasId: string,
   input: { status: TugasProkerStatus },
 ): Promise<{ data: TugasProker }> {
-  requireUuid(tugasId, 'tugas_id')
+  requireUuidPath(tugasId, 'tugas_id')
   const status = input.status
   if (!['belum', 'berjalan', 'selesai'].includes(status)) throw validation('status tugas tidak valid')
   try {
@@ -1376,6 +1453,14 @@ export async function updateTugasProkerStatus(
       `
       if (!t) throw notFound('Tugas proker')
       if (!(await isSuperAdmin(actor))) {
+        // IDOR (D11): pengurus org LAIN -> 404 (keberadaan tugas disembunyikan);
+        // pengurus org yang sama tapi bukan PJ -> 403 (dicek di bawah).
+        if (
+          actor.activeRole === 'pengurus_ormawa' &&
+          !(await isPengurusOfOrg(tx, actor.id, t.organisasi_id as string))
+        ) {
+          throw notFound('Tugas proker')
+        }
         const actorMhsId = await resolveMahasiswaId(tx, actor.id)
         if (actorMhsId === null || actorMhsId !== (t.penanggung_jawab_id as string)) {
           throw forbidden('Hanya penanggung jawab tugas ini yang boleh mengubah statusnya')
@@ -1446,7 +1531,7 @@ export async function submitProposal(
   prokerId: string,
   input: SubmitProposalInput,
 ): Promise<{ data: ProkerSummary }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   const pembimbingId = requireUuid(input.pembimbingId, 'pembimbing_id')
   try {
     return await db.begin(async (tx) => {
@@ -1514,7 +1599,7 @@ export async function decideProposal(
   prokerId: string,
   input: DecideProposalInput,
 ): Promise<{ data: ProkerSummary }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   if (input.keputusan !== 'setuju' && input.keputusan !== 'tolak') {
     throw validation("keputusan harus 'setuju' atau 'tolak'")
   }
@@ -1530,6 +1615,15 @@ export async function decideProposal(
       let statusBaru: ProposalStatus
       let tahapLabel: string
       if (proker.proposal_status === 'menunggu_pembimbing') {
+        // LOMPAT TAHAP (D13): Admin Jurusan memutuskan selagi tahap masih
+        // menunggu pembimbing = melewatkan satu tahap -> 422 INVALID_TRANSITION
+        // (bukan 403). Sebaliknya, pembimbing yang memutuskan di tahap jurusan
+        // justru 403 (penanggung tahap lain — lihat cabang di bawah).
+        if (actor.activeRole === 'admin_jurusan' && !(await isSuperAdmin(actor))) {
+          throw invalidTransition(
+            'Proposal masih menunggu pembimbing — Admin Jurusan belum bisa memutuskan tahap ini',
+          )
+        }
         if (actor.activeRole !== 'dosen' && !(await isSuperAdmin(actor))) {
           throw forbidden('Hanya dosen pembimbing proker ini yang boleh memutuskan tahap ini')
         }
@@ -1618,7 +1712,7 @@ export async function resetProposalToDraft(
   actor: Actor,
   prokerId: string,
 ): Promise<{ data: ProkerSummary }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   try {
     return await db.begin(async (tx) => {
       const proker = await getProkerRow(tx, prokerId)
@@ -1673,7 +1767,7 @@ export async function createDokumentasi(
   prokerId: string,
   input: CreateDokumentasiInput,
 ): Promise<{ data: Dokumentasi }> {
-  requireUuid(prokerId, 'proker_id')
+  requireUuidPath(prokerId, 'proker_id')
   const judul = requireText(input.judul, 'judul', 300)
   const berkasUrl = requireText(input.berkasUrl, 'berkas_url', 500)
   if (!['foto', 'dokumen', 'lainnya'].includes(input.jenis)) throw validation('jenis dokumentasi tidak valid')

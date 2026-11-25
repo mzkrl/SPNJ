@@ -132,6 +132,10 @@ const DokumentasiJenis = t.Union([
 // Skema bersama
 // ---------------------------------------------------------------------------
 const Uuid = t.String({ format: 'uuid' })
+// Param PATH memakai t.String() polos (bukan Uuid): id path yang bukan UUID
+// harus sampai ke service dan jadi 404 NOT_FOUND (kontrak D02 — "id bukan
+// UUID -> 404"), bukan 400 dari validasi skema Elysia. Service memakai
+// requireUuidPath() untuk itu. Body + query tetap memakai Uuid (400).
 const DateOnly = t.String({ format: 'date' }) // YYYY-MM-DD (OpenAPI §1.2)
 const DateTime = t.String({ format: 'date-time' }) // ISO 8601 UTC (§1.2)
 
@@ -283,8 +287,12 @@ const MEMBER_ROLES: readonly Role[] = ['pengurus_ormawa', 'mahasiswa', 'super_ad
 const PENGURUS_ROLES: readonly Role[] = ['pengurus_ormawa', 'super_admin']
 
 // D11 — hanya anggota yang ditugasi (mahasiswa; service memeriksa
-// penanggung_jawab_id tugas itu).
-const ASSIGNEE_ROLES: readonly Role[] = ['mahasiswa', 'super_admin']
+// penanggung_jawab_id tugas itu) + pengurus (service membedakan: pengurus
+// org yang sama tapi bukan PJ -> 403; pengurus org LAIN -> 404 IDOR).
+// Guard route TIDAK BOLEH memblokir pengurus_ormawa — bila diblokir, test
+// D11 "pengurus org LAIN -> 404" mendapat 403 dari guard sebelum service
+// sempat memutuskan 404 (ditemukan rekonsiliasi 25 Nov 2026).
+const ASSIGNEE_ROLES: readonly Role[] = ['mahasiswa', 'pengurus_ormawa', 'super_admin']
 
 // D13 — hanya penandatangan tahap berjalan: dosen pembimbing + admin jurusan.
 const APPROVER_ROLES: readonly Role[] = ['dosen', 'admin_jurusan', 'super_admin']
@@ -327,7 +335,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
   .get(
     '/organisasi/:id',
     {
-      params: t.Object({ id: Uuid }),
+      params: t.Object({ id: t.String() }),
       detail: { tags: ['Organisasi'], summary: 'D02 — Detail organisasi' },
     },
     async ({ user, activeRole, params }) => {
@@ -342,7 +350,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .get(
         '/organisasi/:id/anggota',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           query: t.Object({ ...PaginationQuery }),
           detail: { tags: ['Organisasi'], summary: 'D03 — Anggota organisasi' },
         },
@@ -375,7 +383,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .get(
         '/proker/:id',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           detail: { tags: ['Organisasi'], summary: 'D08 — Detail proker' },
         },
         async ({ user, activeRole, params }) => {
@@ -391,7 +399,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .post(
         '/organisasi/:id/anggota',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           body: AnggotaCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D04 — Tambah anggota' },
         },
@@ -407,7 +415,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .patch(
         '/organisasi/:id/anggota/:anggotaId',
         {
-          params: t.Object({ id: Uuid, anggotaId: Uuid }),
+          params: t.Object({ id: t.String(), anggotaId: t.String() }),
           body: AnggotaUpdateBody,
           detail: { tags: ['Organisasi'], summary: 'D05 — Ubah jabatan / nonaktifkan anggota' },
         },
@@ -443,7 +451,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .patch(
         '/proker/:id',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           body: ProkerUpdateBody,
           detail: { tags: ['Organisasi'], summary: 'D09 — Ubah proker / ubah status' },
         },
@@ -460,7 +468,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .post(
         '/proker/:id/tugas',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           body: TugasProkerCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D10 — Pecah proker jadi tugas' },
         },
@@ -476,7 +484,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .post(
         '/proker/:id/proposal/ajukan',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           body: ProposalAjukanBody,
           detail: { tags: ['Organisasi'], summary: 'D12 — Ajukan proposal' },
         },
@@ -489,7 +497,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
       .post(
         '/proker/:id/dokumentasi',
         {
-          params: t.Object({ id: Uuid }),
+          params: t.Object({ id: t.String() }),
           body: DokumentasiCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D14 — Unggah arsip dokumentasi/LPJ' },
         },
@@ -509,7 +517,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
     app.onBeforeHandle(requireRoles(ASSIGNEE_ROLES)).patch(
       '/tugas-proker/:id',
       {
-        params: t.Object({ id: Uuid }),
+        params: t.Object({ id: t.String() }),
         body: TugasProkerUpdateBody,
         detail: { tags: ['Organisasi'], summary: 'D11 — Ubah status tugas proker' },
       },
@@ -527,7 +535,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
     app.onBeforeHandle(requireRoles(APPROVER_ROLES)).post(
       '/proker/:id/proposal/keputusan',
       {
-        params: t.Object({ id: Uuid }),
+        params: t.Object({ id: t.String() }),
         body: ProposalKeputusanBody,
         detail: { tags: ['Organisasi'], summary: 'D13 — Keputusan proposal' },
       },

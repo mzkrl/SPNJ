@@ -61,6 +61,16 @@ export async function createSession(
   return token
 }
 
+/** Bentuk yang derive auth janjikan ke handler: user + activeRole SELALU ada
+ *  (derive 401/403 lebih dulu bila tidak ada sesi). Bypass path (seed-reset,
+ *  login) mengembalikan {} saat runtime — dicast ke bentuk ini supaya rantai
+ *  tipe Elysia tidak menganggap user/activeRole opsional di SEMUA handler
+ *  (union {} | {user, activeRole} membuat 59 error TS18048/TS2345 di
+ *  calendar-view, notifications, complaint, facility, organization —
+ *  muncul setelah bypass ditambahkan, commit c720b1c/26273d5).
+ *  Handler seed-reset/login tidak memakai user/activeRole, jadi {} aman. */
+export type DerivedAuth = { user: { id: string; nama: string }; activeRole: Role }
+
 /** Plugin auth: derive user + active_role dari cookie. Jalan di beforeHandle (2.x). */
 export const auth = new Elysia({ name: 'auth' })
   .derive(async ({ cookie, status, request }) => {
@@ -70,7 +80,7 @@ export const auth = new Elysia({ name: 'auth' })
     // tanpa bypass ia 401 sebelum handler-nya sempat 404 (app.test.ts
     // merah). Bypass ini path-eksak; tidak ada route lain yang terpengaruh.
     // Handler seed-reset tidak memakai `user`/`activeRole`, jadi {} aman.
-    if (new URL(request.url).pathname === '/api/v1/admin/seed/reset') return {}
+    if (new URL(request.url).pathname === '/api/v1/admin/seed/reset') return {} as DerivedAuth
     // Login JUGA dilewati — route ini yang MEMBUAT session, jadi ia tidak
     // boleh mensyaratkan cookie session. Tanpa bypass, derive auth yang
     // "bocor" dari auditLog (.use() di app.ts SEBELUM authRoutes) 401
@@ -78,7 +88,7 @@ export const auth = new Elysia({ name: 'auth' })
     // (security.test.ts skenario 3 tidak pernah mencapai service). Handler
     // login tidak memakai `user`/`activeRole`, jadi {} aman.
     const pathname = new URL(request.url).pathname
-    if (pathname === '/api/v1/auth/login') return {}
+    if (pathname === '/api/v1/auth/login') return {} as DerivedAuth
     // status() di derive TIDAK lewat onError global — jadi request_id top-level
     // (observabilitas §2.3.2) harus disertakan manual di sini, kalau tidak
     // 401/403 dari derive tidak punya request_id (expectError test merah).
