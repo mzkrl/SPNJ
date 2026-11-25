@@ -232,6 +232,19 @@ async function dosenTugas(): Promise<any> {
   return items[0]
 }
 
+/** Tugas dosen yang deadline-nya MASIH di depan (untuk uji ubah A07).
+ *  dosenTugas() mengembalikan items[0] terurut deadline ASC — itu tugas
+ *  OVERDUE seed (a3030303, -2 hari), sehingga PATCH judul selalu 409/422.
+ *  Helper ini memilih yang pertama dengan deadline di masa depan. */
+async function dosenTugasAktif(): Promise<any> {
+  const r = await call('GET', '/api/v1/academic/tugas?per_page=100', { role: 'dosen' })
+  assertRouteExists(r.json, 'A05 (dosen)')
+  if (r.status !== 200) throw new Error(`FIXTURE BELUM DIISI: A05 sebagai dosen -> ${r.status}`)
+  const items = (r.json!.data as any[]).filter((t) => new Date(t.deadline).getTime() > Date.now())
+  if (items.length === 0) throw new Error('FIXTURE BELUM DIISI: dosen tidak punya tugas dengan deadline di masa depan (seed butuh >= 1 tugas aktif)')
+  return items[0]
+}
+
 async function tugasLambat(): Promise<any | null> {
   const r = await call('GET', '/api/v1/academic/tugas?per_page=100', { role: 'mahasiswa' })
   if (r.status !== 200) return null
@@ -501,13 +514,36 @@ describe('A03 PATCH /api/v1/academic/jadwal-kuliah/:id (K-02)', () => {
     expectError(r.json, 'VALIDATION_ERROR')
   })
 
+  // Pasangan jadwal segar untuk uji bentrok (rekonsiliasi 25 Nov 2026):
+  // test lama memakai 2 jadwal SEED (dosenJadwal + adminJadwalLainDari),
+  // tapi test A03 sebelumnya di file yang sama SUDAH memutasinya (jam diganti,
+  // status diliburkan -> reservasinya 'batal'), sehingga slot "bentrok" itu
+  // sebenarnya sudah bebas dan PATCH lolos 200. Pasangan segar di hari tanpa
+  // jadwal seed (Kamis/Jumat) membuat uji ini independen terhadap urutan.
+  async function jadwalBentrokPair(hari: string) {
+    const j = await dosenJadwal()
+    const mk = async (jam_mulai: string, jam_selesai: string) => {
+      const r = await call('POST', '/api/v1/academic/jadwal-kuliah', {
+        role: 'admin',
+        body: {
+          kelas_id: j.kelas_id, mata_kuliah_id: j.mata_kuliah_id, dosen_id: j.dosen_id,
+          ruangan_id: j.ruangan_id, hari, jam_mulai, jam_selesai,
+        },
+      })
+      if (r.status !== 201) throw new Error(`FIXTURE BENTROK: buat jadwal ${hari} ${jam_mulai} -> ${r.status} ${JSON.stringify(r.json)}`)
+      return r.json!.data as any
+    }
+    const a = await mk('08:00', '10:00')
+    const b = await mk('10:00', '12:00')
+    return { a, b }
+  }
+
   test('geser ke slot yang bentrok peminjaman disetujui/event -> 409 CONFLICT_DETECTED + alternatives[]', async () => {
-    // Slot bentrok: pakai ruangan+hari+jam jadwal LAIN yang sudah aktif.
-    const own = await dosenJadwal()
-    const other = await adminJadwalLainDari(own)
-    const r = await call('PATCH', `/api/v1/academic/jadwal-kuliah/${own.id}`, {
+    // Slot bentrok: ruangan+hari+jam jadwal LAIN yang masih aktif (pasangan segar).
+    const { a, b } = await jadwalBentrokPair('Kamis')
+    const r = await call('PATCH', `/api/v1/academic/jadwal-kuliah/${a.id}`, {
       role: 'admin',
-      body: { ruangan_id: other.ruangan_id, hari: other.hari, jam_mulai: other.jam_mulai, jam_selesai: other.jam_selesai, alasan: `Uji bentrok ${uid()}` },
+      body: { ruangan_id: b.ruangan_id, hari: b.hari, jam_mulai: b.jam_mulai, jam_selesai: b.jam_selesai, alasan: `Uji bentrok ${uid()}` },
     })
     assertRouteExists(r.json, 'A03')
     expect(r.status).toBe(409)
@@ -517,15 +553,12 @@ describe('A03 PATCH /api/v1/academic/jadwal-kuliah/:id (K-02)', () => {
   })
 
   test('geser dengan konfirmasi_bentrok=true oleh Admin Jurusan -> 200 (panduan §3.4: konfirmasi eksplisit)', async () => {
-    const own = await dosenJadwal()
-    const other = await adminJadwalLainDari(own)
-    const r = await call('PATCH', `/api/v1/academic/jadwal-kuliah/${own.id}`, {
+    const { a, b } = await jadwalBentrokPair('Jumat')
+    const r = await call('PATCH', `/api/v1/academic/jadwal-kuliah/${a.id}`, {
       role: 'admin',
-      body: { ruangan_id: other.ruangan_id, hari: other.hari, jam_mulai: other.jam_mulai, jam_selesai: other.jam_selesai, alasan: `Uji konfirmasi ${uid()}`, konfirmasi_bentrok: true },
+      body: { ruangan_id: b.ruangan_id, hari: b.hari, jam_mulai: b.jam_mulai, jam_selesai: b.jam_selesai, alasan: `Uji konfirmasi ${uid()}`, konfirmasi_bentrok: true },
     })
     assertRouteExists(r.json, 'A03')
-    // Bila service belum mendukung konfirmasi eksplisit, 409 juga masih
-    // "benar" secara keamanan — tapi test ini mengunci perilaku panduan §3.4.
     expect(r.status).toBe(200)
   })
 })
@@ -773,7 +806,7 @@ describe('A06 POST /api/v1/academic/tugas', () => {
 // ===========================================================================
 describe('A07 PATCH /api/v1/academic/tugas/:id', () => {
   test('dosen pembuat mengubah judul tugasnya: 200', async () => {
-    const t = await dosenTugas()
+    const t = await dosenTugasAktif()
     const r = await call('PATCH', `/api/v1/academic/tugas/${t.id}`, { role: 'dosen', body: { judul: `Tugas Diubah ${uid()}` } })
     assertRouteExists(r.json, 'A07')
     expect(r.status).toBe(200)
@@ -1131,7 +1164,20 @@ describe('A11 GET /api/v1/academic/kelas/:kelasId', () => {
 // ===========================================================================
 describe('Audit S02 — mutasi Modul A tercatat di audit_log', () => {
   test('A03 ubah jadwal -> ada baris audit (entitas=jadwal_kuliah) untuk super_admin', async () => {
-    const j = await dosenJadwal()
+    // Jadwal SEGAR (rekonsiliasi 25 Nov 2026): test lama memakai jadwal seed,
+    // tapi test A03 sebelumnya sudah memutasinya (ada yang 'diliburkan') —
+    // transisi diliburkan -> diganti tidak diizinkan sehingga PATCH 409.
+    // Jadwal segar di Sabtu (tanpa jadwal seed) selalu 'aktif' -> 'diganti' 200.
+    const seed = await dosenJadwal()
+    const created = await call('POST', '/api/v1/academic/jadwal-kuliah', {
+      role: 'admin',
+      body: {
+        kelas_id: seed.kelas_id, mata_kuliah_id: seed.mata_kuliah_id, dosen_id: seed.dosen_id,
+        ruangan_id: seed.ruangan_id, hari: 'Sabtu', jam_mulai: '08:00', jam_selesai: '10:00',
+      },
+    })
+    if (created.status !== 201) throw new Error(`FIXTURE AUDIT: buat jadwal Sabtu -> ${created.status} ${JSON.stringify(created.json)}`)
+    const j = created.json!.data as any
     const mut = await call('PATCH', `/api/v1/academic/jadwal-kuliah/${j.id}`, {
       role: 'dosen',
       body: { status: 'diganti', alasan: `Uji audit ${uid()}` },

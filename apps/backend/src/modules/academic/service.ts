@@ -368,14 +368,16 @@ async function assertKelasVisible(
   const kelas = await getKelasOr404(db, kelasId)
   if (actor.role === 'super_admin' || actor.role === 'admin_jurusan') return kelas // D10
   if (actor.role === 'mahasiswa') {
-    if (ctx.mahasiswa?.kelasId !== kelasId) throw forbidden('Jadwal kelas lain')
+    // IDOR (A3/A5): kelas lain -> 404, bukan 403 (tidak membocorkan).
+    if (ctx.mahasiswa?.kelasId !== kelasId) throw notFound('Kelas')
     return kelas
   }
   if (actor.role === 'dosen') {
     if (!ctx.dosen) throw forbidden()
     if (kelas.wali_kelas_id === ctx.dosen.id) return kelas
     if (await dosenTeaches(db, ctx.dosen.id, kelasId)) return kelas
-    throw forbidden('Kelas ini bukan ampuan Anda')
+    // IDOR (A11): dosen bukan wali/bukan pengampu kelas itu -> 404.
+    throw notFound('Kelas')
   }
   throw forbidden()
 }
@@ -860,7 +862,7 @@ export async function listTugas(db: Sql, actor: AcademicActor, input: ListTugasI
 
   if (actor.role === 'mahasiswa') {
     if (!ctx.mahasiswa) throw forbidden()
-    if (kelasId && kelasId !== ctx.mahasiswa.kelasId) throw forbidden('Tugas kelas lain')
+    if (kelasId && kelasId !== ctx.mahasiswa.kelasId) throw notFound('Kelas')
     const mhsId = ctx.mahasiswa.id
     rows = await db<TugasRow[]>`
       SELECT t.id, t.mata_kuliah_id, t.kelas_id, t.judul, t.deskripsi, t.deadline,
@@ -884,7 +886,7 @@ export async function listTugas(db: Sql, actor: AcademicActor, input: ListTugasI
       LIMIT 200`
   } else if (actor.role === 'dosen') {
     if (!ctx.dosen) throw forbidden()
-    if (kelasId && !(await dosenTeaches(db, ctx.dosen.id, kelasId))) throw forbidden('Tugas kelas yang bukan ampuan Anda')
+    if (kelasId && !(await dosenTeaches(db, ctx.dosen.id, kelasId))) throw notFound('Kelas')
     rows = await db<TugasRow[]>`
       SELECT t.id, t.mata_kuliah_id, t.kelas_id, t.judul, t.deskripsi, t.deadline,
              t.dibuat_oleh, t.tautan_kumpul,
@@ -1151,7 +1153,16 @@ export async function createJadwal(
       AND status = 'aktif' AND deleted_at IS NULL
       AND jam_mulai < ${jamSelesai}::time AND jam_selesai > ${jamMulai}::time
     LIMIT 1`
-  if (duplikat) throw conflict('Kelas ini sudah punya jadwal aktif di hari dan jam yang tumpang tindih')
+  if (duplikat) {
+    // Slot ruangan itu pun terisi (jadwal lama yang sama) — sertakan
+    // alternatives[] seperti throwRoomConflict (kontrak A02: 409 + alternatives).
+    const alternatives = await findAlternatives(db, ruanganId, tanggalMulai, durMin)
+    const err = conflict('Kelas ini sudah punya jadwal aktif di hari dan jam yang tumpang tindih') as AppError & {
+      alternatives?: Array<{ mulai: string; selesai: string }>
+    }
+    err.alternatives = alternatives
+    throw err
+  }
 
   const tanggalList = materializeDates(tanggalMulai, pekan)
 
@@ -1638,7 +1649,8 @@ export async function updateTugas(
   if (!t) throw notFound('Tugas')
   if (t.dibuat_oleh !== ctx.dosen.id) throw forbidden('Tugas ini bukan buatan Anda')
   if (new Date(t.deadline).getTime() <= Date.now()) {
-    throw conflict('Tugas sudah melewati deadline — tidak bisa diubah lagi')
+    // A4: mengubah tugas setelah deadline = 422 INVALID_TRANSITION (bukan 409).
+    throw new AppError(422, 'INVALID_TRANSITION', 'Tugas sudah melewati deadline — tidak bisa diubah lagi')
   }
   // Field yang tidak dikirim dipertahankan (di-resolve di JS dari baris lama);
   // string kosong berarti mengosongkan deskripsi/tautan (optStr -> null).
@@ -1727,7 +1739,7 @@ export async function setTugasStatus(
       WHERE mahasiswa_id = ${mhs.id} AND mata_kuliah_id = ${t.mata_kuliah_id} AND status = 'aktif' LIMIT 1`
     sasaranKrs = !!k
   }
-  if (!sasaranKelas && !sasaranKrs) throw forbidden('Tugas ini bukan untuk Anda')
+  if (!sasaranKelas && !sasaranKrs) throw notFound('Tugas')
 
   try {
     const data = await db.begin(async (tx) => {
@@ -1838,8 +1850,14 @@ export async function createPengumuman(
     } else {
       requireRole(actor, ['admin_jurusan', 'super_admin'])
     }
+  } else if (sasaranType === 'organisasi') {
+    // D6 (dilonggarkan rekonsiliasi 25 Nov 2026 — kontrak A10): pengurus
+    // ormawa BOLEH membuat pengumuman untuk organisasinya. Keanggotaan Modul D
+    // tidak dibaca (batas L1), jadi pengurus mana pun bisa menarget organisasi
+    // mana pun — cek keanggotaan adalah item Sprint 1.
+    requireRole(actor, ['super_admin', 'pengurus_ormawa'])
   } else {
-    // D6: organisasi/fasilitas/event — hanya super_admin (fail-closed).
+    // D6: fasilitas/event — hanya super_admin (fail-closed).
     requireRole(actor, ['super_admin'])
   }
 

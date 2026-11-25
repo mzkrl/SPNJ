@@ -181,6 +181,7 @@ const U = {
   fasilitasAula: '77777777-7777-4777-8777-777777777777',
   anggotaSeedRani: '26262626-2626-4262-8262-262626262626',
   pengumumanId: 'b0b0b0b0-b0b0-40b0-80b0-b0b0b0b0b0b0',
+  pengumumanOrgId: 'b1b1b1b1-b1b1-41b1-81b1-b1b1b1b1b1b1', // pengumuman sasaran organisasi HMJ (uji A10)
 } as const
 
 // ---------------------------------------------------------------------------
@@ -426,6 +427,15 @@ for (const tugasId of [U.tugasT1, U.tugasT2, U.tugasT3]) {
 await sql`
   INSERT INTO pengumuman (id, judul, isi, sasaran_type, sasaran_id, prioritas, dibuat_oleh) VALUES
     (${U.pengumumanId}, 'Selamat Datang Semester Ganjil', 'Pengumuman fixture harness.', 'kampus', NULL, 'biasa', ${U.adminJurusan})
+`
+
+// 4j2. Satu pengumuman sasaran organisasi HMJ (uji A10: pengurus membuat
+// pengumuman untuk organisasinya). dibuat_oleh = pengurus HMJ supaya terlihat
+// di daftar pengurus (listPengumuman D6: organisasi hanya terlihat pembuatnya
+// + admin/super).
+await sql`
+  INSERT INTO pengumuman (id, judul, isi, sasaran_type, sasaran_id, prioritas, dibuat_oleh) VALUES
+    (${U.pengumumanOrgId}, 'Rapat HMJ TIK', 'Pengumuman fixture harness sasaran organisasi.', 'organisasi', ${U.orgA}, 'biasa', ${U.pengurusA})
 `
 
 // 4k. Organisasi B (BEM PNJ, tingkat politeknik — jurusan NULL) + anggota.
