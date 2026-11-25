@@ -11,10 +11,10 @@
 //   - fondasi-sistem.md §1.3.2 (enum + transisi Akademik) + §3 (matriks RBAC)
 //     + UC-08–UC-14
 //
-// Mount: plugin ini bawa prefix '/api/v1/academic' (per instruksi koordinator),
-//   jadi path akhirnya /api/v1/academic/jadwal-kuliah dst. — BUKAN path kanonik
-//   OpenAPI /api/v1/jadwal-kuliah. Bila koordinator mau path kanonik, yang
-//   diubah hanya prefix di sini (satu baris), bukan tiap route.
+// Mount: plugin ini dipasang di DUA prefix (factory buildAcademicRoutes di
+//   bawah, DEVIASI D1): '/api/v1/academic' (path terpasang lama) DAN '/api/v1'
+//   (path kanonik OpenAPI §2.2: /jadwal-kuliah, /tugas, /pengumuman, ...).
+//   Test D1 menegaskan keduanya berperilaku sama.
 //
 // Auth: derive user/session DIPAKAI dari Core — `auth` dari ../../core/auth
 //   (cookie __Host-sid + active_role server-side). File ini TIDAK menulis
@@ -218,6 +218,14 @@ function toCtx(
   return { userId: user.id, userName: user.nama, activeRole }
 }
 
+/** request_id top-level (observabilitas §2.3.2) untuk respons 403 guard:
+ *  guard mengembalikan status() langsung (bukan throw) sehingga onError
+ *  global tidak berjalan — request_id harus disertakan manual di sini,
+ *  kalau tidak test 403 merah (ditemukan rekonsiliasi 25 Nov 2026). */
+function requestIdOf(request: Request): string {
+  return (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+}
+
 // ---------------------------------------------------------------------------
 // Kelompok peran (matriks RBAC fondasi §3 + OpenAPI §2.2 + UC-08–UC-14).
 // ---------------------------------------------------------------------------
@@ -251,10 +259,18 @@ const PENGUMUMAN_CREATE_ROLES = [
   'super_admin',
 ] as const satisfies readonly Role[]
 
-export const academicRoutes = new Elysia({
-  name: 'academic-routes',
-  prefix: '/api/v1/academic',
-})
+/**
+ * Route akademik didefinisikan SEKALI di factory ini, lalu dipasang di DUA
+ * prefix (DEVIASI D1, OpenAPI §2.2): '/api/v1/academic' (path terpasang lama)
+ * DAN '/api/v1' (path kanonik: /jadwal-kuliah, /tugas, /pengumuman, ...).
+ * Nama plugin HARUS beda per instance — Elysia melewati .use() kedua bila
+ * namanya sama (deduplikasi plugin).
+ */
+function buildAcademicRoutes(prefix: string, name: string) {
+  return new Elysia({
+    name,
+    prefix,
+  })
   // Auth Core dulu — derive user/session jalan untuk semua route di bawah ini.
   .use(auth)
 
@@ -262,10 +278,11 @@ export const academicRoutes = new Elysia({
   // jadwal_kuliah & pengumuman; lingkup — kelasnya / sasarannya — di service).
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!activeRole || !(ALL_ROLES as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -305,10 +322,11 @@ export const academicRoutes = new Elysia({
   // --- A02: buat jadwal — Admin Jurusan (+ Super Admin demo) saja.
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!activeRole || !(ADMIN_SA as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -328,10 +346,11 @@ export const academicRoutes = new Elysia({
   // A03 K-02: dosen BOLEH ubah jadwal yang IA AMPU — kepemilikan dicek service.
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!activeRole || !(ADMIN_DOSEN_SA as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -368,10 +387,11 @@ export const academicRoutes = new Elysia({
   // (Matriks §3: pengelola/pengurus/panitia TIDAK punya R pada mata_kuliah/tugas.)
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!activeRole || !(MHS_DOSEN_ADMIN_SA as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -411,10 +431,11 @@ export const academicRoutes = new Elysia({
   // Kepemilikan (tugas yang dibuatnya; kelas/matkul yang ia ampu) dicek service.
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!activeRole || !(DOSEN_SA as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -447,10 +468,11 @@ export const academicRoutes = new Elysia({
   // --- A08: tandai tugas selesai — Mahasiswa pemilik baris (+ Super Admin demo).
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!activeRole || !(MHS_SA as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -477,13 +499,14 @@ export const academicRoutes = new Elysia({
   // pengelola->fasilitas, pengurus->orgnya, panitia->eventnya) — dicek service.
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (
           !activeRole ||
           !(PENGUMUMAN_CREATE_ROLES as readonly Role[]).includes(activeRole)
         ) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
           })
         }
       })
@@ -499,4 +522,8 @@ export const academicRoutes = new Elysia({
         },
       ),
   )
-  .as('plugin')
+    .as('plugin')
+}
+
+export const academicRoutes = buildAcademicRoutes('/api/v1/academic', 'academic-routes')
+export const academicCanonicalRoutes = buildAcademicRoutes('/api/v1', 'academic-routes-kanonik')
