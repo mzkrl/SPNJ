@@ -36,8 +36,12 @@ if [ -z "$HASH" ]; then
 fi
 
 echo "== 3/3 UPDATE users SET password_hash = <hash> =="
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v hash="$HASH" \
-  -c "UPDATE users SET password_hash = :'hash' WHERE password_hash = 'REPLACE_ME_IN_SPRINT_0';"
+# psql 16 TIDAK menginterpolasi variabel -v lewat `-c` (syntax error di
+# ':hash') — interpolasi hanya jalan lewat stdin/heredoc (diperbaiki
+# rekonsiliasi 25 Nov 2026; lihat local/README-LOCAL.md §6 butir 2).
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v hash="$HASH" <<'SQL'
+UPDATE users SET password_hash = :'hash' WHERE password_hash = 'REPLACE_ME_IN_SPRINT_0';
+SQL
 
 echo "== Verifikasi =="
 psql "$DATABASE_URL" -c "SELECT email, role_aktif FROM users ORDER BY email;"

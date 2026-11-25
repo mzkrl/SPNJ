@@ -21,9 +21,9 @@
 | Peran DB owner/app + grant | ✅ terverifikasi | `superpnj_app` **tidak bisa** `UPDATE audit_log` (permission denied); bisa `SELECT users` |
 | Seed demo | ✅ 8 akun + data demo | 8 users (0 placeholder); 2 fasilitas, 1 event, 4 reservasi, 1 laporan |
 | Bucket MinIO | ✅ `public-assets` + `private-docs` | roundtrip tulis-baca 1 objek per bucket OK |
-| Backend Elysia 2 | ⏳ MENUNGGU rekonsiliasi selesai | Boot pertama gagal: `lastErrors` tidak di-export `core/logger.ts` (lihat §7) |
-| Frontend Vite | ⏳ MENUNGGU backend | Belum dicoba sampai backend hijau |
-| Spike E-01–E-08 | ⏳ BELUM JALAN | Menunggu backend bisa boot |
+| Backend Elysia 2 | ❌ BELUM BISA BOOT — blocker macro `role` (lihat §7) | `bun -e import('./src/app.ts')` → `[Elysia] Macro "role" can be only define once` |
+| Frontend Vite | ❌ BUILD GAGAL — `@superpnj/shared` tak ter-resolve (lihat §7) | `vite build` → `Rollup failed to resolve import "@superpnj/shared"` dari `UbahJadwalPage.tsx` |
+| Spike E-01–E-08 | ⚠️ SEBAGIAN — G2/G3/G4 lolos, G1/G5 terblokir (§8) | Bukti per gate di §8 |
 
 ## 1. Cara menjalankan (cepat)
 
@@ -141,47 +141,98 @@ cost 10 **saat seed** (0 placeholder tersisa).
    dari `psql ... -c "UPDATE ... :'hash'"` menjadi heredoc stdin
    (atau `psql --set` + file SQL).
 
-## 7. Backend belum bisa boot — menunggu rekonsiliasi
+## 7. Dua blocker kode — backend & frontend belum bisa jalan
 
-Boot pertama (25 Nov ~20.52 WIB) gagal di import:
+**Blocker 1 — backend tidak bisa boot (macro `role` ganda).**
+Boot pertama (~20.52 WIB) gagal: `SyntaxError: Export named 'lastErrors'
+not found in module '.../src/core/logger.ts'` — inkonsistensi sementara
+di tengah merge rekonsiliasi; **sudah diperbaiki rekonsiliasi** (loop tunggu
+mendeteksi mismatch hilang ~20.54 WIB). Boot kedua gagal dengan error baru:
 
 ```
-SyntaxError: Export named 'lastErrors' not found in module
-  '.../apps/backend/src/core/logger.ts'
+error: [Elysia] Macro "role" can be only define once
+  at .../apps/backend/src/modules/event/index.ts:15:4
 ```
 
-Penyebab: `core/health.ts:12` mengimpor `lastErrors` dari `./logger`,
-tapi `core/logger.ts` hasil rewrite rekonsiliasi (18,7 KB, 20.49 WIB)
-tidak lagi mengekspornya (hanya `Logger`/`logger` + re-export
-`metrics`/`discord`). Ini **inkonsistensi sementara di tengah merge**
-rekonsiliasi — agen rekonsiliasi masih berjalan saat boot dicoba.
-**Jangan perbaiki dari sini** (itu wewenang rekonsiliasi; mengedit
-bersamaan = tabrakan kedua). Loop tunggu otomatis (`/tmp/wait-boot.sh`)
-memeriksa tiap 30 detik sampai mismatch hilang, lalu boot ulang +
-cek `/api/v1/health`, `/openapi/json`, 404, seed-reset tanpa key, `/status`.
+Terverifikasi via probe import (25 Nov ~20.56 WIB):
+`bun -e "import('./src/app.ts')"` → `APP IMPORT GAGAL: [Elysia] Macro
+"role" can be only define once`. Artinya **seluruh** `bun test` backend
+juga akan gagal di import (app.ts dipakai semua test).
+Penyebab persis: `modules/event/routes.ts` mendefinisikan macro `role`
+**dua kali** — di `eventRoutes` (baris 413) dan di `certificateRoutes`
+(baris 719) — keduanya di-`.use()` ke `eventModule` (`index.ts:15`).
+Elysia 2 rc.4 menolak macro dengan nama sama dari dua plugin berbeda
+(kecuali origin-nya sama). **Perbaikan yang diminta ke rekonsiliasi:**
+ekstrak macro `role` ke SATU plugin bersama (mis. `eventGuard = new
+Elysia({ name: 'event-guard' }).macro({ role... }).as('plugin')`) lalu
+`.use(eventGuard)` di kedua route plugin — memakai instance plugin yang
+sama dua kali lolos dari cek keunikan (origin sama). Alternatif: pakai
+macro `can` Core (`core/rbac.ts`) bila PERMS sudah memuat izin event.
+File ini TIDAK saya edit (wewenang rekonsiliasi).
 
-## 8. Spike test E-01–E-08 (lokal)
+**Blocker 2 — frontend build gagal (`@superpnj/shared` tak ter-resolve).**
+`bun --filter frontend build` (25 Nov ~20.57 WIB) →
 
-Dijalankan setelah backend bisa boot:
+```
+[vite]: Rollup failed to resolve import "@superpnj/shared"
+  from ".../apps/frontend/src/routes/academic/UbahJadwalPage.tsx"
+```
+
+Penyebab persis: `packages/shared/package.json` bernama `@superpnj/shared`,
+tapi **tidak ada** di `dependencies` `apps/frontend/package.json` **maupun**
+`apps/backend/package.json` — jadi `bun install` tidak pernah me-link-nya
+ke `node_modules/@superpnj/` (dicek: direktori itu tidak ada di root
+maupun di `apps/frontend/node_modules/`). Puluhan file mengimpornya
+(`api/client.ts`, `lib/auth.tsx`, `routes/*/types.ts`, ...).
+**Perbaikan yang diminta ke rekonsiliasi:** tambah
+`"@superpnj/shared": "workspace:*"` ke dependencies frontend + backend,
+lalu `bun install` ulang.
+
+## 8. Spike test E-01–E-08 (lokal) — HASIL 25 Nov ~20.55 WIB
+
+`scripts/spike-test.sh` utuh **belum bisa jalan** (Gate 1 butuh server boot —
+terblokir §7 Blocker 1). Gate yang tidak butuh server dijalankan langsung:
 
 ```bash
 cd ~/workspace/hackathon-csfest-2026/sprint0
-bash scripts/spike-test.sh   # butuh .env + backend bisa boot + DB/seed + MinIO
+bash scripts/spike-test.sh   # JALANKAN ULANG SETELAH §7 diperbaiki
 ```
-
-Hasil per gate dicatat di bawah setelah jalan (status saat dokumen ini
-ditulis: BELUM JALAN — menunggu §7).
 
 | Gate | Hasil | Bukti |
 |---|---|---|
-| G1 Boot & plugin matrix | ⏳ menunggu §7 | — |
-| G2 DB + EXCLUDE | ⏳ menunggu §7 | (EXCLUDE sudah terbukti ada di DB, §4) |
-| G3 Auth + RAM | ⏳ menunggu §7 | (bcrypt cost 10 sudah dipakai seed — hash jalan) |
-| G4 MinIO upload & read | ⏳ menunggu §7 | (roundtrip boto3 OK; spike-minio.ts belum jalan) |
-| G5 FE ↔ BE | ⏳ menunggu §7 | — |
+| G1 Boot & plugin matrix (E-01, E-07, S-1, S-2, S-4) | ❌ GAGAL — server tidak bisa boot | `Macro "role" can be only define once` (event/index.ts:15); `/health` HTTP 000 |
+| G2 DB + EXCLUDE (E-02, S-7) | ✅ LOLOS (via psql, setara skrip) | 2 INSERT paralel tumpang tindih → 1× `INSERT 0 1` + 1× `ERROR: conflicting key value violates exclusion constraint "room_reservations_room_id_tstzrange_excl"` (23P01); 2 booking bersebelahan 10–11 & 11–12 keduanya `INSERT 0 1`; total 3 baris uji, lalu `DELETE 3` (dibersihkan) |
+| G3 Auth + RAM (E-05, S-5) | ✅ LOLOS (parsial — hash saja) | `bcrypt cost 10: 234 ms` (< 300 ms); RAM 5 login paralel belum diukur (butuh server) |
+| G4 MinIO upload & read (E-03) | ✅ LOLOS | `bun scripts/spike-minio.ts` → `Upload 1 MB: OK`, `Baca kembali: 1048576 byte (cocok)`, `Presigned GET (300 dtk): http://127.0.0.1:9000/private-docs/spike-test/...`, `Hapus objek uji: OK`, `LOLOS` |
+| G5 FE ↔ BE (E-04, E-07) | ❌ GAGAL — 2 penyebab | Preflight OPTIONS belum dites (butuh server); `vite build` gagal — `@superpnj/shared` tak ter-resolve (§7 Blocker 2); Eden smoke belum dites |
+
+**Catatan Gate 2 — dua bug skrip yang ditemukan:**
+- `scripts/spike-exclude.ts` **tidak bisa jalan dari root**: `Cannot find
+  package 'postgres'` — paket `postgres` hanya ada di
+  `apps/backend/node_modules/`, tidak di-hoist ke root. Perbaikan yang
+  diminta: tambah `postgres` ke devDependencies root, atau jalankan skrip
+  lewat workspace backend.
+- `spike-exclude.ts` (dan uji psql pertama saya) INSERT tanpa FK apa pun —
+  itu melanggar `CHECK (num_nonnulls(peminjaman_id, event_id,
+  class_session_id) = 1)` di 002, sehingga gagal CHECK duluan, bukan
+  23P01. Uji psql yang lolos memakai `class_session_id` seed
+  (`13131313-...`). Perbaikan yang diminta: skrip harus mengisi satu FK
+  (mis. `class_session_id` dari seed) di tiap INSERT uji.
 
 ## 9. Yang masih butuh VPS (setelah stack lokal ini)
 
+- **Perbaiki §7 dulu (di VM ini, oleh rekonsiliasi):** macro `role` ganda +
+  `@superpnj/shared` belum di-link. Setelah itu jalankan ulang
+  `bash scripts/spike-test.sh` sampai G1 + G5 hijau — baru verdict
+  go/no-go Elysia 2 bisa diputuskan.
+- **Git — PERINGATAN:** agen rekonsiliasi sudah membuat 4 commit WIP
+  (25 Nov 20.40–20.47 WIB, terbaru `448cde9`). Binari MinIO
+  `local/bin/minio` (100 MB) **sempat ter-commit** (commit pertama korup
+  karena di-add saat unduhan belum selesai; diperbaiki di `331c814`).
+  Sebelum push: hapus binari dari tracking (`git rm --cached
+  local/bin/minio` + pastikan `.gitignore` menutup `local/bin/`),
+  karena 100 MB blob akan memberatkan push — atau biarkan bila Lead
+  memutuskan binari ikut repo. `.env` sudah aman (di-ignore).
 - Deploy: Caddy + TLS + domain demo persis (`app.`/`api.`), Cloudflare
   Pages (frontend), `docker` tidak ada di VM — compose belum tervalidasi
   (`compose config`/`build`/`caddy validate` butuh VPS).

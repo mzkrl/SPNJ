@@ -23,3 +23,7 @@ uploads/
 
 # Data runtime MinIO lokal (jangan commit — dibuat saat server jalan)
 local/minio-data/
+# Binari MinIO lokal (100 MB — JANGAN commit; diunduh setup lokal, lihat
+# local/README-LOCAL.md §3; blob lama pernah ter-commit korup, dihapus
+# dari tracking 25 Nov 2026 — JANGAN git add lagi)
+local/bin/

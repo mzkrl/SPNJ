@@ -407,18 +407,10 @@ const PresensiBody = t.Object({
 
 export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/events' })
   .use(auth)
-  // Macro guard peran lokal modul (PERMS Core belum memuat izin event, dan
-  // core/auth.ts di luar area modul ini — jadi macro didefinisikan di sini,
-  // mengikuti pola macro `can` di core/auth.ts).
-  .macro({
-    role: (roles: readonly Role[]) => ({
-      beforeHandle({ activeRole }: { activeRole: Role }) {
-        if (!roles.includes(activeRole)) {
-          throw forbidden(`peran ${activeRole} tidak berhak`)
-        }
-      },
-    }),
-  })
+  // Macro guard peran `role` didefinisikan SATU KALI di core/auth.ts (plugin
+  // auth yang sudah di-.use() di atas) — JANGAN definisikan lagi di sini:
+  // dua definisi membuat Elysia rc.4 melempar "Macro role can be only
+  // define once" saat eventModule menggabungkan plugin-plugin modul ini.
   // Guard per modul, schema 'merge' (padanan rc.4 dari 'standalone' 1.x —
   // lihat header). Route publik TIDAK ada di plugin ini (lihat publicEventRoutes).
   .guard({ schema: 'merge' }, (app) =>
@@ -716,15 +708,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
 
 export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: '/api/v1/sertifikat' })
   .use(auth)
-  .macro({
-    role: (roles: readonly Role[]) => ({
-      beforeHandle({ activeRole }: { activeRole: Role }) {
-        if (!roles.includes(activeRole)) {
-          throw forbidden(`peran ${activeRole} tidak berhak`)
-        }
-      },
-    }),
-  })
+  // Macro `role` dari core/auth.ts (lihat eventRoutes di atas) — jangan definisikan lagi.
   .guard({ schema: 'merge' }, (app) =>
     app
       // E11 — sertifikat saya (yang sudah terbit).

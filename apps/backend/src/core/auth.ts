@@ -18,6 +18,7 @@
 import { Elysia, t } from 'elysia'
 import { getSql } from './db'
 import { env } from '../env'
+import { forbidden } from '../errors'
 
 export type Role =
   | 'mahasiswa'
@@ -81,6 +82,22 @@ export const auth = new Elysia({ name: 'auth' })
       return status(403, { error: { code: 'FORBIDDEN', message: 'Peran tidak dimiliki' } })
     }
     return { user: { id: s.id as string, nama: s.nama as string }, activeRole: s.active_role as Role }
+  })
+  // Macro guard peran `role` — SATU definisi di sini (dipindah dari
+  // modules/event/routes.ts, rekonsiliasi 25 Nov 2026). Dua plugin route
+  // event masing-masing mendefinisikan macro `role` sendiri sehingga
+  // Elysia rc.4 melempar "Macro role can be only define once" saat
+  // eventModule menggabungkan keduanya. Semua modul SUDAH .use(auth),
+  // jadi macro ini tersedia di semua route tanpa definisi lokal lagi.
+  // (Macro `can` yang lebih halus — izin PERMS — tetap di `rbac`.)
+  .macro({
+    role: (roles: readonly Role[]) => ({
+      beforeHandle({ activeRole }: { activeRole: Role }) {
+        if (!roles.includes(activeRole)) {
+          throw forbidden(`peran ${activeRole} tidak berhak`)
+        }
+      },
+    }),
   })
   .as('plugin')
 

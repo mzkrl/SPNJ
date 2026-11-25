@@ -2,6 +2,7 @@
   "dependencies": {
     "@elysia/jwt": "2.0.0-rc.0",
     "@elysia/openapi": "2.0.0-rc.1",
+    "@superpnj/shared": "workspace:*",
     "drizzle-orm": "0.44.7",
     "elysia": "2.0.0-rc.4",
     "elysia-rate-limit": "^5.1.2",
