@@ -1,5 +1,5 @@
 // Modul C — Complaint (UC-22–UC-26, C101–C106).
-// Plugin: new Elysia({ prefix: '/api/v1/complaints' }).
+// Plugin: new Elysia({ prefix: '/api/v1/laporan' }).
 // Routes + validasi + RBAC ada di routes.ts; service milik agen lain.
 //
 // SEMENTARA (Sprint 0): service.ts BELUM ADA, jadi index.ts memasang stub
@@ -27,5 +27,16 @@ const complaintServiceStub: ComplaintService = {
   addUpdate: async () => unimplemented(),
   getAnalytics: async () => unimplemented(),
 }
+
+/**
+ * True bila service asli sudah dipasang (false selama stub Sprint 0).
+ * Dipakai complaint.test.ts sebagai skip-gate: test yang butuh service
+ * di-skip (bukan fail) selama stub — keputusan rekonsiliasi 25 Nov 2026
+ * (task keputusan 12: test yang butuh route Sprint 1 WAJIB skip dengan
+ * alasan tertulis). HAPUS export ini bersama blok stub saat service.ts
+ * mendarat — import di test akan gagal keras (typecheck) dan memaksa
+ * penghapusan gate-nya, bukan skip diam-diam.
+ */
+export const complaintServiceReady = false
 
 export const complaintModule = createComplaintRoutes(complaintServiceStub).as('plugin')

@@ -25,8 +25,8 @@
 //   foto_url dan file `foto` tidak boleh diisi bersamaan.
 //
 // PENYIMPANGAN DARI OpenAPI (sengaja, per instruksi tugas):
-// 1. Prefix plugin `/api/v1/complaints` (bukan `/api/v1/laporan` di OpenAPI
-//    §2.4/§3). Satu baris di index.ts/factory untuk mengganti ke `/laporan`.
+// 1. Prefix plugin `/api/v1/laporan` (kanonik OpenAPI §2.4/§3) — DIPERBAIKI
+//    rekonsiliasi 25 Nov 2026 (sebelumnya `/api/v1/complaints`, test 404).
 // 2. C102/C105: OpenAPI §3 mendokumentasikan C102 sebagai JSON; di sini
 //    body menerima JSON maupun multipart (foto di-upload sebagai file).
 //    `foto_url` yang disimpan adalah object key MinIO dari core/upload
@@ -342,7 +342,7 @@ async function rollbackUpload(uploadedKey: string | null): Promise<void> {
 
 export function createComplaintRoutes(service: ComplaintService) {
   return (
-    new Elysia({ name: 'complaint', prefix: '/api/v1/complaints' })
+    new Elysia({ name: 'complaint', prefix: '/api/v1/laporan' })
       // Derive user/session dari Core — SEKALI di sini, berlaku untuk semua
       // guard di bawah (guard mewarisi scope plugin). JANGAN derive ulang
       // per guard (duplikasi lookup session) dan JANGAN baca peran dari
@@ -541,6 +541,33 @@ export function createComplaintRoutes(service: ComplaintService) {
                 throw err
               }
             }),
+      )
+
+      // --- Unduh lampiran — pelapor / Admin Jurusan / petugas ---
+      // Route ini BELUM ADA saat rekonsiliasi (test 'Unduh lampiran' 404);
+      // didaftarkan sebagai STUB konsisten dengan modul ini: auth 401 +
+      // guard peran 403 tetap teruji, isi file menyusul service (Sprint 1 —
+      // butuh lookup key lampiran dari laporan + streamFromMinio).
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status }) => {
+            const allowed: Role[] = ['mahasiswa', 'admin_jurusan', 'pengelola_fasilitas']
+            if (!allowed.includes(activeRole)) {
+              return status(403, {
+                error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh mengunduh lampiran laporan' },
+              })
+            }
+          })
+          .get(
+            '/:id/lampiran',
+            {
+              params: IdParamsSchema,
+              detail: { tags: ['Pengaduan'], summary: 'Unduh lampiran laporan' },
+            },
+            async () => {
+              throw new AppError(500, 'INTERNAL_ERROR', 'Service pengaduan belum tersedia')
+            },
+          ),
       )
   )
 }

@@ -370,12 +370,13 @@ describe('default-deny — app nyata (sprint0)', () => {
       'GET /api/v1/fasilitas/:id/riwayat',
       // Stub Sprint 1: modules/complaint (derive 401 berlaku; otorisasi
       // peran menyusul saat service dibangun).
-      'GET /api/v1/complaints/',
-      'POST /api/v1/complaints/',
-      'GET /api/v1/complaints/analitik',
-      'PATCH /api/v1/complaints/:id/status',
-      'GET /api/v1/complaints/:id',
-      'POST /api/v1/complaints/:id/updates',
+      'GET /api/v1/laporan/',
+      'POST /api/v1/laporan/',
+      'GET /api/v1/laporan/analitik',
+      'PATCH /api/v1/laporan/:id/status',
+      'GET /api/v1/laporan/:id',
+      'POST /api/v1/laporan/:id/updates',
+      'GET /api/v1/laporan/:id/lampiran',
       // Service-layer: modules/organization/service.ts (actor + ownership).
       'GET /api/v1/organisasi',
       'GET /api/v1/organisasi/:id',
