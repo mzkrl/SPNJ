@@ -265,7 +265,10 @@ function todayJakarta(now = new Date()): string {
 
 /** Gabung tanggal + jam menjadi timestamptz WIB, mis. 2026-11-30T08:00:00+07:00. */
 function at(tanggal: string, jam: string): string {
-  return `${tanggal}T${jam}:00+07:00`
+  // Normalisasi ke HH:MM — pola yang sama dengan facility/service.ts: kolom
+  // TIME Postgres mengembalikan 'HH:MM:SS'; tanpa ini `at()` menghasilkan
+  // timestamp malformed dan postgres.js melempar 'Invalid Date'.
+  return `${tanggal}T${jam.slice(0, 5)}:00+07:00`
 }
 
 function timeToMin(jam: string): number {

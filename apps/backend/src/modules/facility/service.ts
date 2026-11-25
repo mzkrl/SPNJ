@@ -104,9 +104,14 @@ function minToTime(min: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-/** Gabung tanggal + jam menjadi timestamptz WIB, mis. 2027-05-17T10:00:00+07:00. */
+/** Gabung tanggal + jam menjadi timestamptz WIB, mis. 2027-05-17T10:00:00+07:00.
+ * Jam DINORMALISASI ke HH:MM dulu: kolom TIME Postgres mengembalikan
+ * 'HH:MM:SS' sedangkan input route 'HH:MM' — tanpa normalisasi, `at()` lama
+ * menghasilkan '...T13:00:00:00+07:00' (malformed) dan postgres.js melempar
+ * RangeError 'Invalid Date' saat serialisasi parameter ::timestamptz
+ * (ditemukan di B07 decidePeminjaman, 25 Nov 2026 — approve 500). */
 function at(tanggal: string, jam: string): string {
-  return `${tanggal}T${jam}:00+07:00`
+  return `${tanggal}T${jam.slice(0, 5)}:00+07:00`
 }
 
 /** true bila slot (tanggal + jam_mulai) sudah lewat (dibanding sekarang, WIB). */
@@ -797,7 +802,11 @@ export const facilityService: FacilityService = {
                p.catatan_pengelola, p.kondisi_kembali, p.created_at, f.nama AS fasilitas_nama
         FROM peminjaman p
         LEFT JOIN fasilitas f ON f.id = p.fasilitas_id
-        WHERE p.id = ${id} FOR UPDATE`) as Array<PeminjamanRow>
+        -- FOR UPDATE OF p (bukan FOR UPDATE polos): Postgres menolak
+        -- FOR UPDATE pada sisi nullable LEFT JOIN (fasilitas) — "FOR UPDATE
+        -- cannot be applied to the nullable side of an outer join".
+        -- Yang dikunci hanya baris peminjaman; fasilitas hanya dibaca.
+        WHERE p.id = ${id} FOR UPDATE OF p`) as Array<PeminjamanRow>
       const row = rows[0]
       if (!row) return null
       if (row.status !== 'menunggu') {
@@ -870,7 +879,7 @@ export const facilityService: FacilityService = {
                p.status, p.disetujui_oleh, p.catatan_pengelola, p.kondisi_kembali, p.created_at
         FROM peminjaman p
         LEFT JOIN fasilitas f ON f.id = p.fasilitas_id
-        WHERE p.id = ${id} FOR UPDATE`) as Array<PeminjamanRow>
+        WHERE p.id = ${id} FOR UPDATE OF p`) as Array<PeminjamanRow>
       const row = rows[0]
       if (!row) return null
       if (row.status !== 'disetujui') {
@@ -911,7 +920,7 @@ export const facilityService: FacilityService = {
                p.status, p.disetujui_oleh, p.catatan_pengelola, p.kondisi_kembali, p.created_at
         FROM peminjaman p
         LEFT JOIN fasilitas f ON f.id = p.fasilitas_id
-        WHERE p.id = ${id} FOR UPDATE`) as Array<PeminjamanRow>
+        WHERE p.id = ${id} FOR UPDATE OF p`) as Array<PeminjamanRow>
       const row = rows[0]
       if (!row) return null
       if (row.status !== 'dipakai') {
@@ -984,7 +993,7 @@ export const facilityService: FacilityService = {
                p.status, p.disetujui_oleh, p.catatan_pengelola, p.kondisi_kembali, p.created_at
         FROM peminjaman p
         LEFT JOIN fasilitas f ON f.id = p.fasilitas_id
-        WHERE p.id = ${id} FOR UPDATE`) as Array<PeminjamanRow>
+        WHERE p.id = ${id} FOR UPDATE OF p`) as Array<PeminjamanRow>
       const row = rows[0]
       if (!row) return null
       if (row.status !== 'menunggu' && row.status !== 'disetujui') {

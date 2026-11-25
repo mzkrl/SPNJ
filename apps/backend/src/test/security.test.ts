@@ -77,7 +77,7 @@ if (dbAvailable) {
     if (!roomId) {
       await sql`
         INSERT INTO fasilitas (id, kode, nama, jenis, kapasitas, status)
-        VALUES ('77777777-7777-4777-8777-777777777777', 'SEC-TEST', 'Ruang Uji Keamanan', 'ruang_kelas', 30, 'tersedia')
+        VALUES ('12121212-1212-4121-8121-121212121212', 'SEC-TEST', 'Ruang Uji Keamanan', 'ruang_kelas', 30, 'tersedia')
         ON CONFLICT DO NOTHING`
       const [room2] = await sql`SELECT id FROM fasilitas WHERE kode = 'SEC-TEST'`
       roomId = (room2 as { id: string } | undefined)?.id ?? null

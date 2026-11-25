@@ -191,9 +191,10 @@ export function isValidJam(jam: string): boolean {
   return TIME_RE.test(jam)
 }
 
-/** Gabung tanggal (YYYY-MM-DD) + jam (HH:MM) menjadi timestamptz WIB. */
+/** Gabung tanggal (YYYY-MM-DD) + jam (HH:MM) menjadi timestamptz WIB.
+ * Jam dinormalisasi ke HH:MM dulu (kolom TIME mengembalikan 'HH:MM:SS'). */
 export function toWibDateTime(tanggal: string, jam: string): Date {
-  return new Date(`${tanggal}T${jam}:00+07:00`)
+  return new Date(`${tanggal}T${jam.slice(0, 5)}:00+07:00`)
 }
 
 function pad(n: number): string {

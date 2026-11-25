@@ -8,7 +8,7 @@
 // (academic/routes.ts -> ./service hilang) — semua test di bawah ini
 // di-skip sampai blokir itu selesai, BUKAN gagal.
 
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   AULA_ID,
   LAB_ID,
@@ -16,6 +16,7 @@ import {
   PENGELOLA_USER_ID,
   buatMaintenance,
   buatPeminjamanMenunggu,
+  cleanupB03Fixtures,
   ensureClassSession,
   expectErrorEnvelope,
   expectRequestId,
@@ -43,8 +44,15 @@ let mhsCookie = ''
 let pengelolaCookie = ''
 
 afterAll(async () => {
+  await cleanupB03Fixtures(LAB_ID, TANGGAL)
   await removeClassSession(JADWAL_ID, CLASS_SESSION_ID)
   await cleanupSessions([MHS_USER_ID, PENGELOLA_USER_ID])
+})
+
+// Bersihkan sisa run sebelumnya SEBELUM setup B03 (tanggal tetap —
+// peminjaman/maintenance run lalu masih menempati slot yang sama).
+beforeAll(async () => {
+  await cleanupB03Fixtures(LAB_ID, TANGGAL)
 })
 
 describe('B01 — GET /api/v1/fasilitas (katalog)', () => {

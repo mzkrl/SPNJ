@@ -380,6 +380,25 @@ export async function removeClassSession(jadwalId: string, classSessionId: strin
   }
 }
 
+/**
+ * Bersihkan sisa uji B03 (peminjaman + maintenance + reservasi) untuk satu
+ * ruangan + tanggal. Test B03 memakai tanggal TETAP (2027-05-17) dan tidak
+ * membersihkan baris yang dibuatnya — run kedua gagal 409 di setup
+ * (slot 13:00–15:00 / 08:00–09:00 masih ditempati run sebelumnya).
+ * Dipanggil dari afterAll B01–B03; urutan hapus mengikuti FK
+ * (room_reservations dulu, baru peminjaman/maintenance).
+ */
+export async function cleanupB03Fixtures(roomId: string, tanggal: string): Promise<void> {
+  try {
+    const sql = await getSqlFn()
+    await sql`DELETE FROM room_reservations WHERE room_id = ${roomId} AND start_at >= ${`${tanggal}T00:00:00+07:00`}::timestamptz AND start_at < ${`${tanggal}T23:59:59+07:00`}::timestamptz`
+    await sql`DELETE FROM peminjaman WHERE fasilitas_id = ${roomId} AND tanggal = ${tanggal}`
+    await sql`DELETE FROM jadwal_maintenance WHERE fasilitas_id = ${roomId} AND tanggal = ${tanggal}`
+  } catch {
+    // best-effort
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Alur API Modul B (dipakai sebagai setup di dalam test)
 // ---------------------------------------------------------------------------
