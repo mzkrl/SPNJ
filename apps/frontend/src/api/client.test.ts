@@ -191,7 +191,7 @@ describe('api — normalisasi error OpenAPI §1.4', () => {
   test('fetch melempar (jaringan mati) → UPSTREAM_UNAVAILABLE status 0', async () => {
     globalThis.fetch = (async () => {
       throw new TypeError('Failed to fetch')
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     try {
       await api.get('/api/v1/x')
       expect.unreachable()

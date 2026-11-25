@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/logger.test.ts — format log JSON + level + scrub (§2.1).
+// SuperPNJ — src/core/logger.test.ts — format log JSON + level + scrub (§2.1).
 // Bun test (bawaan Bun) — JANGAN Jest/Vitest/Mocha.
 import { describe, expect, test } from 'bun:test'
 import {

@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/request-id.test.ts — correlation-id (§2.3).
+// SuperPNJ — src/core/request-id.test.ts — correlation-id (§2.3).
 // Bun test (bawaan Bun) — JANGAN Jest/Vitest/Mocha.
 import { describe, expect, test } from 'bun:test'
 import {

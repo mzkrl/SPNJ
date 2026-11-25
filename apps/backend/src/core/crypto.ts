@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/crypto.ts — helper kriptografi kecil (dipakai core/auth).
+// SuperPNJ — src/core/crypto.ts — helper kriptografi kecil (dipakai core/auth).
 // - sha256Hex: hash token session sebelum disimpan (DB hanya menyimpan hash,
 //   token mentah tidak pernah tersimpan — bila DB bocor, token tidak bisa dipakai).
 // - randomSessionToken: token acak 128-bit (UUID v4, crypto bawaan Bun).

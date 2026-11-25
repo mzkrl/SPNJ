@@ -139,10 +139,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh()
     // Pesan dari tab lain (login/logout/ganti peran di tab lain) → muat ulang me.
-    return openAuthChannel((msg) => {
+    // openAuthChannel mengembalikan null bila BroadcastChannel tidak tersedia —
+    // useEffect tidak boleh mengembalikan null (EffectCallback), jadi `?? undefined`.
+    const close = openAuthChannel((msg) => {
       if (msg.type === 'logout') setMe(null)
       void refresh()
     })
+    return close ?? undefined
   }, [refresh])
 
   const login = useCallback(

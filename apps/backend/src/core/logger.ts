@@ -1,50 +1,515 @@
-// SuperPNJ — core/logger.ts — SATU-SATUNYA tempat menulis log.
-// Format: JSON Lines ke stdout (satu baris = satu event). Wajib ada:
-// request_id (juga tampil di halaman error sebagai "Kode: req_…").
-// JANGAN PERNAH log: password/hash, token/Authorization, X-Api-Key,
-// NIM/email massal, isi laporan sensitif, kode verifikasi/QR, isi file, .env.
-// Level `debug` MATI di production. Rotasi via Docker (max-size 10m, max-file 3).
+// SuperPNJ — src/core/logger.ts — log JSON terstruktur + middleware global
+// observabilitas (panduan §2k butir 1-3, observabilitas §2.1 + §2.3).
+//
+// - SATU baris = SATU event, JSON valid (JSON Lines) ke stdout container,
+//   dibaca dengan `docker logs`. Bukan file log di container, bukan console.log
+//   bebas, bukan log ke Postgres (bila DB down, log ikut hilang).
+// - SATU middleware global (`observabilityPlugin`): onRequest mencatat waktu
+//   mulai + request_id; onAfterHandle/onError mencatat status + durasi.
+//   JANGAN menulis access log dari tiap handler satu-satu (pasti ada yang lupa).
+// - Field wajib (§2.1.2): ts (UTC ISO 8601, milidetik), level, msg (Bahasa
+//   Indonesia, tanpa data sensitif), request_id, method, route (TEMPLATED,
+//   bukan path mentah — /api/v1/peminjaman/{id}/keputusan), status,
+//   duration_ms, user_id (UUID internal, BUKAN NIM/email), role_aktif, module,
+//   error_code, error_name, stack (error saja, maks. 20 baris).
+// - Level production: debug MATI (LOG_LEVEL=info via env, bukan ubah kode).
+// - TIDAK PERNAH log body request, header Authorization/cookie/X-Api-Key,
+//   password/token, NIM/email, isi laporan, kode verifikasi/QR, isi file (§6.1).
+//   Pelanggaran = bug keamanan, bukan "nanti saja".
+// - Sentry TIDAK DIPASANG (D-10). Fallback yang dipakai: log ini + ring buffer
+//   50 error terakhir (metrics.ts) + alert Discord (discord.ts).
+//
+// DIGABUNG 25 Nov 2026 (rekonsiliasi pasca-paralel, keputusan 2): file ini
+// adalah SATU-SATUNYA logger — implementasi lengkap dari lib/logger.ts
+// dipindah ke sini (core/ kanonik) + API scaffold lama dipertahankan di
+// bawah (log(), lastErrors, recordError — dipakai app.ts, health.ts,
+// core/auth/index.ts, academic/service.ts). lib/logger.ts DIHAPUS; jangan
+// ada dua logger aktif bersamaan.
+// - Wiring: `app.use(observabilityPlugin)` PALING AWAL (sebelum modul lain),
+//   supaya onRequest jalan pertama dan onError mengamati semua route.
+//   (Belum di-wire ke app.ts — keputusan Sprint 1; app.ts saat ini punya
+//   onRequest/onError sendiri + memanggil log()/recordError() di bawah.)
+// - GET /api/v1/admin/metrics membaca `getMetricsSnapshot()` dari
+//   ./metrics — endpoint itu BELUM ADA (Sprint 1), BUKAN bagian file ini.
 
-export type LogLevel = 'info' | 'warn' | 'error'
+import { Elysia } from 'elysia'
+import {
+  REQUEST_ID_HEADER,
+  generateRequestId,
+  getRequestId,
+  getRequestStartedAt,
+  isValidRequestId,
+  resolveRequestId,
+  setRequestId,
+  setRequestStartedAt,
+} from './request-id'
+import { metrics, type MetricsStore } from './metrics'
+import { discord, type DiscordNotifier } from './discord'
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+const LEVEL_ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 }
+const MAX_STACK_LINES = 20
 
 export interface LogFields {
   request_id?: string
-  user_id?: string
-  role_aktif?: string
+  method?: string
   route?: string
   status?: number
   duration_ms?: number
+  user_id?: string
+  role_aktif?: string
   module?: string
   error_code?: string
+  error_name?: string
+  stack?: string
   [key: string]: unknown
 }
 
-const SENSITIVE_KEYS = ['password', 'password_hash', 'token', 'authorization', 'x-api-key', 'cookie', 'set-cookie']
+// --- Level: LOG_LEVEL via env; debug MATI di production ---
 
-function scrub(meta: LogFields): LogFields {
-  const out: LogFields = {}
-  for (const [k, v] of Object.entries(meta)) {
-    if (SENSITIVE_KEYS.includes(k.toLowerCase())) continue
-    out[k] = v
+function readEnv(name: string): string | undefined {
+  try {
+    const bunEnv = (globalThis as unknown as { Bun?: { env?: Record<string, string | undefined> } }).Bun?.env
+    if (bunEnv?.[name]) return bunEnv[name]
+  } catch {
+    // abaikan
+  }
+  return process.env[name]
+}
+
+export function resolveLogLevel(env: Record<string, string | undefined> = {}): LogLevel {
+  const raw = (env.LOG_LEVEL ?? readEnv('LOG_LEVEL') ?? 'info').toLowerCase()
+  const level: LogLevel =
+    raw === 'debug' || raw === 'info' || raw === 'warn' || raw === 'error' ? raw : 'info'
+  const nodeEnv = env.NODE_ENV ?? readEnv('NODE_ENV') ?? 'development'
+  // debug MATI di production — walau LOG_LEVEL=debug tertulis di env.
+  if (nodeEnv === 'production' && level === 'debug') return 'info'
+  return level
+}
+
+// --- Scrub: buang / redact data sensitif (§6.1) sebelum ditulis ---
+
+const SENSITIVE_KEY =
+  /password|passwd|pwd|token|secret|authorization|cookie|set-cookie|x-api-key|api[-_]?key|nim|email|kode_verifikasi|qr_token|session/i
+
+export function scrubValue(value: unknown, depth = 0): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if (depth > 3) return '[REDACTED]'
+  if (Array.isArray(value)) return value.map((v) => scrubValue(v, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = SENSITIVE_KEY.test(k) ? '[REDACTED]' : scrubValue(v, depth + 1)
   }
   return out
 }
 
-export function log(level: LogLevel, msg: string, meta: LogFields = {}) {
-  const line = JSON.stringify({
-    ts: new Date().toISOString(),
-    level,
-    msg,
-    ...scrub(meta),
-  })
-  if (level === 'error') console.error(line)
-  else console.log(line)
+function scrubFields(fields: LogFields): LogFields {
+  const out: LogFields = {}
+  for (const [k, v] of Object.entries(fields)) {
+    if (k === 'stack') {
+      // Cast: TS menyempitkan k ke 'stack' sehingga out[k]: string | undefined.
+      out[k] = v as string | undefined // stack sudah dipotong di formatLogLine; bukan data sensitif per se
+      continue
+    }
+    out[k] = SENSITIVE_KEY.test(k) ? '[REDACTED]' : scrubValue(v)
+  }
+  return out
 }
 
-/** Ring buffer 50 error terakhir (observabilitas — tanpa Sentry). */
+// --- Format: satu baris JSON ---
+
+export function truncateStack(stack: string | undefined): string | undefined {
+  if (!stack) return undefined
+  return stack.split('\n').slice(0, MAX_STACK_LINES).join('\n')
+}
+
+export function formatLogLine(level: LogLevel, msg: string, fields: LogFields = {}): string {
+  const clean: Record<string, unknown> = { ts: new Date().toISOString(), level, msg }
+  const scrubbed = scrubFields(fields)
+  const order: Array<keyof LogFields> = [
+    'request_id', 'method', 'route', 'status', 'duration_ms',
+    'user_id', 'role_aktif', 'module', 'error_code', 'error_name', 'stack',
+  ]
+  for (const key of order) {
+    const value = key === 'stack' ? truncateStack(scrubbed.stack as string | undefined) : scrubbed[key]
+    if (value !== undefined && value !== null) clean[key] = value
+  }
+  for (const [k, v] of Object.entries(scrubbed)) {
+    if (!order.includes(k as keyof LogFields) && v !== undefined && v !== null) clean[k] = v
+  }
+  return JSON.stringify(clean)
+}
+
+export interface LoggerOptions {
+  level?: LogLevel
+  /** Tujuan tulis — default stdout (process.stdout.write). Diisi di test. */
+  write?: (line: string) => void
+}
+
+export class Logger {
+  readonly level: LogLevel
+  private readonly write: (line: string) => void
+
+  constructor(opts: LoggerOptions = {}) {
+    this.level = opts.level ?? resolveLogLevel()
+    this.write = opts.write ?? ((line: string) => process.stdout.write(`${line}\n`))
+  }
+
+  enabled(level: LogLevel): boolean {
+    return LEVEL_ORDER[level] >= LEVEL_ORDER[this.level]
+  }
+
+  log(level: LogLevel, msg: string, fields: LogFields = {}): void {
+    if (!this.enabled(level)) return
+    this.write(formatLogLine(level, msg, fields))
+  }
+
+  debug(msg: string, fields: LogFields = {}): void {
+    this.log('debug', msg, fields)
+  }
+
+  info(msg: string, fields: LogFields = {}): void {
+    this.log('info', msg, fields)
+  }
+
+  warn(msg: string, fields: LogFields = {}): void {
+    this.log('warn', msg, fields)
+  }
+
+  error(msg: string, fields: LogFields = {}): void {
+    this.log('error', msg, fields)
+  }
+
+  /** Log dari objek Error: isi error_name + stack (dipotong 20 baris). */
+  errorFrom(err: unknown, msg: string, fields: LogFields = {}): void {
+    if (err instanceof Error) {
+      this.error(msg, { ...fields, error_name: err.name, stack: err.stack })
+    } else {
+      this.error(msg, { ...fields, error_name: 'Error' })
+    }
+  }
+}
+
+/** Logger default proses (level dari LOG_LEVEL). */
+export const logger = new Logger()
+
+// --- Route templated + modul pemilik route ---
+
+/** Segmen path yang merupakan ID (bukan nama route statis) -> `{id}`. */
+export function templatePath(path: string): string {
+  const segments = path.split('/').filter((s) => s !== '')
+  let n = 0
+  const out = segments.map((seg) => {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)
+    const isNumeric = /^\d+$/.test(seg)
+    const isPrefixedId = /^[a-z]{2,4}_[A-Za-z0-9_-]+$/i.test(seg)
+    const isLongToken = /^[A-Za-z0-9]{12,}$/.test(seg) // nanoid / hex tanpa dash
+    if (isUuid || isNumeric || isPrefixedId || isLongToken) {
+      n += 1
+      return n === 1 ? '{id}' : `{id${n}}`
+    }
+    return seg
+  })
+  return `/${out.join('/')}`
+}
+
+/**
+ * Normalisasi pola route Elysia (`:id`) ke gaya OpenAPI (`{id}`) — log dan
+ * metrik memakai SATU gaya: `/api/v1/peminjaman/{id}/keputusan` (§2.1.1).
+ */
+export function normalizeRoutePattern(route: string): string {
+  return route.replace(/:([A-Za-z0-9_]+)/g, '{$1}')
+}
+
+const MODULE_PREFIXES: Array<[string, string]> = [
+  ['/api/v1/peminjaman', 'facility'],
+  ['/api/v1/ruangan', 'facility'],
+  ['/api/v1/fasilitas', 'facility'],
+  ['/api/v1/jadwal', 'academic'],
+  ['/api/v1/akademik', 'academic'],
+  ['/api/v1/kalender', 'academic'],
+  ['/api/v1/pengaduan', 'complaint'],
+  ['/api/v1/laporan', 'complaint'],
+  ['/api/v1/organisasi', 'organization'],
+  ['/api/v1/ukm', 'organization'],
+  ['/api/v1/event', 'event'],
+  ['/api/v1/kegiatan', 'event'],
+  ['/api/v1/sertifikat', 'event'],
+  ['/api/v1/presensi', 'event'],
+]
+
+/** Modul pemilik route — core bila tidak cocok (auth/health/admin/telemetry). */
+export function moduleForRoute(route: string): string {
+  for (const [prefix, module] of MODULE_PREFIXES) {
+    if (route === prefix || route.startsWith(`${prefix}/`)) return module
+  }
+  return 'core'
+}
+
+// --- Middleware global: SATU plugin observabilitas ---
+
+export interface ObservabilityPluginOptions {
+  log?: Logger
+  metricsStore?: MetricsStore
+  notifier?: DiscordNotifier
+}
+
+interface CtxLike {
+  request: Request
+  set: { status?: number | string; headers: Record<string, string> }
+  route?: string
+  path?: string
+  user?: { id?: string; user_id?: string }
+  roleAktif?: string
+  role_aktif?: string
+  session?: { userId?: string; user_id?: string }
+}
+
+function requestContext(ctx: CtxLike): {
+  requestId: string
+  method: string
+  route: string
+  status: number
+  durationMs: number
+  userId?: string
+  roleAktif?: string
+} {
+  const request = ctx.request
+  const requestId = getRequestId(request) ?? 'req_unknown'
+  const startedAt = getRequestStartedAt(request) ?? Date.now()
+  const method = request.method
+  const pathname = new URL(request.url).pathname
+  const route =
+    typeof ctx.route === 'string' && ctx.route
+      ? normalizeRoutePattern(ctx.route)
+      : templatePath(pathname)
+  const rawStatus = ctx.set.status
+  const status = typeof rawStatus === 'number' ? rawStatus : rawStatus === undefined ? 200 : 200
+  const userId = ctx.user?.id ?? ctx.user?.user_id ?? ctx.session?.userId ?? ctx.session?.user_id
+  const roleAktif = ctx.roleAktif ?? ctx.role_aktif
+  return { requestId, method, route, status, durationMs: Math.max(0, Date.now() - startedAt), userId, roleAktif }
+}
+
+// --- POST /api/v1/telemetry/client-error: rate limit 10/menit/IP ---
+
+export const CLIENT_ERROR_LIMIT_PER_MIN = 10
+const CLIENT_ERROR_WINDOW_MS = 60_000
+const MAX_TRACKED_IPS = 1000
+
+const clientErrorHits = new Map<string, number[]>()
+
+export function clientIpOf(request: Request): string {
+  const headers = request.headers
+  const cf = headers.get('cf-connecting-ip')
+  if (cf) return cf.trim()
+  const real = headers.get('x-real-ip')
+  if (real) return real.trim()
+  const forwarded = headers.get('x-forwarded-for')
+  if (forwarded) return forwarded.split(',')[0]!.trim()
+  return 'unknown'
+}
+
+/** true bila IP ini masih boleh lapor (<= 10/menit); false bila kena rate limit. */
+export function checkClientErrorRateLimit(ip: string, nowMs: number = Date.now()): boolean {
+  const cutoff = nowMs - CLIENT_ERROR_WINDOW_MS
+  const hits = (clientErrorHits.get(ip) ?? []).filter((t) => t >= cutoff)
+  if (hits.length >= CLIENT_ERROR_LIMIT_PER_MIN) {
+    clientErrorHits.set(ip, hits)
+    return false
+  }
+  hits.push(nowMs)
+  if (clientErrorHits.size >= MAX_TRACKED_IPS && !clientErrorHits.has(ip)) {
+    const oldest = clientErrorHits.keys().next().value as string | undefined
+    if (oldest) clientErrorHits.delete(oldest)
+  }
+  clientErrorHits.set(ip, hits)
+  return true
+}
+
+/** Hanya untuk test: kosongkan hitungan rate limit client-error. */
+export function resetClientErrorRateLimit(): void {
+  clientErrorHits.clear()
+}
+
+export interface ClientErrorPayload {
+  requestId?: string
+  route?: string
+  message: string
+  stack?: string
+  userAgent?: string
+  url?: string
+}
+
+/**
+ * Validasi payload client-error (§2.1.5): hanya field yang diizinkan
+ * (request_id, route, message, stack, user_agent, url) yang dipakai —
+ * TIDAK menerima isi form (field lain dibuang, bukan disimpan).
+ * Pesan/stack dipotong; TIDAK ADA data sensitif yang diteruskan ke log.
+ */
+export function parseClientErrorPayload(body: unknown): ClientErrorPayload | null {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return null
+  const b = body as Record<string, unknown>
+  const message = typeof b.message === 'string' && b.message.trim() ? b.message.trim().slice(0, 500) : null
+  if (!message) return null
+  const out: ClientErrorPayload = { message }
+  if (typeof b.request_id === 'string' && isValidRequestId(b.request_id)) out.requestId = b.request_id
+  if (typeof b.route === 'string') out.route = b.route.slice(0, 200)
+  if (typeof b.stack === 'string') out.stack = truncateStack(b.stack.slice(0, 4000))
+  if (typeof b.user_agent === 'string') out.userAgent = b.user_agent.slice(0, 300)
+  if (typeof b.url === 'string') out.url = b.url.slice(0, 500)
+  return out
+}
+
+export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
+  const log = opts.log ?? logger
+  const store: MetricsStore = opts.metricsStore ?? metrics
+  const notifier: DiscordNotifier = opts.notifier ?? discord
+
+  return new Elysia({ name: 'observability' })
+    // onRequest: request_id + waktu mulai. JANGAN return error/auth dari sini
+    // (bug Elysia #2037 — onRequest hanya untuk header/penanda ringan).
+    .onRequest(({ request, set }) => {
+      const requestId = resolveRequestId(request)
+      setRequestId(request, requestId)
+      setRequestStartedAt(request, Date.now())
+      set.headers[REQUEST_ID_HEADER] = requestId
+    })
+    // onAfterHandle: access log 1 baris/request (sukses) + catat metrik.
+    .onAfterHandle((ctx) => {
+      const c = ctx as unknown as CtxLike
+      const { requestId, method, route, status, durationMs, userId, roleAktif } = requestContext(c)
+      const module = moduleForRoute(route)
+      store.record({ status, route, method, durationMs, requestId })
+      log.info(`${method} ${route} ${status} ${durationMs}ms`, {
+        request_id: requestId,
+        method,
+        route,
+        status,
+        duration_ms: durationMs,
+        user_id: userId,
+        role_aktif: roleAktif,
+        module,
+      })
+    })
+    // onError: log error + metrik + ring buffer + Discord (status >= 500 saja).
+    // TIDAK mengembalikan respons — onError global app.ts yang membentuk
+    // respons OpenAPI §1.4 (return undefined = teruskan ke handler berikutnya).
+    .onError((ctx) => {
+      const c = ctx as unknown as CtxLike & { error: unknown }
+      const { requestId, method, route, durationMs, userId, roleAktif } = requestContext(c)
+      const err = c.error
+      const httpStatus = (err as { status?: unknown })?.status
+      const errName = err instanceof Error ? err.name : 'Error'
+      const status =
+        typeof httpStatus === 'number'
+          ? httpStatus
+          : errName === 'ValidationError'
+            ? 422
+            : errName === 'NotFoundError'
+              ? 404
+              : 500
+      const errorCode =
+        (err as { code?: unknown })?.code && typeof (err as { code?: unknown }).code === 'string'
+          ? ((err as { code: string }).code as string)
+          : status === 404
+            ? 'NOT_FOUND'
+            : status === 422
+              ? 'VALIDATION_ERROR'
+              : 'INTERNAL_ERROR'
+      const module = moduleForRoute(route)
+      store.record({
+        status, route, method, durationMs, requestId,
+        errorCode, errorName: errName, msg: 'Permintaan gagal',
+      })
+      // Pesan 5xx ke log tetap generik + kode — stack hanya di log server,
+      // TIDAK PERNAH di respons ke klien (P0-14).
+      log.error('Permintaan gagal', {
+        request_id: requestId,
+        method,
+        route,
+        status,
+        duration_ms: durationMs,
+        user_id: userId,
+        role_aktif: roleAktif,
+        module,
+        error_code: errorCode,
+        error_name: errName,
+        stack: err instanceof Error ? err.stack : undefined,
+      })
+      if (status >= 500) {
+        // Fire-and-forget: JANGAN await di jalur error (Discord lambat/mati
+        // tidak boleh menahan respons). Dedup di dalam notifier.
+        void notifier.notifyServerError({
+          route, method, status, errorName: errName, errorCode, requestId,
+        }).catch(() => {})
+        if (store.shouldAlertErrorRate()) {
+          const { ratePct, errors5m, requests5m } = store.errorRate5m()
+          void notifier.notifyErrorRate({
+            errorRatePct: ratePct, errors5m, requests5m,
+            topRoute: `${method} ${route}`, lastRequestId: requestId,
+          }).catch(() => {})
+        }
+      }
+      return undefined
+    })
+    // POST /api/v1/telemetry/client-error (§2.1.5) — pengumpul error frontend.
+    // Rate limit ketat 10/menit/IP; tidak menerima isi form; tidak memblokir
+    // bila gagal (frontend diam saja — ini pengamat, bukan fitur).
+    .post('/api/v1/telemetry/client-error', async ({ request, set, body }) => {
+      const ip = clientIpOf(request)
+      if (!checkClientErrorRateLimit(ip)) {
+        set.status = 429
+        set.headers['retry-after'] = '60'
+        return { error: { code: 'RATE_LIMITED', message: 'Terlalu banyak laporan, coba lagi nanti' } }
+      }
+      // Elysia sudah mem-parse body sesuai content-type (body di konteks);
+      // request.json() hanya fallback bila body belum ter-parse — JANGAN
+      // membaca body dua kali tanpa fallback (stream hanya bisa dibaca sekali).
+      const rawBody: unknown = body !== undefined ? body : await request.json().catch(() => null)
+      const parsed = parseClientErrorPayload(rawBody)
+      if (!parsed) {
+        set.status = 422
+        return { error: { code: 'VALIDATION_ERROR', message: 'Laporan error tidak valid' } }
+      }
+      const requestId = parsed.requestId ?? getRequestId(request) ?? generateRequestId()
+      log.warn('Error dari frontend', {
+        request_id: requestId,
+        method: 'POST',
+        route: '/api/v1/telemetry/client-error',
+        status: 202,
+        duration_ms: 0,
+        module: 'frontend',
+        error_name: 'ClientError',
+      })
+      set.status = 202
+      return { ok: true, request_id: requestId }
+    })
+    .as('plugin')
+}
+
+// Re-export agar pemakai plugin tidak perlu impor tiga file sekaligus.
+export { generateRequestId, resolveRequestId, REQUEST_ID_HEADER }
+export { metrics as metricsStore, getMetricsSnapshot } from './metrics'
+export { discord as discordNotifier } from './discord'
+
+// --- API scaffold lama (dipertahankan — dipakai app.ts, health.ts,
+// core/auth/index.ts, academic/service.ts) ---------------------------------
+// `log()` mendelegasikan ke logger default di atas (level gating + scrub
+// berlaku; semua level ditulis ke stdout sebagai JSON Lines — beda dengan
+// scaffold lama yang menulis error ke stderr via console.error).
+
+/** Fungsi log satu baris (scaffold API): log(level, msg, meta). */
+export function log(level: LogLevel, msg: string, meta: LogFields = {}): void {
+  logger.log(level, msg, meta)
+}
+
+/** Ring buffer 50 error terakhir (observabilitas — tanpa Sentry).
+ * Diisi oleh app.ts onError via recordError(); dibaca /status (health.ts).
+ * Terpisah dari metrik in-memory (metrics.ts) yang dipakai /admin/metrics. */
 export const lastErrors: Array<{ ts: string; path: string; code: string; message: string }> = []
 
-export function recordError(path: string, code: string, message: string) {
+export function recordError(path: string, code: string, message: string): void {
   lastErrors.push({ ts: new Date().toISOString(), path, code, message: message.slice(0, 200) })
   if (lastErrors.length > 50) lastErrors.shift()
 }

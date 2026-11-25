@@ -52,7 +52,7 @@ describe('getGuardDecision — route terproteksi', () => {
 
 describe('normalizeMe — profil dari GET /auth/me', () => {
   test('bentuk kontrak snake_case (role_aktif, peran_dimiliki)', () => {
-    const raw = {
+    const raw: Me = {
       id: 'u1',
       nama: 'Rani',
       email: 'rani@demo.superpnj',

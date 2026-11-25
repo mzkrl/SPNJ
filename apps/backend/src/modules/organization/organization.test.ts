@@ -490,7 +490,7 @@ describe('D06 — GET /api/v1/proker (daftar + progres dihitung, UC-29/UC-30)', 
       expect(typeof p.progres).toBe('number')
       expect(p.progres as number).toBeGreaterThanOrEqual(0)
       expect(p.progres as number).toBeLessThanOrEqual(100)
-      expect(PROPOSAL_STATUS_ENUM).toContain(p.proposal_status as string)
+      expect(PROPOSAL_STATUS_ENUM).toContain(p.proposal_status as (typeof PROPOSAL_STATUS_ENUM)[number])
     }
   })
 
@@ -622,8 +622,8 @@ describe('D08 — GET /api/v1/proker/{id} (detail + tugas + dokumentasi, UC-29)'
       await call('GET', `/api/v1/proker/${F.PROKER_SELESAI_ID}`, { persona: 'PENGURUS_A' }),
     )
     expect(data.id).toBe(F.PROKER_SELESAI_ID)
-    expect(PROKER_STATUS_ENUM).toContain(data.status as string)
-    expect(PROPOSAL_STATUS_ENUM).toContain(data.proposal_status as string)
+    expect(PROKER_STATUS_ENUM).toContain(data.status as (typeof PROKER_STATUS_ENUM)[number])
+    expect(PROPOSAL_STATUS_ENUM).toContain(data.proposal_status as (typeof PROPOSAL_STATUS_ENUM)[number])
     expect(typeof data.progres).toBe('number')
     expect(Array.isArray(data.tugas)).toBe(true)
     expect(Array.isArray(data.dokumentasi)).toBe(true)
@@ -1116,7 +1116,7 @@ describe('K-07 — proposal ormawa tingkat politeknik (fondasi K-07)', () => {
     const listText = await list.text()
     expect(listText).not.toContain('menunggu_wadirt')
     const parsed = JSON.parse(listText) as DataBody<Array<Record<string, unknown>>>
-    for (const p of parsed.data) expect(PROPOSAL_STATUS_ENUM).toContain(p.proposal_status as string)
+    for (const p of parsed.data) expect(PROPOSAL_STATUS_ENUM).toContain(p.proposal_status as (typeof PROPOSAL_STATUS_ENUM)[number])
   })
 
   test.skipIf(!HAS_HARNESS)('HMJ dan BEM berbagi nilai tahap yang sama (menunggu_jurusan) — bedanya hanya label UI', async () => {

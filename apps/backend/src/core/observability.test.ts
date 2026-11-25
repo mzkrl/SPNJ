@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/observability.test.ts — integrasi plugin Elysia 2:
+// SuperPNJ — src/core/observability.test.ts — integrasi plugin Elysia 2:
 // SATU middleware global (onRequest/onAfterHandle/onError) + endpoint
 // POST /api/v1/telemetry/client-error. Dijalankan via app.handle (tanpa port).
 // Bun test (bawaan Bun) — JANGAN Jest/Vitest/Mocha.

@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { Elysia } from 'elysia'
 import type { Sql } from 'postgres'
 import { AppError } from '../../errors'
-import { sha256Hex } from '../../lib/crypto'
+import { sha256Hex } from '../crypto'
 import { createAuthPlugin } from './index'
 import { createPgStore } from './session'
 import { MAX_FAILED_LOGINS } from './service'
@@ -386,8 +386,12 @@ function makeMockSql(canned: (text: string) => unknown[] = () => []) {
     const text = strings.join('?')
     calls.push({ text, values })
     return Promise.resolve(canned(text))
-  }) as unknown as Sql & { begin: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }
-  tag.begin = async (fn: (tx: unknown) => Promise<unknown>) => fn(tag)
+  }) as unknown as Sql
+  // begin: mock meniru Sql['begin'] — tx = tag itu sendiri (semua query
+  // tercatat di `calls`). Dipasang via Record agar tidak bentrok dengan
+  // overload `begin` postgres.js (TransactionSql vs Sql); runtime-lah yang
+  // diuji di sini, bukan tipenya.
+  ;(tag as unknown as Record<string, unknown>).begin = async (fn: (tx: unknown) => Promise<unknown>) => fn(tag)
   return { tag, calls }
 }
 

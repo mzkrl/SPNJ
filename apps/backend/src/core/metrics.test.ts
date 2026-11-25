@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/metrics.test.ts — 6 metrik in-memory (§2.2).
+// SuperPNJ — src/core/metrics.test.ts — 6 metrik in-memory (§2.2).
 // Bun test (bawaan Bun) — JANGAN Jest/Vitest/Mocha.
 import { describe, expect, test } from 'bun:test'
 import { MetricsStore, percentile } from './metrics'

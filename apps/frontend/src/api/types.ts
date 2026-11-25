@@ -35,6 +35,9 @@ export interface User {
   email: string
   /** Peran aktif sesi ini (dari tabel sessions.active_role). */
   role_aktif: Role
+  /** Alias camelCase lama (dipakai normalizeMe untuk toleransi bentuk lama —
+   * backend hanya mengirim role_aktif; JANGAN mengisi ini dari API). */
+  activeRole?: Role
   /** Semua peran yang dimiliki (tabel pengguna_peran). */
   peran_dimiliki: Role[]
   profil?: {

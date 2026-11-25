@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/discord.test.ts — alert Discord webhook (OBS-03).
+// SuperPNJ — src/core/discord.test.ts — alert Discord webhook (OBS-03).
 // Bun test (bawaan Bun) — JANGAN Jest/Vitest/Mocha. fetch di-mock.
 import { describe, expect, test } from 'bun:test'
 import { DiscordNotifier } from './discord'

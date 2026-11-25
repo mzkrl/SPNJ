@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/request-id.ts — correlation-id (observabilitas §2.3).
+// SuperPNJ — src/core/request-id.ts — correlation-id (observabilitas §2.3).
 // SATU ID per request, mengalir frontend -> Elysia 2 -> Postgres/MinIO.
 // - Frontend mengirim `X-Request-Id` -> backend MEMAKAINYA (bukan membuat baru).
 // - Bila tidak ada -> backend membuat `req_` + 12 karakter heksadesimal acak

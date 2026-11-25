@@ -1,4 +1,4 @@
-// SuperPNJ — src/lib/discord.ts — alert Discord webhook (OBS-03, DIPUTUSKAN).
+// SuperPNJ — src/core/discord.ts — alert Discord webhook (OBS-03, DIPUTUSKAN).
 // HANYA 2 alert (observabilitas §5.3) — supaya tidak ada alert fatigue di demo:
 //   AL-1 error rate naik (M1 > 5% / > 10 error 5xx dalam 5 menit)
 //   AL-2 health down (readiness gagal 3x berturut-turut — dikirim cron/VPS,

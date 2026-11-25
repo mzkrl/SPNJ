@@ -1,6 +1,6 @@
 import { statfsSync } from 'node:fs'
 
-// SuperPNJ — src/lib/metrics.ts — 6 metrik minimal, in-memory (observabilitas §2.2).
+// SuperPNJ — src/core/metrics.ts — 6 metrik minimal, in-memory (observabilitas §2.2).
 // TANPA Prometheus / Grafana / exporter / database metrik (ditolak untuk MVP:
 // Prometheus + Grafana saja ~200-300 MB, separuh anggaran VPS 2 GB).
 // Anggaran memori observabilitas: < 20 MB total; metrik di sini < 5 MB

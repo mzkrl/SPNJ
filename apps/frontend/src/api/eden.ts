@@ -15,7 +15,7 @@
 // oleh compiler (type-only) sehingga tidak ada dependensi runtime ke backend.
 
 import { API_URL } from './client'
-import type { App } from '../../backend/src/app'
+import type { App } from '../../../backend/src/app'
 
 export const EDEN_ENABLED = import.meta.env.VITE_USE_EDEN === '1'
 
@@ -32,9 +32,9 @@ export async function getEdenClient(): Promise<EdenClient | null> {
   if (cached) return cached
   const { treaty } = await import('@elysia/eden')
   cached = treaty<App>(API_URL, {
-    // Eden Config: $fetch (RequestInit default) — dicek dari tipe @elysia/eden
-    // yang terinstal; verifikasi akhir tetap di spike E-07.
-    $fetch: { credentials: 'include' },
+    // Eden Config rc.1: `fetch` (RequestInit default) — BUKAN `$fetch`
+    // (properti itu tidak ada di tipe Config rc.1; diperbaiki rekonsiliasi).
+    fetch: { credentials: 'include' },
   }) as EdenClient
   return cached
 }

@@ -17,7 +17,7 @@
 //   lewat AuditSink — kegagalan audit tidak menggagalkan login (lihat index.ts).
 
 import { AppError } from '../../errors'
-import { sha256Hex } from '../../lib/crypto'
+import { sha256Hex } from '../crypto'
 import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext } from './types'
 
 export const SESSION_MAX_AGE_SECONDS = 86400 // 24 jam (A-05)

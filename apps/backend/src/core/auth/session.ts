@@ -13,7 +13,7 @@
 
 import type { Sql } from 'postgres'
 import { getSql } from '../db'
-import { randomSessionToken, sha256Hex } from '../../lib/crypto'
+import { randomSessionToken, sha256Hex } from '../crypto'
 import { MAX_FAILED_LOGINS, LOCKOUT_MINUTES, SESSION_MAX_AGE_SECONDS } from './service'
 import type {
   AuthStore,
