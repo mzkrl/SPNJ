@@ -7,6 +7,13 @@
 # tenggat fallback keras: Kamis 26 Nov 12.00 WIB.
 # Variabel: BASE_URL (default http://localhost:3000), DB_URL (DATABASE_URL).
 set -u
+set -o pipefail
+# .env lokal (DATABASE_URL dll.) — bash TIDAK memuat .env otomatis (Bun iya),
+# jadi muat di sini supaya psql Gate 2 memakai URL yang sama dengan backend
+# (diperbaiki 25 Nov 2026: sebelumnya DATABASE_URL unset -> fallback :5432).
+set -a
+[ -f .env ] && source .env
+set +a
 BASE_URL="${BASE_URL:-http://localhost:3000}"
 FAIL=0
 pass() { printf '  [LOLOS] %s\n' "$1"; }
@@ -18,13 +25,18 @@ gate 1 "Boot & plugin matrix (E-01, E-07, S-1, S-2, S-4)"
 echo "Bun: $(bun --version)"
 bun -e 'import { Elysia } from "elysia"; console.log("elysia OK")' || fail "import elysia"
 # Verifikasi 60 detik hook prefix on* (D-1):
-HOOKS=$(grep -oE "on[A-Z][A-Za-z]+" node_modules/elysia/dist/index.d.ts 2>/dev/null | sort -u | tr '\n' ' ')
-echo "Hook on* di .d.ts: $HOOKS"
-echo "$HOOKS" | grep -q "onBeforeHandle" && pass "hook onBeforeHandle ada" || fail "hook onBeforeHandle TIDAK ada di .d.ts"
-echo "$HOOKS" | grep -q "onError" && pass "hook onError ada" || fail "hook onError TIDAK ada di .d.ts"
-if echo "$HOOKS" | grep -qw "beforeHandle"; then fail "bentuk tanpa prefix 'beforeHandle' masih ada — JANGAN pakai"; else pass "tidak ada bentuk tanpa prefix"; fi
-# Probe runtime tanpa buka port (app.handle):
-bun -e '
+# .d.ts hook ada di base.d.ts (BUKAN index.d.ts — diperbaiki 25 Nov 2026).
+HOOKS=$(grep -oE "on[A-Z][A-Za-z]+" apps/backend/node_modules/elysia/dist/base.d.ts 2>/dev/null | sort -u | tr '\n' ' ')
+echo "Hook on* di base.d.ts: $HOOKS"
+echo "$HOOKS" | grep -q "onBeforeHandle" && pass "hook onBeforeHandle ada" || fail "hook onBeforeHandle TIDAK ada di base.d.ts"
+echo "$HOOKS" | grep -q "onError" && pass "hook onError ada" || fail "hook onError TIDAK ada di base.d.ts"
+# Metode 1.x `app.beforeHandle(` (tanpa prefix) TIDAK BOLEH ada sebagai
+# deklarasi metode — `beforeHandle` sebagai KUNCI objek hook (macro/route)
+# tetap ada di tipe dan BUKAN masalah, jadi cek pola deklarasi metode saja.
+if grep -qE "^\s*beforeHandle\(" apps/backend/node_modules/elysia/dist/base.d.ts; then fail "metode tanpa prefix 'beforeHandle' masih ada — JANGAN pakai"; else pass "tidak ada metode tanpa prefix"; fi
+# Probe runtime tanpa buka port (app.handle) — dijalankan DARI apps/backend
+# (diperbaiki 25 Nov 2026: `bun -e` dari root tidak me-resolve 'elysia').
+(cd apps/backend && bun -e '
 import { Elysia } from "elysia";
 const app = new Elysia()
   .onRequest(() => {})
@@ -32,7 +44,7 @@ const app = new Elysia()
   .onError(({ code }) => ({ code }));
 const r = await app.handle(new Request("http://localhost/"));
 console.log("probe status:", r.status);
-' || fail "probe app.handle"
+') || fail "probe app.handle"
 # Boot server di background:
 bun run apps/backend/src/index.ts > /tmp/superpnj-spike.log 2>&1 &
 SRV_PID=$!

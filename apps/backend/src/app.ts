@@ -38,7 +38,32 @@ export const app = new Elysia()
       // Jangan blokir di sini (bug #2037) — tandai saja, dicek di derive auth.
       set.headers['x-origin-untrusted'] = '1'
     }
+    // CORS hand-rolled (S-1, spike E-04: @elysia/cors@rc TIDAK terkonfirmasi
+    // ada — Claude; hand-rolled di sini). Hanya origin di allowlist yang
+    // mendapat Access-Control-Allow-Origin (echo persis, JANGAN '*' —
+    // cookie __Host-sid dipakai). x-api-key SENGAJA tidak ada di
+    // Allow-Headers (D-4: seed-reset tidak boleh terekspos CORS).
+    // Header ini dipasang untuk SEMUA respons (dibutuhkan juga oleh
+    // request credentialed biasa, bukan hanya preflight).
+    const allowedOrigins = [env.appOrigin, env.frontendOrigin].filter(Boolean)
+    if (origin && allowedOrigins.includes(origin)) {
+      set.headers['access-control-allow-origin'] = origin
+      set.headers['access-control-allow-credentials'] = 'true'
+      set.headers['vary'] = 'Origin'
+    }
     ;(request as unknown as { _reqId: string })._reqId = reqId
+  })
+  // --- Preflight CORS global: OPTIONS apa pun -> 204 ---
+  // Didaftarkan SEBELUM modul agar preflight tidak jatuh ke 404 onError.
+  // Header Allow-Origin dipasang onRequest di atas (bila Origin di allowlist);
+  // tanpa Allow-Origin, browser memblokir sendiri — aman. JANGAN return
+  // error/auth dari onRequest (bug #2037); route OPTIONS inilah tempatnya.
+  .options('/*', ({ set }) => {
+    set.status = 204
+    set.headers['access-control-allow-methods'] = 'GET, POST, PATCH, DELETE, OPTIONS'
+    set.headers['access-control-allow-headers'] = 'Content-Type, Authorization, X-Request-Id'
+    set.headers['access-control-max-age'] = '86400'
+    return ''
   })
   // --- onError GLOBAL: satu bentuk error untuk semua ---
   .onError(({ error, request, set }) => {
