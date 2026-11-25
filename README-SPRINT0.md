@@ -108,6 +108,13 @@ sprint0/
 - **bcrypt cost 10** (P0-01 — DIUBAH dari cost 12, Claude + Gemini).
 - **Seed reset 404** tanpa body/headers schema, `detail: { hide: true }`,
   Caddy blokir dari luar (SEC-09).
+  - Perbedaan 404 Caddy vs backend (dicatat rekonsiliasi 25 Nov 2026,
+    Keputusan 11): Caddy mengembalikan **404 KOSONG** (tanpa body) untuk
+    `/api/v1/admin/seed*` dari luar localhost — itu lapis luar
+    defense-in-depth; backend sendiri tetap menegakkan **404 JSON**
+    (envelope OpenAPI §1.4 + `request_id`) bila key salah/tidak ada. Jangan
+    andalkan satu lapis saja, dan jangan heran bila `curl` dari luar
+    mendapat body kosong sementara `curl` dari localhost mendapat JSON.
 - **Satu tabel `room_reservations`** + SATU EXCLUDE (D-5); 3 FK nullable +
   `CHECK (num_nonnulls(...) = 1)`; `class_sessions` materialisasi pertemuan.
 - **Sessions minimal** (D-9): tambah `created_at` + `ip` + `device` saja;
@@ -195,6 +202,14 @@ Bun 1.4.4 menulis lockfile teks **`bun.lock`** (68.972 byte), bukan biner
   migrasi 002 + seed. **Perlu:** role owner TIDAK ada di `.env` runtime.
 - `bash scripts/smoke-test.sh` — 7 curl check (check 2/6/7 butuh modul
   Sprint 1; check 1 butuh route modul ber-guard — stub `_stub` belum ber-guard).
+  - Check 4 (UPDATE audit_log) menguji **HANYA REVOKE**, bukan trigger:
+    `UPDATE ... SET aksi='x' WHERE false` tidak menyentuh baris, jadi
+    trigger immutable tidak pernah menyala; penolakan harus datang dari
+    `REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_app` di
+    level statement. REVOKE itu saat ini BELUM ADA di skema (celah yang
+    dicatat `apps/backend/src/core/audit.ts` butir (c) — pemilik skema,
+    Sprint 1), jadi check 4 diharapkan GAGAL sampai REVOKE ditambahkan;
+    sampai saat itu trigger adalah satu-satunya lapis pertahanan audit_log.
 - Deploy: `docker compose up` (backend + Caddy) + Cloudflare Pages
   (frontend, `VITE_API_URL` build-time) + DNS `app.`/`api.`.
 - Ganti password demo: `bun scripts/hash-demo-passwords.ts` lalu UPDATE

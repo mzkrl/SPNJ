@@ -79,9 +79,18 @@ else
   check "3. Login ke-6 setelah 5x salah -> 429" 429 "$CODE"
 fi
 
-# 4. UPDATE audit_log sebagai superpnj_app -> error (trigger/REVOKE)
+# 4. UPDATE audit_log sebagai superpnj_app -> error (REVOKE, BUKAN trigger).
+#    Kolom kanonik `aksi` (bukan `action` — skema memakai nama Indonesia;
+#    dengan kolom yang salah, psql gagal "column does not exist" dan check
+#    LOLOS untuk alasan yang salah). WHERE false dipertahankan: UPDATE tidak
+#    menyentuh baris apa pun, jadi trigger immutable TIDAK PERNAH menyala —
+#    yang diuji HANYA REVOKE (penolakan di level statement). Bila REVOKE
+#    belum ada di skema (catatan: saat ini BELUM ada — lihat
+#    apps/backend/src/core/audit.ts butir (c)), check ini GAGAL dengan benar
+#    sampai pemilik skema menambahkannya; trigger tetap jadi satu-satunya
+#    lapis sampai saat itu.
 if [ -n "${DATABASE_URL:-}" ]; then
-  if psql "$DATABASE_URL" -c "UPDATE audit_log SET action='x' WHERE false;" 2>&1 | grep -qi "error\|permission\|append-only"; then
+  if psql "$DATABASE_URL" -c "UPDATE audit_log SET aksi='x' WHERE false;" 2>&1 | grep -qi "error\|permission\|append-only"; then
     echo "  [LOLOS] 4. UPDATE audit_log ditolak"
   else
     echo "  [GAGAL] 4. UPDATE audit_log TIDAK ditolak — cek trigger + REVOKE"
