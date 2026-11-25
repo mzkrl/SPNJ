@@ -35,6 +35,7 @@ import {
   labelTugasStatus,
 } from './helpers'
 import type { AnggotaOrganisasi, ProkerDetail as ProkerDetailType, TugasProkerStatus } from './types'
+import { ROUTES, organisasiProkerProposal } from '@/lib/routes'
 
 type Tab = 'tugas' | 'dokumentasi'
 
@@ -251,12 +252,12 @@ export default function ProkerDetail() {
             ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button asChild>
-                <Link to={`/organisasi/proker/${prokerId}/proposal`}>
+                <Link to={organisasiProkerProposal(prokerId)}>
                   {proker.proposal_status === 'draft' ? 'Ajukan proposal' : 'Lihat proposal & keputusan'}
                 </Link>
               </Button>
               <Button asChild variant="outline">
-                <Link to="/organisasi/proposal">Antrean proposal</Link>
+                <Link to={ROUTES.organisasiProposal}>Antrean proposal</Link>
               </Button>
             </div>
           </section>

@@ -14,6 +14,7 @@ import { UploadUnavailableError, createLaporan, uploadPhoto } from './api'
 import { ErrorBox } from './ErrorBox'
 import { MAX_PHOTO_BYTES, validatePhotoFile } from './photo'
 import { KATEGORI_LABEL, LAPORAN_KATEGORI, type Laporan, type LaporanKategori } from './types'
+import { pengaduanDetail } from '@/lib/routes'
 
 const inputCls =
   'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
@@ -132,7 +133,7 @@ export function ComplaintForm({
             </p>
           )}
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={() => navigate(`/pengaduan/${created.id}`)}>Lihat Status</Button>
+            <Button onClick={() => navigate(pengaduanDetail(created.id))}>Lihat Status</Button>
             <Button
               variant="outline"
               onClick={() => {

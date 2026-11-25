@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/auth'
 import { eventApi } from './api'
 import { ApiErrorBox, PageHeader } from './components/EventUi'
 import type { EventItem } from './types'
+import { ROUTES, eventDetail } from '@/lib/routes'
 
 export default function EventCreate() {
   const { me } = useAuth()
@@ -74,7 +75,7 @@ export default function EventCreate() {
     setError(null)
     try {
       await eventApi.publish(created.id)
-      navigate(`/event/${created.id}`)
+      navigate(eventDetail(created.id))
     } catch (err) {
       setError(err)
     } finally {
@@ -86,7 +87,7 @@ export default function EventCreate() {
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-8">
-      <Link to="/event" className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
+      <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
         <PageHeader title="Buat event" desc="Event tersimpan sebagai draft — belum terlihat publik sampai dipublikasikan." />
       </div>

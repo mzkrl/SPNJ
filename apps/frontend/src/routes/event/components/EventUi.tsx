@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { EVENT_STATUS_LABEL, REGISTRASI_STATUS_LABEL, formatJam, formatTanggal, occupiedCount, remainingSeats } from '../helpers'
 import type { EventItem } from '../types'
+import { eventDetail } from '@/lib/routes'
 
 export function PageHeader({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
   return (
@@ -84,7 +85,7 @@ export function EventCard({ event }: { event: EventItem }) {
       ) : null}
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">
-          <Link to={`/event/${event.id}`} className="hover:text-primary-700 hover:underline">
+          <Link to={eventDetail(event.id)} className="hover:text-primary-700 hover:underline">
             {event.judul}
           </Link>
         </h2>
@@ -99,7 +100,7 @@ export function EventCard({ event }: { event: EventItem }) {
         <QuotaBar event={event} />
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Link to={`/event/${event.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
+        <Link to={eventDetail(event.id)} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
           Lihat detail
         </Link>
         {event.registrasi_saya ? (

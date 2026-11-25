@@ -13,6 +13,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader } from './components/EventUi'
 import { isKodeVerifikasiFormat, normalizeKodeVerifikasi } from './helpers'
 import type { VerifikasiSertifikat } from './types'
+import { ROUTES } from '@/lib/routes'
 
 export default function VerifyCertificate() {
   const [params] = useSearchParams()
@@ -52,7 +53,7 @@ export default function VerifyCertificate() {
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-8">
-      <Link to="/event" className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
+      <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
         <PageHeader title="Verifikasi sertifikat" desc="Periksa keaslian sertifikat SuperPNJ — tanpa login. Yang ditampilkan hanya nama peserta, nama event, dan status valid." />
       </div>

@@ -13,6 +13,7 @@ import { listLaporan } from './api'
 import { ErrorBox } from './ErrorBox'
 import { StatusBadge } from './StatusBadge'
 import { formatTanggal, KATEGORI_LABEL, LAPORAN_KATEGORI, LAPORAN_STATUS, STATUS_LABEL, type Laporan, type LaporanFilters } from './types'
+import { ROUTES, pengaduanDetail } from '@/lib/routes'
 
 const selectCls =
   'rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
@@ -47,7 +48,7 @@ export function ComplaintList({ title, subtitle }: { title: string; subtitle: st
           <p className="mt-1 text-base text-slate-600">{subtitle}</p>
         </div>
         <Button asChild>
-          <Link to="/pengaduan/baru">Buat Laporan</Link>
+          <Link to={ROUTES.pengaduanBaru}>Buat Laporan</Link>
         </Button>
       </div>
 
@@ -114,7 +115,7 @@ export function ComplaintList({ title, subtitle }: { title: string; subtitle: st
           <ul className="space-y-3">
             {items.map((l) => (
               <li key={l.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <Link to={`/pengaduan/${l.id}`} className="block focus:outline-2 focus:outline-primary-700">
+                <Link to={pengaduanDetail(l.id)} className="block focus:outline-2 focus:outline-primary-700">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-base font-medium">
                       {KATEGORI_LABEL[l.kategori]} — {l.lokasi}

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { buatProker, getOrganisasi, listAnggota, unwrapAnggota } from './api'
 import { EmptyState, ErrorBox, LoadingSkeleton } from './helpers'
 import type { AnggotaOrganisasi, Organisasi } from './types'
+import { organisasiDetail, organisasiProkerDetail } from '@/lib/routes'
 
 export default function ProkerForm() {
   const { id = '' } = useParams() // organisasi_id
@@ -82,7 +83,7 @@ export default function ProkerForm() {
         tanggal_selesai: tanggalSelesai,
         penanggung_jawab_id: penanggungJawabId,
       })
-      navigate(`/organisasi/proker/${res.data.id}`)
+      navigate(organisasiProkerDetail(res.data.id))
     } catch (err) {
       setSubmitError(err)
     } finally {
@@ -97,7 +98,7 @@ export default function ProkerForm() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6">
-      <Link to={`/organisasi/${id}`} className="text-sm font-medium text-primary-700 hover:underline">
+      <Link to={organisasiDetail(id)} className="text-sm font-medium text-primary-700 hover:underline">
         ← Kembali ke organisasi
       </Link>
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Buat Proker</h1>

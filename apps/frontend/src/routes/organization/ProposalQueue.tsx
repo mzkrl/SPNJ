@@ -18,6 +18,7 @@ import {
   labelProposalStatus,
 } from './helpers'
 import type { ProposalStatus, Proker } from './types'
+import { organisasiProkerProposal } from '@/lib/routes'
 
 const FILTERS: { key: ProposalStatus | ''; label: string }[] = [
   { key: '', label: 'Semua' },
@@ -108,7 +109,7 @@ export default function ProposalQueue() {
             {visible.map((p) => (
               <li key={p.id}>
                 <Link
-                  to={`/organisasi/proker/${p.id}/proposal`}
+                  to={organisasiProkerProposal(p.id)}
                   className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-primary-700 focus-visible:outline-2 focus-visible:outline-primary-700"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">

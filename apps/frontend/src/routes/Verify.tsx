@@ -12,6 +12,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import type { CertificateVerification } from '@/api/types'
 import { ErrorBlock } from './ErrorPages'
+import { ROUTES } from '@/lib/routes'
 
 export default function Verify() {
   const { code } = useParams<{ code: string }>()
@@ -87,7 +88,7 @@ export default function Verify() {
       <p className="mt-8 text-sm text-slate-500">
         Halaman ini hanya menampilkan nama peserta dan nama event — tanpa NIM
         dan tanpa email.{' '}
-        <Link to="/login" className="font-medium text-primary-700 underline">
+        <Link to={ROUTES.login} className="font-medium text-primary-700 underline">
           Masuk ke SuperPNJ
         </Link>
       </p>

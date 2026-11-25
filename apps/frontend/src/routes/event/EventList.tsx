@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth'
 import { eventApi } from './api'
 import { ApiErrorBox, EventCard, PageHeader } from './components/EventUi'
 import type { EventItem } from './types'
+import { ROUTES } from '@/lib/routes'
 
 export default function EventList() {
   const { me } = useAuth()
@@ -42,17 +43,17 @@ export default function EventList() {
     <main className="mx-auto max-w-6xl px-6 py-8">
       <PageHeader title="Event" desc="Daftar event kampus — kuota dihitung dari pendaftar terdaftar + hadir.">
         <div className="mt-4 flex flex-wrap gap-3">
-          <Link to="/event/pendaftaran-saya" className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
+          <Link to={ROUTES.eventRegistrations} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
             Pendaftaran saya
           </Link>
-          <Link to="/event/sertifikat-saya" className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
+          <Link to={ROUTES.eventCertificates} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
             Sertifikat saya
           </Link>
-          <Link to="/verifikasi-sertifikat" className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
+          <Link to={ROUTES.verify} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
             Verifikasi sertifikat
           </Link>
           {isPanitia ? (
-            <Link to="/event/buat" className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
+            <Link to={ROUTES.eventBaru} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
               Buat event
             </Link>
           ) : null}

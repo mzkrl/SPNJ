@@ -5,6 +5,7 @@
 
 import { Link, useLocation } from 'react-router-dom'
 import { ApiError } from '@/api/client'
+import { ROUTES } from '@/lib/routes'
 
 export function ErrorCode({ error }: { error: unknown }) {
   if (!(error instanceof ApiError)) return null
@@ -51,7 +52,7 @@ export function NotFoundPage() {
         Periksa kembali tautan yang Anda buka.
       </p>
       <p className="mt-6">
-        <Link to="/dashboard" className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
+        <Link to={ROUTES.dashboard} className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
           Kembali ke Dashboard
         </Link>
       </p>
@@ -68,7 +69,7 @@ export function ForbiddenPage() {
         lain, ganti peran aktif dari menu profil — atau hubungi admin jurusan.
       </p>
       <p className="mt-6">
-        <Link to="/dashboard" className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
+        <Link to={ROUTES.dashboard} className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
           Kembali ke Dashboard
         </Link>
       </p>
@@ -96,7 +97,7 @@ export function GenericErrorPage({ error, onReset }: { error: unknown; onReset: 
           Muat ulang halaman
         </button>
         <Link
-          to="/dashboard"
+          to={ROUTES.dashboard}
           className="rounded-lg border border-slate-300 px-5 py-3 font-medium text-slate-700"
         >
           Ke Dashboard

@@ -4,6 +4,7 @@
 // SENGAJA jelas — bukan layar kosong — supaya demo tidak menampilkan blank.
 
 import { Link } from 'react-router-dom'
+import { ROUTES } from '@/lib/routes'
 
 export interface PlaceholderScreen {
   id: string
@@ -51,7 +52,7 @@ export default function Placeholder({
         ))}
       </ul>
       <p className="mt-6">
-        <Link to="/dashboard" className="font-medium text-primary-700 underline">
+        <Link to={ROUTES.dashboard} className="font-medium text-primary-700 underline">
           ← Kembali ke Dashboard
         </Link>
       </p>

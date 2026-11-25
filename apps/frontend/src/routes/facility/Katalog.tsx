@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { listFasilitas, FacilityApiError } from './api'
 import type { Fasilitas } from './types'
 import { ErrorAlert, FacilityPhoto, FasilitasStatusBadge, JENIS_LABEL, PageShell, toApiError } from './ui'
+import { ROUTES, fasilitasAjukan, fasilitasDetail } from '@/lib/routes'
 
 export default function KatalogFasilitas() {
   const [items, setItems] = useState<Fasilitas[]>([])
@@ -38,7 +39,7 @@ export default function KatalogFasilitas() {
       title="Fasilitas"
       subtitle="Katalog ruangan dan perangkat yang bisa dipinjam — pilih fasilitas untuk melihat ketersediaan per jam."
       actions={
-        <Link to="/peminjaman">
+        <Link to={ROUTES.peminjaman}>
           <Button variant="outline">Peminjaman Saya</Button>
         </Link>
       }
@@ -113,13 +114,13 @@ export default function KatalogFasilitas() {
                       </p>
                     ) : null}
                     <div className="mt-4 flex gap-2">
-                      <Link to={`/fasilitas/${f.id}`}>
+                      <Link to={fasilitasDetail(f.id)}>
                         <Button variant="outline" size="sm">
                           Lihat ketersediaan
                         </Button>
                       </Link>
                       {bisaDipinjam ? (
-                        <Link to={`/fasilitas/${f.id}/ajukan`}>
+                        <Link to={fasilitasAjukan(f.id)}>
                           <Button size="sm">Ajukan peminjaman</Button>
                         </Link>
                       ) : null}

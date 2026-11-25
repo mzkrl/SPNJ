@@ -11,6 +11,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader } from './components/EventUi'
 import { formatWaktu, sertifikatEventName } from './helpers'
 import type { Sertifikat } from './types'
+import { ROUTES } from '@/lib/routes'
 
 export default function MyCertificates() {
   const [certs, setCerts] = useState<Sertifikat[]>([])
@@ -49,7 +50,7 @@ export default function MyCertificates() {
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-8">
-      <Link to="/event" className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
+      <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
         <PageHeader title="Sertifikat saya" desc="Sertifikat hanya terbit untuk kehadiran yang tercatat (registrasi berstatus hadir). Unduh PDF lewat backend." />
       </div>
@@ -60,7 +61,7 @@ export default function MyCertificates() {
       ) : certs.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-base text-slate-600">
           Belum ada sertifikat. Sertifikat terbit otomatis setelah acara ditutup — hanya untuk peserta yang tercatat hadir.
-          Cek status kehadiran di <Link to="/event/pendaftaran-saya" className="font-medium text-primary-700 hover:underline">Pendaftaran saya</Link>.
+          Cek status kehadiran di <Link to={ROUTES.eventRegistrations} className="font-medium text-primary-700 hover:underline">Pendaftaran saya</Link>.
         </p>
       ) : (
         <ul className="space-y-4">

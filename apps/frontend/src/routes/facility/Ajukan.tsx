@@ -21,6 +21,7 @@ import {
 import type { Availability, Fasilitas } from './types'
 import { formatRentangJam, formatTanggal, todayIso } from './format'
 import { AccessDenied, ErrorAlert, PageShell, SlotGrid, toApiError } from './ui'
+import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
 export default function AjukanPeminjaman() {
   const { id } = useParams<{ id: string }>()
@@ -103,7 +104,7 @@ export default function AjukanPeminjaman() {
         },
         idempotencyKey.current,
       )
-      navigate(`/peminjaman/${created.id}`)
+      navigate(peminjamanDetail(created.id))
     } catch (err) {
       setSubmitError(toApiError(err))
     } finally {
@@ -118,7 +119,7 @@ export default function AjukanPeminjaman() {
       title="Ajukan Peminjaman"
       subtitle="Pengajuan tersimpan dengan status Menunggu setelah lolos cek bentrok server."
       actions={
-        <Link to="/fasilitas">
+        <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>
         </Link>
       }

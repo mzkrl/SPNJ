@@ -26,6 +26,7 @@ import {
   labelTahapJurusan,
 } from './helpers'
 import type { ProkerDetail } from './types'
+import { organisasiProkerDetail } from '@/lib/routes'
 
 export default function ProposalForm() {
   const { prokerId = '' } = useParams()
@@ -142,7 +143,7 @@ export default function ProposalForm() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6">
-      <Link to={`/organisasi/proker/${prokerId}`} className="text-sm font-medium text-primary-700 hover:underline">
+      <Link to={organisasiProkerDetail(prokerId)} className="text-sm font-medium text-primary-700 hover:underline">
         ← Kembali ke proker
       </Link>
 

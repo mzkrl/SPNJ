@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { ROLE_LABELS, useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 
 export default function Profile() {
   const { me, switchRole, logout } = useAuth()
@@ -83,7 +84,7 @@ export default function Profile() {
         type="button"
         onClick={async () => {
           await logout()
-          navigate('/login')
+          navigate(ROUTES.login)
         }}
         className="mt-6 rounded-lg border border-red-300 px-5 py-3 font-medium text-red-700 hover:bg-red-50"
       >

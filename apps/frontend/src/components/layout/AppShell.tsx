@@ -32,6 +32,7 @@ import {
 import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ApiError } from '@/api/client'
 import type { Role } from '@superpnj/shared'
+import { ROUTES } from '@/lib/routes'
 
 interface NavItem {
   to: string
@@ -44,32 +45,32 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard aria-hidden />, bottomNav: true },
-  { to: '/calendar', label: 'Kalender', icon: <CalendarDays aria-hidden />, bottomNav: true },
-  { to: '/academic', label: 'Akademik', icon: <GraduationCap aria-hidden /> },
-  { to: '/facility', label: 'Fasilitas', icon: <Building2 aria-hidden /> },
-  { to: '/complaint', label: 'Pengaduan', icon: <Megaphone aria-hidden />, bottomNav: true },
-  { to: '/organization', label: 'Organisasi', icon: <Users aria-hidden /> },
-  { to: '/event', label: 'Event', icon: <Sparkles aria-hidden />, bottomNav: true },
+  { to: ROUTES.dashboard, label: 'Dashboard', icon: <LayoutDashboard aria-hidden />, bottomNav: true },
+  { to: ROUTES.calendar, label: 'Kalender', icon: <CalendarDays aria-hidden />, bottomNav: true },
+  { to: ROUTES.academic, label: 'Akademik', icon: <GraduationCap aria-hidden /> },
+  { to: ROUTES.facility, label: 'Fasilitas', icon: <Building2 aria-hidden /> },
+  { to: ROUTES.complaint, label: 'Pengaduan', icon: <Megaphone aria-hidden />, bottomNav: true },
+  { to: ROUTES.organization, label: 'Organisasi', icon: <Users aria-hidden /> },
+  { to: ROUTES.event, label: 'Event', icon: <Sparkles aria-hidden />, bottomNav: true },
 ]
 
 const BOTTOM_PROFILE: NavItem = {
-  to: '/profile',
+  to: ROUTES.profile,
   label: 'Profil',
   icon: <User aria-hidden />,
   bottomNav: true,
 }
 
 const PAGE_TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/calendar': 'Kalender',
-  '/academic': 'Akademik',
-  '/facility': 'Fasilitas',
-  '/complaint': 'Pengaduan',
-  '/organization': 'Organisasi',
-  '/event': 'Event',
-  '/profile': 'Profil',
-  '/status': 'Status Layanan',
+  [ROUTES.dashboard]: 'Dashboard',
+  [ROUTES.calendar]: 'Kalender',
+  [ROUTES.academic]: 'Akademik',
+  [ROUTES.facility]: 'Fasilitas',
+  [ROUTES.complaint]: 'Pengaduan',
+  [ROUTES.organization]: 'Organisasi',
+  [ROUTES.event]: 'Event',
+  [ROUTES.profile]: 'Profil',
+  [ROUTES.status]: 'Status Layanan',
 }
 
 function pageTitle(pathname: string): string {
@@ -186,7 +187,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               type="button"
               onClick={async () => {
                 await logout()
-                navigate('/login')
+                navigate(ROUTES.login)
               }}
               aria-label="Keluar"
               title="Keluar"

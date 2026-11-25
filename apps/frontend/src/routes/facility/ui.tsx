@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import type { FasilitasStatus, PeminjamanStatus } from './types'
 import { FacilityApiError, fotoSrc } from './api'
 import { formatJam } from './format'
+import { ROUTES } from '@/lib/routes'
 
 export function toApiError(e: unknown): FacilityApiError {
   if (e instanceof FacilityApiError) return e
@@ -106,7 +107,7 @@ export function AccessDenied({ peran, halaman }: { peran: string; halaman: strin
     <main className="mx-auto max-w-2xl px-6 py-12">
       <h1 className="text-2xl font-bold">Halaman ini hanya untuk {halaman}.</h1>
       <p className="mt-2 text-slate-600">Kamu masuk sebagai {peran}.</p>
-      <Link to="/fasilitas">
+      <Link to={ROUTES.fasilitas}>
         <Button className="mt-6">Kembali ke Fasilitas</Button>
       </Link>
     </main>

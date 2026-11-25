@@ -9,6 +9,7 @@ import { ApiError } from '@/api/client'
 import { listOrganisasi } from './api'
 import { EmptyState, ErrorBox, LoadingSkeleton, ORGANISASI_JENIS } from './helpers'
 import type { Organisasi, OrganisasiJenis } from './types'
+import { organisasiDetail } from '@/lib/routes'
 
 export default function OrganizationList() {
   const [items, setItems] = useState<Organisasi[]>([])
@@ -113,7 +114,7 @@ export default function OrganizationList() {
               {filtered.map((o) => (
                 <li key={o.id}>
                   <Link
-                    to={`/organisasi/${o.id}`}
+                    to={organisasiDetail(o.id)}
                     className="block h-full rounded-xl border border-slate-200 bg-white p-4 hover:border-primary-700 focus-visible:outline-2 focus-visible:outline-primary-700"
                   >
                     <div className="flex items-start justify-between gap-2">

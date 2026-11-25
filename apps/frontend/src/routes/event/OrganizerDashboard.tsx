@@ -16,6 +16,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
 import { computeCounts, formatJam, formatTanggal, formatWaktu, REGISTRASI_STATUS_LABEL } from './helpers'
 import type { EventItem, RegistrasiEvent, RekapEvent } from './types'
+import { ROUTES } from '@/lib/routes'
 
 export default function OrganizerDashboard() {
   const { id } = useParams<{ id: string }>()
@@ -77,7 +78,7 @@ export default function OrganizerDashboard() {
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-8">
-      <Link to="/event" className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
+      <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       {loading ? (
         <p className="mt-6 text-base text-slate-600" aria-live="polite">Memuat dashboard panitia…</p>
       ) : error ? (

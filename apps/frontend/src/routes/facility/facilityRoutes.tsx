@@ -6,6 +6,7 @@
 
 import { lazy, Suspense } from 'react'
 import { Route } from 'react-router-dom'
+import { ROUTES } from '@/lib/routes'
 
 const Katalog = lazy(() => import('./Katalog'))
 const Detail = lazy(() => import('./Detail'))
@@ -20,11 +21,11 @@ function Wrap({ children }: { children: React.ReactNode }) {
 
 export const facilityRoutes = (
   <>
-    <Route path="/fasilitas" element={<Wrap><Katalog /></Wrap>} />
-    <Route path="/fasilitas/antrean" element={<Wrap><Antrean /></Wrap>} />
-    <Route path="/fasilitas/:id" element={<Wrap><Detail /></Wrap>} />
-    <Route path="/fasilitas/:id/ajukan" element={<Wrap><Ajukan /></Wrap>} />
-    <Route path="/peminjaman" element={<Wrap><PeminjamanSaya /></Wrap>} />
-    <Route path="/peminjaman/:id" element={<Wrap><PeminjamanDetail /></Wrap>} />
+    <Route path={ROUTES.fasilitas} element={<Wrap><Katalog /></Wrap>} />
+    <Route path={ROUTES.fasilitasAntrean} element={<Wrap><Antrean /></Wrap>} />
+    <Route path={ROUTES.fasilitasDetail} element={<Wrap><Detail /></Wrap>} />
+    <Route path={ROUTES.fasilitasAjukan} element={<Wrap><Ajukan /></Wrap>} />
+    <Route path={ROUTES.peminjaman} element={<Wrap><PeminjamanSaya /></Wrap>} />
+    <Route path={ROUTES.peminjamanDetail} element={<Wrap><PeminjamanDetail /></Wrap>} />
   </>
 )

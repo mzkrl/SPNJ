@@ -8,6 +8,7 @@ import { FacilityApiError, listPeminjaman } from './api'
 import type { Peminjaman } from './types'
 import { formatRentangJam, formatTanggal } from './format'
 import { ErrorAlert, PageShell, StatusBadge, toApiError } from './ui'
+import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
 const FILTERS = [
   { value: '', label: 'Semua' },
@@ -47,7 +48,7 @@ export default function PeminjamanSaya() {
       title="Peminjaman Saya"
       subtitle="Pengajuan, pemakaian, dan riwayat peminjaman fasilitas Anda."
       actions={
-        <Link to="/fasilitas">
+        <Link to={ROUTES.fasilitas}>
           <Button>Ajukan peminjaman baru</Button>
         </Link>
       }
@@ -73,7 +74,7 @@ export default function PeminjamanSaya() {
               <li key={p.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <Link to={`/peminjaman/${p.id}`} className="text-lg font-semibold text-primary-700 hover:underline">
+                    <Link to={peminjamanDetail(p.id)} className="text-lg font-semibold text-primary-700 hover:underline">
                       {p.fasilitas_nama ?? p.fasilitas_id}
                     </Link>
                     <p className="mt-1 text-slate-700">
@@ -84,7 +85,7 @@ export default function PeminjamanSaya() {
                   <StatusBadge status={p.status} />
                 </div>
                 <div className="mt-3">
-                  <Link to={`/peminjaman/${p.id}`}>
+                  <Link to={peminjamanDetail(p.id)}>
                     <Button variant="outline" size="sm">Lihat detail</Button>
                   </Link>
                 </div>

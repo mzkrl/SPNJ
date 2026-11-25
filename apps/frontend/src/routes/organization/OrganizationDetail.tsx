@@ -24,6 +24,7 @@ import {
   hitungProgres,
 } from './helpers'
 import type { AnggotaOrganisasi, Organisasi, Proker } from './types'
+import { ROUTES, organisasiProkerBaru, organisasiProkerDetail } from '@/lib/routes'
 
 type Tab = 'anggota' | 'proker'
 
@@ -128,7 +129,7 @@ export default function OrganizationDetail() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
-      <Link to="/organisasi" className="text-sm font-medium text-primary-700 hover:underline">
+      <Link to={ROUTES.organisasi} className="text-sm font-medium text-primary-700 hover:underline">
         ← Kembali ke Direktori Organisasi
       </Link>
 
@@ -332,7 +333,7 @@ export default function OrganizationDetail() {
                 <h3 className="font-semibold text-slate-900">Program kerja</h3>
                 {isPengurus ? (
                   <Button asChild>
-                    <Link to={`/organisasi/${org.id}/proker/baru`}>+ Buat proker</Link>
+                    <Link to={organisasiProkerBaru(org.id)}>+ Buat proker</Link>
                   </Button>
                 ) : null}
               </div>
@@ -347,7 +348,7 @@ export default function OrganizationDetail() {
                     return (
                       <li key={p.id}>
                         <Link
-                          to={`/organisasi/proker/${p.id}`}
+                          to={organisasiProkerDetail(p.id)}
                           className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-primary-700 focus-visible:outline-2 focus-visible:outline-primary-700"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">

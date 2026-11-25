@@ -34,6 +34,7 @@ import { cardCls, ErrorBox, fieldErrorCls, inputCls, labelCls, ListSkeleton, pag
 import type { AlternativeSlot, ConflictCheck, Hari, JadwalKuliah, JadwalStatus } from './types'
 import { HARI_LIST, isHari } from './types'
 import { JADWAL_STATUS } from '@superpnj/shared'
+import { ROUTES, academicKelas } from '@/lib/routes'
 
 interface LocationState {
   jadwal?: JadwalKuliah
@@ -193,7 +194,7 @@ export default function UbahJadwalPage() {
     return (
       <main className={pageWrap}>
         <ErrorBox error={loadError} title="Jadwal yang akan diubah tidak bisa dimuat." />
-        <Link to="/academic/jadwal" className="mt-4 inline-flex items-center gap-1.5 text-base font-medium text-primary-700 hover:underline">
+        <Link to={ROUTES.academicJadwal} className="mt-4 inline-flex items-center gap-1.5 text-base font-medium text-primary-700 hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> Kembali ke jadwal
         </Link>
       </main>
@@ -213,7 +214,7 @@ export default function UbahJadwalPage() {
             Bila Anda dosen pengampu kelas ini, pastikan peran aktif Anda adalah dosen.
           </p>
         </div>
-        <Link to="/academic/jadwal" className="mt-4 inline-flex items-center gap-1.5 text-base font-medium text-primary-700 hover:underline">
+        <Link to={ROUTES.academicJadwal} className="mt-4 inline-flex items-center gap-1.5 text-base font-medium text-primary-700 hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> Kembali ke jadwal
         </Link>
       </main>
@@ -241,11 +242,11 @@ export default function UbahJadwalPage() {
           </p>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="button" onClick={() => navigate('/academic/jadwal')}>
+          <Button type="button" onClick={() => navigate(ROUTES.academicJadwal)}>
             Kembali ke jadwal
           </Button>
           <Link
-            to={`/academic/kelas/${saved.kelas_id}`}
+            to={academicKelas(saved.kelas_id)}
             className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-base font-medium text-slate-900 hover:bg-slate-50"
           >
             Lihat kelas
@@ -257,7 +258,7 @@ export default function UbahJadwalPage() {
 
   return (
     <main className={pageWrap}>
-      <Link to="/academic/jadwal" className="inline-flex items-center gap-1.5 text-base font-medium text-primary-700 hover:underline">
+      <Link to={ROUTES.academicJadwal} className="inline-flex items-center gap-1.5 text-base font-medium text-primary-700 hover:underline">
         <ArrowLeft className="size-4" aria-hidden /> Kembali ke jadwal
       </Link>
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Ubah jadwal satu pertemuan</h1>
@@ -451,7 +452,7 @@ export default function UbahJadwalPage() {
           <Button type="submit" disabled={saving}>
             {saving ? 'Menyimpan…' : 'Simpan perubahan'}
           </Button>
-          <Button type="button" variant="outline" onClick={() => navigate('/academic/jadwal')}>
+          <Button type="button" variant="outline" onClick={() => navigate(ROUTES.academicJadwal)}>
             Batal
           </Button>
         </div>

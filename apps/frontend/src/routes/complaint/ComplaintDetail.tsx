@@ -26,6 +26,7 @@ import {
   formatTanggal, KATEGORI_LABEL, NEXT_STATUS, shortId, STATUS_LABEL, TIMELINE_STEPS,
   type LaporanDetail, type LaporanStatus,
 } from './types'
+import { ROUTES } from '@/lib/routes'
 
 const inputCls =
   'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
@@ -180,7 +181,7 @@ export function ComplaintDetail() {
   if (error || !detail) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6">
-        <Button variant="outline" onClick={() => navigate('/pengaduan')}>
+        <Button variant="outline" onClick={() => navigate(ROUTES.pengaduan)}>
           ← Kembali ke daftar
         </Button>
         <ErrorBox error={error ?? new Error('Laporan tidak ditemukan.')} className="mt-4" />
@@ -194,7 +195,7 @@ export function ComplaintDetail() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6">
-      <Button variant="outline" onClick={() => navigate('/pengaduan')}>
+      <Button variant="outline" onClick={() => navigate(ROUTES.pengaduan)}>
         ← Kembali ke daftar
       </Button>
 

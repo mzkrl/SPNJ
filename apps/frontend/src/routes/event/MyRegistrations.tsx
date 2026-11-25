@@ -16,6 +16,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, StatusBadge } from './components/EventUi'
 import { formatJam, formatTanggal, formatWaktu } from './helpers'
 import type { EventItem } from './types'
+import { ROUTES } from '@/lib/routes'
 
 export default function MyRegistrations() {
   const [mine, setMine] = useState<EventItem[]>([])
@@ -62,7 +63,7 @@ export default function MyRegistrations() {
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-8">
-      <Link to="/event" className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
+      <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
         <PageHeader title="Pendaftaran saya" desc="Semua event yang Anda daftarkan — beserta status dan bukti pendaftaran." />
       </div>
@@ -75,7 +76,7 @@ export default function MyRegistrations() {
         <p className="text-base text-slate-600" aria-live="polite">Memuat pendaftaran Anda…</p>
       ) : mine.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-base text-slate-600">
-          Anda belum terdaftar di event apa pun. <Link to="/event" className="font-medium text-primary-700 hover:underline">Lihat daftar event →</Link>
+          Anda belum terdaftar di event apa pun. <Link to={ROUTES.event} className="font-medium text-primary-700 hover:underline">Lihat daftar event →</Link>
         </p>
       ) : (
         <ul className="space-y-4">
@@ -101,7 +102,7 @@ export default function MyRegistrations() {
                     </Link>
                   ) : null}
                   {reg.status === 'hadir' ? (
-                    <Link to="/event/sertifikat-saya" className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
+                    <Link to={ROUTES.eventCertificates} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
                       Lihat sertifikat saya
                     </Link>
                   ) : null}

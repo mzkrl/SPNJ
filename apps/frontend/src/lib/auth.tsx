@@ -19,6 +19,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { ROUTES } from '@/lib/routes'
 import { ApiError, api } from '@/api/client'
 import type { User } from '@/api/types'
 import type { Role } from '@superpnj/shared'
@@ -222,7 +223,7 @@ export function RequireAuth() {
   const location = useLocation()
   const decision = getGuardDecision(me, loading)
   if (decision === 'loading') return <AuthLoading />
-  if (decision === 'login') return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (decision === 'login') return <Navigate to={ROUTES.login} replace state={{ from: location.pathname }} />
   return <Outlet />
 }
 
@@ -232,8 +233,8 @@ export function RequireRole({ roles, children }: { roles: Role[]; children?: Rea
   const location = useLocation()
   const decision = getGuardDecision(me, loading, roles)
   if (decision === 'loading') return <AuthLoading />
-  if (decision === 'login') return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  if (decision === 'forbidden') return <Navigate to="/forbidden" replace />
+  if (decision === 'login') return <Navigate to={ROUTES.login} replace state={{ from: location.pathname }} />
+  if (decision === 'forbidden') return <Navigate to={ROUTES.forbidden} replace />
   return children ? <>{children}</> : <Outlet />
 }
 

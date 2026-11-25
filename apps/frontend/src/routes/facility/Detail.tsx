@@ -27,6 +27,7 @@ import {
   StatusBadge,
   toApiError,
 } from './ui'
+import { ROUTES, fasilitasAjukan } from '@/lib/routes'
 
 export default function DetailFasilitas() {
   const { id } = useParams<{ id: string }>()
@@ -126,7 +127,7 @@ export default function DetailFasilitas() {
       title={fasilitas.nama}
       subtitle={`${fasilitas.kode} · ${JENIS_LABEL[fasilitas.jenis] ?? fasilitas.jenis}${fasilitas.gedung ? ` · Gedung ${fasilitas.gedung}` : ''} · Kapasitas ${fasilitas.kapasitas} orang`}
       actions={
-        <Link to="/fasilitas">
+        <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>
         </Link>
       }
@@ -145,7 +146,7 @@ export default function DetailFasilitas() {
           {fasilitas.deskripsi ? <p className="mt-3 text-slate-700">{fasilitas.deskripsi}</p> : null}
           <div className="mt-4">
             {bisaDipinjam ? (
-              <Link to={`/fasilitas/${fasilitas.id}/ajukan?tanggal=${tanggal}`}>
+              <Link to={fasilitasAjukan(fasilitas.id, tanggal)}>
                 <Button>Ajukan peminjaman</Button>
               </Link>
             ) : (

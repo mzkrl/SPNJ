@@ -18,6 +18,7 @@ import {
 import type { Peminjaman } from './types'
 import { formatRentangJam, formatTanggal } from './format'
 import { AccessDenied, ErrorAlert, PageShell, toApiError } from './ui'
+import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
 export default function AntreanPersetujuan() {
   const { me } = useAuth()
@@ -109,7 +110,7 @@ export default function AntreanPersetujuan() {
       title="Antrean Persetujuan"
       subtitle="Pengajuan peminjaman Menunggu untuk fasilitas yang Anda kelola — terurut tanggal pengajuan."
       actions={
-        <Link to="/fasilitas">
+        <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>
         </Link>
       }
@@ -137,7 +138,7 @@ export default function AntreanPersetujuan() {
             {items.map((p) => (
               <tr key={p.id} className="border-t border-slate-200 align-top">
                 <td className="px-3 py-2">
-                  <Link to={`/peminjaman/${p.id}`} className="font-medium text-primary-700 hover:underline">
+                  <Link to={peminjamanDetail(p.id)} className="font-medium text-primary-700 hover:underline">
                     {p.fasilitas_nama ?? p.fasilitas_id}
                   </Link>
                   <p className="text-sm text-slate-600">

@@ -23,6 +23,7 @@ import {
 import type { Peminjaman } from './types'
 import { formatRentangJam, formatTanggal } from './format'
 import { ErrorAlert, PageShell, StatusBadge, toApiError } from './ui'
+import { ROUTES, fasilitasDetail } from '@/lib/routes'
 
 export default function PeminjamanDetail() {
   const { id } = useParams<{ id: string }>()
@@ -99,7 +100,7 @@ export default function PeminjamanDetail() {
       title={item.fasilitas_nama ?? 'Detail Peminjaman'}
       subtitle={`${formatTanggal(item.tanggal)} · ${formatRentangJam(item.jam_mulai, item.jam_selesai)}`}
       actions={
-        <Link to="/peminjaman">
+        <Link to={ROUTES.peminjaman}>
           <Button variant="outline">← Peminjaman Saya</Button>
         </Link>
       }
@@ -119,7 +120,7 @@ export default function PeminjamanDetail() {
             <div className="flex justify-between gap-4"><dt>Kondisi kembali</dt><dd className="text-right">{item.kondisi_kembali ?? '—'}</dd></div>
           </dl>
           <p className="mt-3">
-            <Link to={`/fasilitas/${item.fasilitas_id}`} className="text-primary-700 hover:underline">
+            <Link to={fasilitasDetail(item.fasilitas_id)} className="text-primary-700 hover:underline">
               Lihat fasilitas & ketersediaan →
             </Link>
           </p>

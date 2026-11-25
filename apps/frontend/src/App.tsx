@@ -16,6 +16,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, RequireAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 import { AppShell } from '@/components/layout'
 import { ForbiddenPage, NotFoundPage } from '@/routes/ErrorPages'
 import { facilityRoutes } from '@/routes/facility/facilityRoutes'
@@ -80,65 +81,65 @@ export default function App() {
         <Suspense fallback={<LoadingFallback />}>
           <Routes>
             {/* --- Publik --- */}
-            <Route path="/login" element={<Login />} />
-            <Route path="/attend" element={<AttendPage />} />
-            <Route path="/verify/:code" element={<Verify />} />
-            <Route path="/verify" element={<VerifyCertificate />} />
-            <Route path="/status" element={<Status />} />
-            <Route path="/forbidden" element={<ForbiddenPage />} />
+            <Route path={ROUTES.login} element={<Login />} />
+            <Route path={ROUTES.attend} element={<AttendPage />} />
+            <Route path={ROUTES.verifyCode} element={<Verify />} />
+            <Route path={ROUTES.verify} element={<VerifyCertificate />} />
+            <Route path={ROUTES.status} element={<Status />} />
+            <Route path={ROUTES.forbidden} element={<ForbiddenPage />} />
             {/* Probe Sprint 0 (FE <-> BE) — dipertahankan sampai Dashboard stabil. */}
-            <Route path="/health" element={<HealthPage />} />
+            <Route path={ROUTES.health} element={<HealthPage />} />
 
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path={ROUTES.root} element={<Navigate to={ROUTES.dashboard} replace />} />
 
             {/* --- Terproteksi: wajib login, di dalam App Shell --- */}
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/calendar" element={<Calendar />} />
-                <Route path="/profile" element={<Profile />} />
+                <Route path={ROUTES.dashboard} element={<Dashboard />} />
+                <Route path={ROUTES.calendar} element={<Calendar />} />
+                <Route path={ROUTES.profile} element={<Profile />} />
 
                 {/* Modul A — Akademik */}
-                <Route path="/academic" element={<JadwalPage />} />
-                <Route path="/academic/jadwal" element={<JadwalPage />} />
-                <Route path="/academic/kalender" element={<KalenderPage />} />
-                <Route path="/academic/jadwal/:id/ubah" element={<UbahJadwalPage />} />
-                <Route path="/academic/kelas/:kelasId" element={<KelasDetailPage />} />
+                <Route path={ROUTES.academic} element={<JadwalPage />} />
+                <Route path={ROUTES.academicJadwal} element={<JadwalPage />} />
+                <Route path={ROUTES.academicKalender} element={<KalenderPage />} />
+                <Route path={ROUTES.academicJadwalUbah} element={<UbahJadwalPage />} />
+                <Route path={ROUTES.academicKelas} element={<KelasDetailPage />} />
 
                 {/* Modul B — Fasilitas (kanonik) */}
-                <Route path="/facility" element={<Katalog />} />
-                <Route path="/facility/antrean" element={<Antrean />} />
-                <Route path="/facility/:id" element={<DetailFasilitas />} />
-                <Route path="/facility/:id/ajukan" element={<Ajukan />} />
+                <Route path={ROUTES.facility} element={<Katalog />} />
+                <Route path={ROUTES.facilityAntrean} element={<Antrean />} />
+                <Route path={ROUTES.facilityDetail} element={<DetailFasilitas />} />
+                <Route path={ROUTES.facilityAjukan} element={<Ajukan />} />
                 {/* Alias Indonesia milik agen Modul B (+ /peminjaman). */}
                 {facilityRoutes}
 
                 {/* Modul C — Pengaduan (kanonik + alias) */}
-                <Route path="/complaint/*" element={<ComplaintRoutes />} />
-                <Route path="/pengaduan/*" element={<ComplaintRoutes />} />
+                <Route path={`${ROUTES.complaint}/*`} element={<ComplaintRoutes />} />
+                <Route path={`${ROUTES.pengaduan}/*`} element={<ComplaintRoutes />} />
 
                 {/* Modul D — Organisasi (kanonik; statis SEBELUM :id) */}
-                <Route path="/organization" element={<OrganizationList />} />
-                <Route path="/organization/proposal" element={<ProposalQueue />} />
-                <Route path="/organization/proker/:prokerId" element={<ProkerDetail />} />
-                <Route path="/organization/proker/:prokerId/proposal" element={<ProposalForm />} />
-                <Route path="/organization/:id/proker/baru" element={<ProkerForm />} />
-                <Route path="/organization/:id" element={<OrganizationDetail />} />
+                <Route path={ROUTES.organization} element={<OrganizationList />} />
+                <Route path={ROUTES.organizationProposal} element={<ProposalQueue />} />
+                <Route path={ROUTES.organizationProkerDetail} element={<ProkerDetail />} />
+                <Route path={ROUTES.organizationProkerProposal} element={<ProposalForm />} />
+                <Route path={ROUTES.organizationProkerBaru} element={<ProkerForm />} />
+                <Route path={ROUTES.organizationDetail} element={<OrganizationDetail />} />
                 {/* Alias Indonesia milik agen Modul D. */}
-                <Route path="/organisasi" element={<OrganizationList />} />
-                <Route path="/organisasi/proposal" element={<ProposalQueue />} />
-                <Route path="/organisasi/proker/:prokerId" element={<ProkerDetail />} />
-                <Route path="/organisasi/proker/:prokerId/proposal" element={<ProposalForm />} />
-                <Route path="/organisasi/:id/proker/baru" element={<ProkerForm />} />
-                <Route path="/organisasi/:id" element={<OrganizationDetail />} />
+                <Route path={ROUTES.organisasi} element={<OrganizationList />} />
+                <Route path={ROUTES.organisasiProposal} element={<ProposalQueue />} />
+                <Route path={ROUTES.organisasiProkerDetail} element={<ProkerDetail />} />
+                <Route path={ROUTES.organisasiProkerProposal} element={<ProposalForm />} />
+                <Route path={ROUTES.organisasiProkerBaru} element={<ProkerForm />} />
+                <Route path={ROUTES.organisasiDetail} element={<OrganizationDetail />} />
 
                 {/* Modul E — Event (statis SEBELUM :id) */}
-                <Route path="/event" element={<EventList />} />
-                <Route path="/event/baru" element={<EventCreate />} />
-                <Route path="/event/panitia" element={<OrganizerDashboard />} />
-                <Route path="/event/registrasi" element={<MyRegistrations />} />
-                <Route path="/event/sertifikat" element={<MyCertificates />} />
-                <Route path="/event/:id" element={<EventDetail />} />
+                <Route path={ROUTES.event} element={<EventList />} />
+                <Route path={ROUTES.eventBaru} element={<EventCreate />} />
+                <Route path={ROUTES.eventPanitia} element={<OrganizerDashboard />} />
+                <Route path={ROUTES.eventRegistrations} element={<MyRegistrations />} />
+                <Route path={ROUTES.eventCertificates} element={<MyCertificates />} />
+                <Route path={ROUTES.eventDetail} element={<EventDetail />} />
               </Route>
             </Route>
 
