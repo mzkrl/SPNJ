@@ -355,6 +355,20 @@ describe('default-deny — app nyata (sprint0)', () => {
       'PATCH /api/v1/academic/tugas/:id',
       'PATCH /api/v1/academic/tugas/:id/status',
       'POST /api/v1/academic/pengumuman',
+      // DEVIASI D1 (rekonsiliasi 25 Nov 2026): route akademik yang sama
+      // dipasang JUGA di prefix kanonik /api/v1 (tanpa /academic) — handler
+      // + guard-nya identik, otorisasi tetap di service-layer.
+      'GET /api/v1/jadwal-kuliah',
+      'GET /api/v1/pengumuman',
+      'POST /api/v1/jadwal-kuliah',
+      'PATCH /api/v1/jadwal-kuliah/:id',
+      'GET /api/v1/kelas/:kelasId',
+      'GET /api/v1/mata-kuliah',
+      'GET /api/v1/tugas',
+      'POST /api/v1/tugas',
+      'PATCH /api/v1/tugas/:id',
+      'PATCH /api/v1/tugas/:id/status',
+      'POST /api/v1/pengumuman',
       // Service-layer: modules/facility/service.ts (actor + ownership).
       'GET /api/v1/fasilitas',
       'GET /api/v1/fasilitas/:id',
