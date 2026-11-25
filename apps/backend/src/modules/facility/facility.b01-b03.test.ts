@@ -25,7 +25,7 @@ import {
   removeClassSession,
   reqJson,
   sessionCookie,
-  cleanupSessions,
+  cleanupSessionTokens,
   skipDb,
   skipRoutes,
   uuid,
@@ -46,7 +46,11 @@ let pengelolaCookie = ''
 afterAll(async () => {
   await cleanupB03Fixtures(LAB_ID, TANGGAL)
   await removeClassSession(JADWAL_ID, CLASS_SESSION_ID)
-  await cleanupSessions([MHS_USER_ID, PENGELOLA_USER_ID])
+  // HANYA sesi yang dibuat file ini (per token) — cleanupSessions() per
+  // user menghapus juga cookie harness file test lain yang jalan paralel
+  // (mahasiswa Rani dipakai Modul E) sehingga test mereka 401 (rekonsiliasi
+  // 25 Nov 2026: full suite 48x 401).
+  await cleanupSessionTokens([mhsCookie, pengelolaCookie])
 })
 
 // Bersihkan sisa run sebelumnya SEBELUM setup B03 (tanggal tetap —

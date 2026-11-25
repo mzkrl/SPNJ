@@ -51,6 +51,7 @@ import postgres from 'postgres'
 import { AppError, forbidden, notFound } from '../../errors'
 import { writeAudit } from '../../core/audit'
 import type { Role } from '../../core/auth'
+import { insertNotification } from '../../core/notifications'
 
 export type Db = postgres.Sql
 export type Tx = postgres.TransactionSql
@@ -335,10 +336,18 @@ async function notifyInTx(
   isi: string,
   referensiId: string,
 ): Promise<void> {
-  await tx`
-    INSERT INTO notifikasi (user_id, judul, isi, tipe, referensi_modul, referensi_id, kanal)
-    VALUES (${userId}, ${judul}, ${isi}, 'proker', 'D', ${referensiId}, 'in_app')
-  `
+  // L4 (rekonsiliasi 25 Nov 2026): modul TIDAK BOLEH INSERT langsung ke
+  // tabel Core `notifikasi` — satu-satunya penulis adalah
+  // core/notifications.ts `insertNotification()` (plus guard dedupe:
+  // satu peristiwa = satu notifikasi per penerima).
+  await insertNotification(tx as never, {
+    userId,
+    judul,
+    isi,
+    tipe: 'proker',
+    referensiModul: 'D',
+    referensiId,
+  })
 }
 
 /** Semua user pengurus aktif organisasi itu (penerima notifikasi keputusan proposal / tugas selesai). */

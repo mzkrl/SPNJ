@@ -260,10 +260,34 @@ export async function sessionCookie(userId: string, role: Role): Promise<string>
 }
 
 export async function cleanupSessions(userIds: string[]): Promise<void> {
+  // PERINGATAN (rekonsiliasi 25 Nov 2026): ini menghapus SEMUA sesi user
+  // tersebut — termasuk cookie harness yang dipakai file test LAIN yang
+  // jalan paralel (bun test). JANGAN dipakai di afterAll bila user-nya
+  // dipakai file lain; pakai cleanupSessionTokens() di bawah.
   try {
     const sql = await getSqlFn()
     for (const id of userIds) {
       await sql`DELETE FROM sessions WHERE user_id = ${id}`
+    }
+  } catch {
+    // best-effort — sesi kedaluwarsa sendiri (7 hari)
+  }
+}
+
+/**
+ * Hapus HANYA sesi-sesi yang dibuat file ini (per token mentah) — aman
+ * dipakai di afterAll saat bun test jalan paralel: cookie harness file
+ * lain (user yang sama!) tidak ikut terhapus. `cookies` berisi string
+ * `__Host-sid=<token>` apa adanya (boleh kosong — dilewati).
+ */
+export async function cleanupSessionTokens(cookies: string[]): Promise<void> {
+  try {
+    const mod = (await import('../../core/auth')) as typeof import('../../core/auth')
+    const sql = await getSqlFn()
+    for (const cookie of cookies) {
+      const token = cookie.replace(/^__Host-sid=/, '').trim()
+      if (!token) continue
+      await sql`DELETE FROM sessions WHERE token_hash = ${mod.sha256(token)}`
     }
   } catch {
     // best-effort — sesi kedaluwarsa sendiri (7 hari)

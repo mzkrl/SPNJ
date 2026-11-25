@@ -538,6 +538,10 @@ const out: Array<[string, string]> = [
   ['SUPERPNJ_TEST_KELAS_TI3A_ID', U.kelasTI3A],
   ['SUPERPNJ_TEST_KELAS_TI3B_ID', U.kelasTI3B],
   ['SUPERPNJ_TEST_FASILITAS_ID', U.fasilitasLab],
+  // Aula (ruangan kedua seed) — dipakai fixture akademik A03/S02 supaya
+  // tidak bentrok dengan slot test Modul E (yang memakai Lab 6666 di +7/+8/+9
+  // hari; rekonsiliasi 25 Nov 2026: full suite 2x 409).
+  ['SUPERPNJ_TEST_FASILITAS_AULA_ID', U.fasilitasAula],
   ['SUPERPNJ_TEST_ORG_A_ID', U.orgA],
   ['SUPERPNJ_TEST_ORG_B_ID', U.orgB],
   ['SUPERPNJ_TEST_PROKER_DRAFT_ID', U.prokerDraft],

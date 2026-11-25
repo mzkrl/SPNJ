@@ -122,6 +122,10 @@ type RoleKey = keyof typeof COOKIE
 
 const KELAS_TI3A = Bun.env.SUPERPNJ_TEST_KELAS_TI3A_ID ?? ''
 const KELAS_TI3B = Bun.env.SUPERPNJ_TEST_KELAS_TI3B_ID ?? ''
+// Aula seed (7777...) — ruangan fixture A03/S02. Lab (6666) DIPAKAI test
+// Modul E di slot +7/+8/+9 hari; memakai Lab di sini menimbulkan bentrok
+// antar-file saat bun test jalan paralel (rekonsiliasi 25 Nov 2026).
+const RUANGAN_AULA = Bun.env.SUPERPNJ_TEST_FASILITAS_AULA_ID ?? '77777777-7777-4777-8777-777777777777'
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 
 const uid = () => crypto.randomUUID().slice(0, 8)
@@ -527,7 +531,7 @@ describe('A03 PATCH /api/v1/academic/jadwal-kuliah/:id (K-02)', () => {
         role: 'admin',
         body: {
           kelas_id: j.kelas_id, mata_kuliah_id: j.mata_kuliah_id, dosen_id: j.dosen_id,
-          ruangan_id: j.ruangan_id, hari, jam_mulai, jam_selesai,
+          ruangan_id: RUANGAN_AULA, hari, jam_mulai, jam_selesai,
         },
       })
       if (r.status !== 201) throw new Error(`FIXTURE BENTROK: buat jadwal ${hari} ${jam_mulai} -> ${r.status} ${JSON.stringify(r.json)}`)
@@ -1173,7 +1177,7 @@ describe('Audit S02 — mutasi Modul A tercatat di audit_log', () => {
       role: 'admin',
       body: {
         kelas_id: seed.kelas_id, mata_kuliah_id: seed.mata_kuliah_id, dosen_id: seed.dosen_id,
-        ruangan_id: seed.ruangan_id, hari: 'Sabtu', jam_mulai: '08:00', jam_selesai: '10:00',
+        ruangan_id: RUANGAN_AULA, hari: 'Sabtu', jam_mulai: '08:00', jam_selesai: '10:00',
       },
     })
     if (created.status !== 201) throw new Error(`FIXTURE AUDIT: buat jadwal Sabtu -> ${created.status} ${JSON.stringify(created.json)}`)
