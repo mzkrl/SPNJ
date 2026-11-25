@@ -89,6 +89,15 @@ export const auth = new Elysia({ name: 'auth' })
     // login tidak memakai `user`/`activeRole`, jadi {} aman.
     const pathname = new URL(request.url).pathname
     if (pathname === '/api/v1/auth/login') return {} as DerivedAuth
+    // Route PUBLIK event juga dilewati — publicEventRoutes SENGAJA tanpa
+    // .use(auth) (routes.ts:751), tapi derive auth dari auditLog (.use() di
+    // app.ts SEBELUM eventModule) "bocor" ke route yang didaftarkan setelahnya
+    // lewat rantai hook parent (bukti empiris 25 Nov 2026) sehingga tanpa
+    // bypass, GET /public/events + /verify/certificate/* 401 'Belum login'
+    // padahal kontraknya publik (UC-06 + landing page). Handler-handler ini
+    // tidak memakai `user`/`activeRole`, jadi {} aman.
+    if (pathname === '/api/v1/public/events' || pathname.startsWith('/api/v1/verify/'))
+      return {} as DerivedAuth
     // status() di derive TIDAK lewat onError global — jadi request_id top-level
     // (observabilitas §2.3.2) harus disertakan manual di sini, kalau tidak
     // 401/403 dari derive tidak punya request_id (expectError test merah).
