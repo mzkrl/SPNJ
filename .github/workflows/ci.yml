@@ -1,0 +1,57 @@
+# SuperPNJ — CI (GitHub Actions)
+# Panduan: panduan-implementasi-teknis.md §1.2 (check:boundaries, L1–L6)
+#   + §5 (Sprint 0). Skill: ci-cd-pipeline-generator (pola trigger/stage,
+#   pin action, permissions minimal, tanpa secret di workflow).
+# TANPA deploy otomatis: push/deploy ke VPS & Cloudflare Pages dilakukan
+# manual atas instruksi Lead (PAT GitHub diberikan di akhir). Tidak ada
+# job deploy, tidak ada secret/token/DSN di file ini.
+# Konflik skill vs panduan/tugas: panduan & tugas yang menang — maka
+# pipeline ini HANYA: typecheck -> test -> check:boundaries (tanpa
+# build, tanpa security-scan, tanpa deploy). Bila koordinator meminta,
+# build/security-scan ditambahkan sebagai job terpisah.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: typecheck + test + boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@4b9ee58b22e0cf5a9a72063c2a8c1a7e2d3a2
+        with:
+          bun-version: 1.4.4
+      - name: Cache Bun + node_modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          # TODO(koordinator): pin actions/cache ke SHA begitu SHA v4
+          # terverifikasi — SHA tidak ditebak di sini (skill minta pin SHA,
+          # tapi SHA yang salah lebih buruk daripada tag).
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test
+        run: bun run test
+      - name: Check module boundaries (L1–L6)
+        run: bun run check:boundaries

@@ -1,0 +1,59 @@
+# SuperPNJ — docker-compose.yml (Sprint 0)
+# HANYA backend + Caddy.
+# Postgres dan MinIO TIDAK masuk Compose — keduanya sudah jalan di VPS sebagai
+# service bersama (milik lomba lain juga). `docker compose down` yang tidak
+# sengaja bisa mematikan database lomba lain. Backend terhubung ke keduanya
+# lewat localhost:5432 / localhost:9000 (network_mode: host — lihat bawah).
+# JANGAN ubah shared_buffers / max_connections / work_mem instance bersama;
+# batasi diri lewat pool kecil di sisi aplikasi (maks. 5 koneksi, §2b).
+# CATATAN mem_limit (§5.1): Postgres 384m + MinIO 256m adalah USULAN Sprint 0
+# bila memungkinkan — BUKAN perintah mengubah instance bersama tanpa izin
+# pemiliknya. Yang mengikat di file ini hanya backend 256m + Caddy 64m.
+# Port publik: HANYA 22/80/443. Postgres (5432) / MinIO (9000) tidak pernah
+# diekspos ke internet (V-01).
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: superpnj-backend
+    restart: unless-stopped
+    # Host network: backend mencapai Postgres/MinIO yang sudah jalan di VPS
+    # lewat localhost:5432 / localhost:9000, persis seperti saat jalan tanpa
+    # Docker. Tanpa ini, "localhost" di dalam container berarti container
+    # itu sendiri dan koneksi DB/MinIO gagal.
+    network_mode: host
+    env_file:
+      - .env
+    mem_limit: 256m
+    healthcheck:
+      # JANGAN pakai curl/wget di sini — image oven/bun slim tidak menjamin
+      # ada curl. Pakai Bun sendiri (sama seperti HEALTHCHECK di Dockerfile).
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://localhost:3000/api/v1/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  caddy:
+    # Pin exact (skill docker-wpank: jangan pakai tag mengambang). 2.11.9
+    # adalah rilis terbaru yang terverifikasi saat Sprint 0 (Nov 2026) —
+    # 2.11.8/2.11.9 membawa perbaikan keamanan; jangan upgrade tanpa uji.
+    image: caddy:2.11.9-alpine
+    container_name: superpnj-caddy
+    restart: unless-stopped
+    # Host network: Caddy mengikat :80/:443 host langsung (TLS otomatis).
+    network_mode: host
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 64m
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,251 @@
+import { statfsSync } from 'node:fs'
+
+// SuperPNJ — src/lib/metrics.ts — 6 metrik minimal, in-memory (observabilitas §2.2).
+// TANPA Prometheus / Grafana / exporter / database metrik (ditolak untuk MVP:
+// Prometheus + Grafana saja ~200-300 MB, separuh anggaran VPS 2 GB).
+// Anggaran memori observabilitas: < 20 MB total; metrik di sini < 5 MB
+// (buffer berukuran tetap — sampel lama DIBUANG, bukan disimpan ke disk).
+//
+// Enam metrik (§2.2.1) — dan HANYA enam, jangan tambah sebelum final:
+//   M1 error rate 5 menit | M2 latensi p50/p95 per route | M3 DB pool
+//   M4 RSS backend | M5 disk bebas | M6 uptime + restart.
+// Dibaca lewat GET /api/v1/admin/metrics — HANYA Super Admin (koordinasi dengan
+// agen admin.ts: endpoint itu memanggil `getMetricsSnapshot()` dari sini).
+// Metrik hilang saat restart — dan itu tidak apa-apa: metrik adalah cermin
+// 5 menit terakhir, bukan arsip. Arsipnya adalah log JSON + audit_log.
+
+export const METRICS_WINDOW_MS = 5 * 60 * 1000
+export const MAX_WINDOW_ENTRIES = 300 // ring buffer error rate (§2.2.1 M1)
+export const MAX_SAMPLES_PER_ROUTE = 100 // sampel latensi per route (§2.2.1 M2)
+export const MAX_RECENT_ERRORS = 50 // ring buffer error terakhir (§2k D-10)
+export const RSS_LIMIT_MB = 256 // mem_limit backend di Compose (tech-stack §3.2c)
+export const ERROR_RATE_ALERT_PCT = 5 // ambang AL-1 (§5.3)
+export const ERROR_COUNT_ALERT = 10 // > 10 error 5xx / 5 mnt juga alert (demo: total request kecil)
+export const P95_ALERT_MS = 2000
+export const DISK_WARN_PCT = 20
+export const DISK_CRITICAL_PCT = 10
+
+export interface DbPoolStats {
+  total: number
+  idle: number
+  waiting: number
+  /** Pool maks. aplikasi: 5 (panduan §2b butir 5 — menggantikan angka 20 di observabilitas §2.2 M3). */
+  max: number
+}
+
+export interface RecentError {
+  ts: string
+  request_id: string
+  method: string
+  route: string
+  status: number
+  error_code: string
+  error_name: string
+  msg: string
+}
+
+export interface RouteLatency {
+  route: string
+  p50_ms: number
+  p95_ms: number
+  count: number
+}
+
+export interface MetricsSnapshot {
+  uptime_s: number
+  restart_count: number
+  rss_mb: number
+  rss_limit_mb: number
+  disk_free_pct: number | null
+  db_pool: DbPoolStats
+  error_rate_5m_pct: number
+  errors_5m: number
+  requests_5m: number
+  slowest_routes_p95_ms: RouteLatency[]
+  status_counts: Record<string, number>
+  recent_errors: RecentError[]
+}
+
+export interface RecordInput {
+  status: number
+  route: string
+  method: string
+  durationMs: number
+  requestId?: string
+  errorCode?: string
+  errorName?: string
+  msg?: string
+}
+
+interface WindowEntry {
+  ts: number
+  status: number
+}
+
+/** Persentil dari sampel yang SUDAH diurutkan (nearest-rank). */
+export function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0
+  const rank = Math.ceil((p / 100) * sorted.length)
+  return sorted[Math.min(rank, sorted.length) - 1]!
+}
+
+export class MetricsStore {
+  private readonly startedAt = Date.now()
+  private restartCount = 0
+  private window: WindowEntry[] = []
+  private latencies = new Map<string, number[]>()
+  private statusCounts: Record<string, number> = {}
+  private errors: RecentError[] = []
+  private dbPool: DbPoolStats = { total: 0, idle: 0, waiting: 0, max: 5 }
+  private diskFreePct: number | null = null
+
+  /**
+   * Catat satu request selesai. Dipanggil SATU kali per request — dari
+   * onAfterHandle (sukses) ATAU onError (gagal), bukan keduanya.
+   */
+  record(input: RecordInput, nowMs: number = Date.now()): void {
+    this.pruneWindow(nowMs)
+    this.window.push({ ts: nowMs, status: input.status })
+    if (this.window.length > MAX_WINDOW_ENTRIES) this.window.shift()
+
+    const key = `${input.method} ${input.route}`
+    const samples = this.latencies.get(key) ?? []
+    samples.push(Math.round(input.durationMs))
+    if (samples.length > MAX_SAMPLES_PER_ROUTE) samples.shift()
+    this.latencies.set(key, samples)
+
+    const statusKey = String(input.status)
+    this.statusCounts[statusKey] = (this.statusCounts[statusKey] ?? 0) + 1
+
+    if (input.status >= 500) {
+      this.errors.push({
+        ts: new Date(nowMs).toISOString(),
+        request_id: input.requestId ?? 'req_unknown',
+        method: input.method,
+        route: input.route,
+        status: input.status,
+        error_code: input.errorCode ?? 'INTERNAL_ERROR',
+        error_name: input.errorName ?? 'Error',
+        msg: (input.msg ?? 'Terjadi kesalahan di server').slice(0, 200),
+      })
+      if (this.errors.length > MAX_RECENT_ERRORS) this.errors.shift()
+    }
+  }
+
+  /** Statistik pool DB — diisi pemanggil (driver Postgres); default max 5. */
+  setDbPool(stats: Partial<DbPoolStats>): void {
+    this.dbPool = { ...this.dbPool, ...stats }
+  }
+
+  /** Persen disk bebas (0-100) — diisi readiness check / cron; null bila belum diukur. */
+  setDiskFreePct(pct: number | null): void {
+    this.diskFreePct = pct === null ? null : Math.max(0, Math.min(100, pct))
+  }
+
+  /**
+   * Jumlah restart proses (M6). Di dalam proses nilainya 0 — Docker
+   * RestartCount tidak terlihat dari dalam container; bila agen health/admin
+   * membacanya dari luar, teruskan ke sini lewat setter ini.
+   */
+  setRestartCount(n: number): void {
+    this.restartCount = Math.max(0, Math.floor(n))
+  }
+
+  getRecentErrors(limit = 10): RecentError[] {
+    return this.errors.slice(-limit)
+  }
+
+  getStatusCounts(): Record<string, number> {
+    return { ...this.statusCounts }
+  }
+
+  /** M1: error rate 5 menit — { ratePct, errors5m, requests5m }. */
+  errorRate5m(nowMs: number = Date.now()): { ratePct: number; errors5m: number; requests5m: number } {
+    this.pruneWindow(nowMs)
+    const requests5m = this.window.length
+    const errors5m = this.window.filter((e) => e.status >= 500).length
+    const ratePct = requests5m === 0 ? 0 : Math.round((errors5m / requests5m) * 1000) / 10
+    return { ratePct, errors5m, requests5m }
+  }
+
+  /**
+   * AL-1: error rate naik (§5.3) — > 10 error 5xx dalam 5 menit, ATAU
+   * > 5% dengan sampel yang cukup (>= 10 request). Sampel kecil TIDAK
+   * memicu alert berbasis rate: 1 request gagal = 100%, tetapi itu satu
+   * error — dan satu error sudah mengirim alert server-error sendiri
+   * (discord.ts). Tanpa batas ini, setiap 500 pertama membunyikan 2 alert.
+   */
+  shouldAlertErrorRate(nowMs: number = Date.now()): boolean {
+    const { ratePct, errors5m, requests5m } = this.errorRate5m(nowMs)
+    if (requests5m === 0) return false
+    if (errors5m > ERROR_COUNT_ALERT) return true
+    return requests5m >= 10 && ratePct > ERROR_RATE_ALERT_PCT
+  }
+
+  /** M2: p50/p95 per route, diurutkan p95 tertinggi dulu (maks. 5 route). */
+  slowestRoutes(limit = 5): RouteLatency[] {
+    const rows: RouteLatency[] = []
+    for (const [route, samples] of this.latencies) {
+      const sorted = [...samples].sort((a, b) => a - b)
+      rows.push({ route, p50_ms: percentile(sorted, 50), p95_ms: percentile(sorted, 95), count: samples.length })
+    }
+    rows.sort((a, b) => b.p95_ms - a.p95_ms)
+    return rows.slice(0, limit)
+  }
+
+  /** Snapshot lengkap untuk GET /api/v1/admin/metrics (Super Admin saja). */
+  snapshot(nowMs: number = Date.now()): MetricsSnapshot {
+    const { ratePct, errors5m, requests5m } = this.errorRate5m(nowMs)
+    return {
+      uptime_s: Math.max(0, Math.floor((nowMs - this.startedAt) / 1000)),
+      restart_count: this.restartCount,
+      rss_mb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      rss_limit_mb: RSS_LIMIT_MB,
+      disk_free_pct: this.diskFreePct,
+      db_pool: { ...this.dbPool },
+      error_rate_5m_pct: ratePct,
+      errors_5m: errors5m,
+      requests_5m: requests5m,
+      slowest_routes_p95_ms: this.slowestRoutes(),
+      status_counts: this.getStatusCounts(),
+      recent_errors: this.getRecentErrors(10),
+    }
+  }
+
+  /** Hanya untuk test: kosongkan semua buffer. */
+  reset(): void {
+    this.window = []
+    this.latencies.clear()
+    this.statusCounts = {}
+    this.errors = []
+  }
+
+  private pruneWindow(nowMs: number): void {
+    const cutoff = nowMs - METRICS_WINDOW_MS
+    while (this.window.length > 0 && this.window[0]!.ts < cutoff) this.window.shift()
+  }
+}
+
+/** Singleton proses — SATU backend = SATU store (tidak ada cluster). */
+export const metrics = new MetricsStore()
+
+export const recordRequest = (input: RecordInput, nowMs?: number): void => metrics.record(input, nowMs)
+export const getMetricsSnapshot = (nowMs?: number): MetricsSnapshot => metrics.snapshot(nowMs)
+export const getRecentErrors = (limit?: number): RecentError[] => metrics.getRecentErrors(limit)
+export const setDbPoolStats = (stats: Partial<DbPoolStats>): void => metrics.setDbPool(stats)
+export const setDiskFreePct = (pct: number | null): void => metrics.setDiskFreePct(pct)
+
+/**
+ * Baca persen disk bebas dari filesystem root (M5). Dipakai readiness check
+ * / cron — BUKAN tiap request (statfs murah, tapi tidak perlu tiap request).
+ * Mengembalikan null bila tidak bisa dibaca (bukan error — metrik opsional).
+ */
+export function readDiskFreePct(): number | null {
+  try {
+    const s = statfsSync('/')
+    if (!s.blocks || s.blocks === 0) return null
+    return Math.round((s.bavail / s.blocks) * 1000) / 10
+  } catch {
+    return null
+  }
+}

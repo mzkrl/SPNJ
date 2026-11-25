@@ -1,0 +1,456 @@
+// SuperPNJ — src/core/auth/auth.test.ts — test auth + session (bun test).
+// Dijalankan: `bun --filter backend test src/core/auth/auth.test.ts`
+// (atau `bun test` dari apps/backend; env dummy diisi script `test`).
+// TIDAK butuh Postgres nyata: service dites lewat fake AuthStore in-memory,
+// store Postgres dites lewat mock SQL tag (teks query + parameter dicatat).
+// Bun test (bawaan Bun) — JANGAN Jest/Vitest/Mocha.
+
+import { describe, expect, test } from 'bun:test'
+import { Elysia } from 'elysia'
+import type { Sql } from 'postgres'
+import { AppError } from '../../errors'
+import { sha256Hex } from '../../lib/crypto'
+import { createAuthPlugin } from './index'
+import { createPgStore } from './session'
+import { MAX_FAILED_LOGINS } from './service'
+import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext, UserRow } from './types'
+
+// ---------- Fake AuthStore (in-memory, semantik sama dengan Postgres) ----------
+
+interface FakeSession {
+  id: string
+  userId: string
+  tokenHash: string
+  activeRole: Role
+  ip: string | null
+  device: string | null
+  expiresAt: Date
+  revokedAt: Date | null
+}
+
+class FakeStore implements AuthStore {
+  users: UserRow[]
+  rolesMap = new Map<string, OwnedRole[]>()
+  sessions: FakeSession[] = []
+
+  constructor(users: UserRow[], roles: Record<string, OwnedRole[]>) {
+    this.users = users
+    for (const [k, v] of Object.entries(roles)) this.rolesMap.set(k, v)
+  }
+
+  async findUserByEmail(email: string) {
+    return this.users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ?? null
+  }
+
+  async listRoles(userId: string) {
+    return this.rolesMap.get(userId) ?? []
+  }
+
+  async createSession(input: { userId: string; activeRole: Role; ip: string | null; device: string | null; maxAgeSeconds?: number }) {
+    // Rotasi: hapus session lama user (A-05).
+    this.sessions = this.sessions.filter((s) => s.userId !== input.userId)
+    const token = crypto.randomUUID()
+    const expiresAt = new Date(Date.now() + (input.maxAgeSeconds ?? 86400) * 1000)
+    this.sessions.push({
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      tokenHash: sha256Hex(token),
+      activeRole: input.activeRole,
+      ip: input.ip,
+      device: input.device,
+      expiresAt,
+      revokedAt: null,
+    })
+    return { token, expiresAt }
+  }
+
+  async findSessionByTokenHash(tokenHash: string): Promise<SessionContext | null> {
+    const s = this.sessions.find((x) => x.tokenHash === tokenHash)
+    if (!s || s.revokedAt || s.expiresAt.getTime() <= Date.now()) return null
+    const user = this.users.find((u) => u.id === s.userId)
+    if (!user || !user.isActive) return null
+    return {
+      sessionId: s.id,
+      userId: s.userId,
+      userNama: user.nama,
+      userEmail: user.email,
+      activeRole: s.activeRole,
+      roles: this.rolesMap.get(s.userId) ?? [],
+      expiresAt: s.expiresAt,
+    }
+  }
+
+  async revokeSessionByTokenHash(tokenHash: string) {
+    const s = this.sessions.find((x) => x.tokenHash === tokenHash && !x.revokedAt)
+    if (!s) return false
+    s.revokedAt = new Date()
+    return true
+  }
+
+  async updateSessionRole(sessionId: string, role: Role) {
+    const s = this.sessions.find((x) => x.id === sessionId)
+    if (s) s.activeRole = role
+  }
+
+  async recordLoginSuccess(userId: string) {
+    const u = this.users.find((x) => x.id === userId)
+    if (u) {
+      u.failedLoginAttempts = 0
+      u.lockedUntil = null
+    }
+  }
+
+  async recordLoginFailure(userId: string) {
+    const u = this.users.find((x) => x.id === userId)!
+    u.failedLoginAttempts += 1
+    const justLocked = u.failedLoginAttempts >= MAX_FAILED_LOGINS
+    u.lockedUntil = justLocked ? new Date(Date.now() + 15 * 60 * 1000) : null
+    return { justLocked, lockedUntil: u.lockedUntil }
+  }
+}
+
+class FakeAudit implements AuditSink {
+  entries: Array<{ action: string; actorId: string | null }> = []
+  async write(action: string, entry: { actorId: string | null }) {
+    this.entries.push({ action, actorId: entry.actorId })
+  }
+}
+
+// ---------- App test (onError = bentuk OpenAPI §1.4, seperti app.ts) ----------
+
+const APP_ORIGIN = 'https://app.example.test'
+
+async function buildApp() {
+  const passwordHash = await Bun.password.hash('password-demo-123', { algorithm: 'bcrypt', cost: 10 })
+  const user: UserRow = {
+    id: '22222222-2222-4222-8222-222222222222',
+    nama: 'Demo Mahasiswa',
+    email: 'mahasiswa@demo.pnj.ac.id',
+    passwordHash,
+    roleAktif: 'mahasiswa',
+    isActive: true,
+    failedLoginAttempts: 0,
+    lockedUntil: null,
+  }
+  const store = new FakeStore([user], {
+    [user.id]: [
+      { role: 'mahasiswa', konteksType: null, konteksId: null },
+      { role: 'pengurus_ormawa', konteksType: 'organisasi', konteksId: '99999999-9999-4999-8999-999999999999' },
+    ],
+  })
+  const audit = new FakeAudit()
+  const app = new Elysia()
+    .onError(({ error, set }) => {
+      const status = error instanceof AppError ? error.status : (error as { status?: number })?.status === 422 ? 422 : 500
+      const code = error instanceof AppError ? error.code : status === 422 ? 'VALIDATION_ERROR' : 'INTERNAL_ERROR'
+      set.status = status
+      return { error: { code, message: error instanceof Error ? error.message : 'Terjadi kesalahan' } }
+    })
+    .use(createAuthPlugin({ store, audit, appOrigin: APP_ORIGIN }))
+  return { app, store, audit, user, passwordHash }
+}
+
+const cookieOf = (res: Response) => res.headers.get('set-cookie') ?? ''
+const tokenOf = (res: Response) => cookieOf(res).match(/__Host-sid=([^;]+)/)?.[1] ?? ''
+
+// Tipe app hasil buildApp() — helper menerima app plugin-typed (bukan Elysia
+// polos: Elysia generik tanpa parameter tidak cocok dengan app yang sudah
+// .use(createAuthPlugin(...)) karena ~Volatile.error berbeda).
+type BuiltApp = Awaited<ReturnType<typeof buildApp>>['app']
+
+async function loginReq(app: BuiltApp, email: string, password: string, origin?: string) {
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (origin !== undefined) headers.origin = origin
+  return app.handle(
+    new Request('http://localhost/api/v1/auth/login', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email, password }),
+    }),
+  )
+}
+
+async function authedReq(app: BuiltApp, method: string, path: string, token?: string, body?: unknown) {
+  const headers: Record<string, string> = {}
+  if (token) headers.cookie = `__Host-sid=${token}`
+  if (body !== undefined) {
+    headers['content-type'] = 'application/json'
+  }
+  return app.handle(
+    new Request(`http://localhost${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+  )
+}
+
+describe('auth: login (C01)', () => {
+  test('login benar -> 200, profil + peran, cookie __Host-sid lengkap, TANPA token di body', async () => {
+    const { app } = await buildApp()
+    const res = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { user: unknown; role_aktif: string; roles: unknown[]; token?: unknown }
+    expect(body.user).toMatchObject({ email: 'mahasiswa@demo.pnj.ac.id', nama: 'Demo Mahasiswa' })
+    expect(body.role_aktif).toBe('mahasiswa')
+    expect(body.roles).toHaveLength(2)
+    expect(body.token).toBeUndefined()
+    const setCookie = cookieOf(res)
+    expect(setCookie).toContain('__Host-sid=')
+    expect(setCookie).toContain('HttpOnly')
+    expect(setCookie).toContain('Secure')
+    expect(setCookie).toContain('SameSite=Lax')
+    expect(setCookie).toContain('Path=/')
+    expect(setCookie).toContain('Max-Age=86400')
+    expect(setCookie).not.toContain('Domain=')
+  })
+
+  test('login password salah dan email tidak ada -> 401 GENERIK yang SAMA', async () => {
+    const { app } = await buildApp()
+    const wrongPw = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah-salah')
+    const noEmail = await loginReq(app, 'tidak-ada@demo.pnj.ac.id', 'salah-salah')
+    expect(wrongPw.status).toBe(401)
+    expect(noEmail.status).toBe(401)
+    const b1 = (await wrongPw.json()) as unknown
+    const b2 = (await noEmail.json()) as unknown
+    expect(b1).toEqual(b2) // kode + pesan identik — tidak membocorkan email terdaftar
+    expect(b1).toMatchObject({ error: { code: 'UNAUTHORIZED' } })
+  }, 20000)
+
+  test('login body tidak lengkap -> 400 VALIDATION_ERROR', async () => {
+    const { app } = await buildApp()
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'mahasiswa@demo.pnj.ac.id' }),
+      }),
+    )
+    expect(res.status).toBe(400)
+  })
+
+  test('audit: LOGIN_SUCCESS saat berhasil, LOGIN_FAILED saat gagal', async () => {
+    const { app, audit } = await buildApp()
+    await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    expect(audit.entries.map((e) => e.action)).toEqual(['LOGIN_SUCCESS', 'LOGIN_FAILED'])
+  })
+
+  test('CSRF: Origin di luar allowlist -> 403; tanpa Origin -> lolos', async () => {
+    const { app } = await buildApp()
+    const evil = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123', 'https://evil.test')
+    expect(evil.status).toBe(403)
+    const noOrigin = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    expect(noOrigin.status).toBe(200)
+    const okOrigin = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123', APP_ORIGIN)
+    expect(okOrigin.status).toBe(200)
+  }, 20000)
+
+  test('lockout A-03: 5x gagal -> 429 + Retry-After; password benar saat terkunci tetap 429', async () => {
+    const { app } = await buildApp()
+    for (let i = 0; i < 4; i++) {
+      const r = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+      expect(r.status).toBe(401)
+    }
+    const fifth = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    expect(fifth.status).toBe(429)
+    expect((await fifth.json()) as unknown).toMatchObject({ error: { code: 'RATE_LIMITED' } })
+    expect(fifth.headers.get('retry-after')).toBe('900')
+    const correctWhileLocked = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    expect(correctWhileLocked.status).toBe(429)
+  }, 20000)
+
+  test('login sukses mereset hitungan gagal', async () => {
+    const { app, user } = await buildApp()
+    await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    expect(user.failedLoginAttempts).toBe(2)
+    const ok = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    expect(ok.status).toBe(200)
+    expect(user.failedLoginAttempts).toBe(0)
+    expect(user.lockedUntil).toBeNull()
+  })
+
+  test('hash password demo memakai bcrypt cost 10 ($2b$10$)', async () => {
+    const { passwordHash } = await buildApp()
+    expect(passwordHash.startsWith('$2b$10$')).toBe(true)
+  })
+})
+
+describe('auth: rotasi session + logout (A-05, A-06)', () => {
+  test('login kedua membuat token pertama tidak berlaku (rotasi)', async () => {
+    const { app } = await buildApp()
+    const first = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token1 = tokenOf(first)
+    const second = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token2 = tokenOf(second)
+    expect(token1).not.toBe(token2)
+    expect((await authedReq(app, 'GET', '/api/v1/auth/me', token1)).status).toBe(401)
+    expect((await authedReq(app, 'GET', '/api/v1/auth/me', token2)).status).toBe(200)
+  })
+
+  test('logout mencabut session di DB: token lama -> 401, cookie dibersihkan', async () => {
+    const { app, store } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token = tokenOf(logged)
+    const out = await authedReq(app, 'POST', '/api/v1/auth/logout', token)
+    expect(out.status).toBe(200)
+    expect(cookieOf(out)).toContain('Max-Age=0')
+    expect(store.sessions.filter((s) => !s.revokedAt)).toHaveLength(0)
+    expect((await authedReq(app, 'GET', '/api/v1/auth/me', token)).status).toBe(401)
+  })
+
+  test('logout tanpa cookie tetap 200 (idempotent)', async () => {
+    const { app } = await buildApp()
+    const res = await authedReq(app, 'POST', '/api/v1/auth/logout')
+    expect(res.status).toBe(200)
+  })
+})
+
+describe('auth: me + switch-role (C04, C05)', () => {
+  test('GET /me -> profil + role_aktif + daftar peran', async () => {
+    const { app } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const res = await authedReq(app, 'GET', '/api/v1/auth/me', tokenOf(logged))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { role_aktif: string; roles: Array<{ role: string }> }
+    expect(body.role_aktif).toBe('mahasiswa')
+    expect(body.roles.map((r) => r.role).sort()).toEqual(['mahasiswa', 'pengurus_ormawa'])
+  })
+
+  test('GET /me tanpa cookie -> 401; cookie acak -> 401', async () => {
+    const { app } = await buildApp()
+    expect((await authedReq(app, 'GET', '/api/v1/auth/me')).status).toBe(401)
+    expect((await authedReq(app, 'GET', '/api/v1/auth/me', 'token-acak-yang-tidak-ada')).status).toBe(401)
+  })
+
+  test('GET /me session kedaluwarsa -> 401', async () => {
+    const { app, store } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token = tokenOf(logged)
+    store.sessions[0].expiresAt = new Date(Date.now() - 1000)
+    expect((await authedReq(app, 'GET', '/api/v1/auth/me', token)).status).toBe(401)
+  })
+
+  test('GET /me active_role tidak lagi dimiliki -> 403 FORBIDDEN', async () => {
+    const { app, store } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token = tokenOf(logged)
+    store.sessions[0].activeRole = 'dosen' // peran tidak dimiliki user ini
+    const res = await authedReq(app, 'GET', '/api/v1/auth/me', token)
+    expect(res.status).toBe(403)
+    expect((await res.json()) as unknown).toMatchObject({ error: { code: 'FORBIDDEN' } })
+  })
+
+  test('switch-role ke peran yang dimiliki -> 200 + /me ikut berubah; audit ROLE_SWITCHED', async () => {
+    const { app, audit } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token = tokenOf(logged)
+    const res = await authedReq(app, 'POST', '/api/v1/auth/switch-role', token, { role: 'pengurus_ormawa' })
+    expect(res.status).toBe(200)
+    expect((await res.json()) as unknown).toMatchObject({ role_aktif: 'pengurus_ormawa' })
+    const meRes = await authedReq(app, 'GET', '/api/v1/auth/me', token)
+    expect(((await meRes.json()) as { role_aktif: string }).role_aktif).toBe('pengurus_ormawa')
+    expect(audit.entries.map((e) => e.action)).toContain('ROLE_SWITCHED')
+  })
+
+  test('switch-role ke peran yang TIDAK dimiliki -> 403 FORBIDDEN', async () => {
+    const { app } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token = tokenOf(logged)
+    const res = await authedReq(app, 'POST', '/api/v1/auth/switch-role', token, { role: 'dosen' })
+    expect(res.status).toBe(403)
+    expect((await res.json()) as unknown).toMatchObject({ error: { code: 'FORBIDDEN' } })
+    // Peran aktif tidak berubah.
+    const meRes = await authedReq(app, 'GET', '/api/v1/auth/me', token)
+    expect(((await meRes.json()) as { role_aktif: string }).role_aktif).toBe('mahasiswa')
+  })
+
+  test('switch-role tanpa login -> 401', async () => {
+    const { app } = await buildApp()
+    const res = await authedReq(app, 'POST', '/api/v1/auth/switch-role', undefined, { role: 'mahasiswa' })
+    expect(res.status).toBe(401)
+  })
+})
+
+// ---------- Store Postgres: SQL yang dihasilkan (mock sql tag) ----------
+
+interface MockCall {
+  text: string
+  values: unknown[]
+}
+
+function makeMockSql(canned: (text: string) => unknown[] = () => []) {
+  const calls: MockCall[] = []
+  const tag = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const text = strings.join('?')
+    calls.push({ text, values })
+    return Promise.resolve(canned(text))
+  }) as unknown as Sql & { begin: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }
+  tag.begin = async (fn: (tx: unknown) => Promise<unknown>) => fn(tag)
+  return { tag, calls }
+}
+
+describe('auth: store Postgres — SQL (mock)', () => {
+  test('createSession: DELETE session lama DULU, lalu INSERT token_hash SHA-256 hex + ip/device + expires 24 jam', async () => {
+    const { tag, calls } = makeMockSql()
+    const store = createPgStore(tag)
+    const before = Date.now()
+    const { token, expiresAt } = await store.createSession({
+      userId: 'u-1',
+      activeRole: 'mahasiswa',
+      ip: '127.0.0.1',
+      device: 'Mozilla/5.0 Test',
+    })
+    expect(calls).toHaveLength(2)
+    expect(calls[0].text).toContain('DELETE FROM sessions')
+    expect(calls[0].values).toContain('u-1')
+    expect(calls[1].text).toContain('INSERT INTO sessions')
+    expect(calls[1].text).toContain('token_hash')
+    const hash = calls[1].values[1] as string
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(hash).toBe(sha256Hex(token)) // yang disimpan = hash token, bukan token
+    expect(calls[1].values).toContain('127.0.0.1')
+    expect(calls[1].values).toContain('Mozilla/5.0 Test')
+    expect(expiresAt.getTime() - before).toBeGreaterThanOrEqual(86400 * 1000 - 1000)
+    expect(expiresAt.getTime() - before).toBeLessThanOrEqual(86400 * 1000 + 1000)
+    expect(token).not.toBe(hash)
+  })
+
+  test('findSessionByTokenHash: JOIN sessions+users+pengguna_peran, tolak expired/revoked', async () => {
+    const { tag, calls } = makeMockSql(() => [])
+    const store = createPgStore(tag)
+    await store.findSessionByTokenHash('abc123')
+    expect(calls).toHaveLength(1)
+    const q = calls[0].text
+    expect(q).toContain('FROM sessions s')
+    expect(q).toContain('JOIN users u')
+    expect(q).toContain('pengguna_peran')
+    expect(q).toContain('expires_at > now()')
+    expect(q).toContain('revoked_at IS NULL')
+    expect(calls[0].values).toContain('abc123')
+  })
+
+  test('recordLoginFailure: +1 percobaan, kunci bila mencapai 5 (A-03)', async () => {
+    const { tag, calls } = makeMockSql((text) =>
+      text.includes('RETURNING failed_login_attempts')
+        ? [{ failed_login_attempts: 5, locked_until: new Date(Date.now() + 900000).toISOString() }]
+        : [],
+    )
+    const store = createPgStore(tag)
+    const res = await store.recordLoginFailure('u-1')
+    expect(calls[0].text).toContain('failed_login_attempts + 1')
+    expect(calls[0].text).toContain('locked_until')
+    expect(res.justLocked).toBe(true)
+    expect(res.lockedUntil).not.toBeNull()
+  })
+
+  test('revokeSessionByTokenHash: UPDATE revoked_at + RETURNING', async () => {
+    const { tag, calls } = makeMockSql((text) =>
+      text.includes('UPDATE sessions') ? [{ id: 's-1' }] : [],
+    )
+    const store = createPgStore(tag)
+    expect(await store.revokeSessionByTokenHash('h')).toBe(true)
+    expect(calls[0].text).toContain('revoked_at = now()')
+  })
+})

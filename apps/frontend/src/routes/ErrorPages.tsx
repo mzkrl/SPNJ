@@ -1,0 +1,107 @@
+// SuperPNJ — routes/ErrorPages.tsx — halaman error (design-system X-02).
+// Aturan panduan §4.2 + §2k: halaman error SELALU menampilkan request_id
+// sebagai "Kode: req_…" supaya laporan bug bisa dilacak di log server.
+// Pesan memakai `message` dari server apa adanya (Bahasa Indonesia).
+
+import { Link, useLocation } from 'react-router-dom'
+import { ApiError } from '@/api/client'
+
+export function ErrorCode({ error }: { error: unknown }) {
+  if (!(error instanceof ApiError)) return null
+  return (
+    <p className="mt-2 font-mono text-sm text-slate-500">
+      Kode: {error.requestId}
+      {error.code ? ` · ${error.code}` : ''}
+    </p>
+  )
+}
+
+/** Blok error generik untuk dipakai di dalam layar (bukan halaman penuh). */
+export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const message =
+    error instanceof ApiError
+      ? error.message
+      : error instanceof Error
+        ? error.message
+        : 'Terjadi kesalahan'
+  return (
+    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
+      <p className="font-medium text-red-800">{message}</p>
+      <ErrorCode error={error} />
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-base font-medium text-white hover:bg-red-800"
+        >
+          Coba lagi
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+export function NotFoundPage() {
+  const location = useLocation()
+  return (
+    <main className="mx-auto max-w-[1120px] px-6 py-16 text-center">
+      <h1 className="text-3xl font-bold">Halaman tidak ditemukan</h1>
+      <p className="mt-2 text-slate-600">
+        Alamat <code className="font-mono">{location.pathname}</code> tidak ada di SuperPNJ.
+        Periksa kembali tautan yang Anda buka.
+      </p>
+      <p className="mt-6">
+        <Link to="/dashboard" className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
+          Kembali ke Dashboard
+        </Link>
+      </p>
+    </main>
+  )
+}
+
+export function ForbiddenPage() {
+  return (
+    <main className="mx-auto max-w-[1120px] px-6 py-16 text-center">
+      <h1 className="text-3xl font-bold">Tidak punya izin</h1>
+      <p className="mt-2 text-slate-600">
+        Peran aktif Anda tidak boleh membuka halaman ini. Bila Anda punya peran
+        lain, ganti peran aktif dari menu profil — atau hubungi admin jurusan.
+      </p>
+      <p className="mt-6">
+        <Link to="/dashboard" className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
+          Kembali ke Dashboard
+        </Link>
+      </p>
+    </main>
+  )
+}
+
+/** Halaman error penuh (dipakai Error Boundary di main.tsx). */
+export function GenericErrorPage({ error, onReset }: { error: unknown; onReset: () => void }) {
+  return (
+    <main className="mx-auto max-w-[1120px] px-6 py-16 text-center">
+      <h1 className="text-3xl font-bold">Terjadi kesalahan</h1>
+      <p className="mt-2 text-slate-600">
+        {error instanceof ApiError
+          ? error.message
+          : 'Aplikasi mengalami masalah. Coba muat ulang halaman.'}
+      </p>
+      <ErrorCode error={error} />
+      <div className="mt-6 flex justify-center gap-3">
+        <button
+          type="button"
+          onClick={onReset}
+          className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white"
+        >
+          Muat ulang halaman
+        </button>
+        <Link
+          to="/dashboard"
+          className="rounded-lg border border-slate-300 px-5 py-3 font-medium text-slate-700"
+        >
+          Ke Dashboard
+        </Link>
+      </div>
+    </main>
+  )
+}

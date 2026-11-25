@@ -1,0 +1,107 @@
+// SuperPNJ — routes/academic/shared.tsx — potongan UI bersama Modul A.
+// KOMPONEN YANG KURANG (dilaporkan, bukan dibuat di sini): components/ui/
+// HANYA berisi button.tsx. Yang dipakai layar ini tapi belum ada di ui/:
+// Card, Badge, Select, Input, Label, Dialog, Skeleton, Table, Tabs, Toast.
+// Sesuai tugas: pakai Button dari ui/ + HTML/Tailwind polos untuk sisanya,
+// dengan pola yang SAMA di semua layar Modul A (design-system P5, §2.5).
+// Bila shadcn/ui ditambah (bunx shadcn add badge card input select skeleton),
+// ganti potongan di file ini — layar tidak berubah.
+
+import { AlertTriangle, CalendarClock, CheckCircle2, CircleSlash, RefreshCw } from 'lucide-react'
+import { ApiError } from '@/api/client'
+import type { CalendarJenis, JadwalStatus } from './types'
+
+// ---- Gaya bersama (token design-system §2.1–§2.3) ---------------------------
+export const pageWrap = 'mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6'
+export const cardCls =
+  'rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.06)]'
+export const inputCls =
+  'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none transition-colors duration-150 focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
+export const labelCls = 'mb-2 block text-base font-medium text-slate-900'
+export const fieldErrorCls = 'mt-2 flex items-start gap-2 text-sm text-red-700'
+
+// ---- Lencana status: SELALU ikon + kata, bukan warna saja (§2.1, P4) ------
+const STATUS_META: Record<JadwalStatus, { label: string; cls: string; Icon: typeof CheckCircle2 }> = {
+  aktif: { label: 'Aktif', cls: 'bg-blue-100 text-blue-700', Icon: CheckCircle2 },
+  diganti: { label: 'Berubah', cls: 'bg-amber-100 text-amber-800', Icon: RefreshCw },
+  diliburkan: { label: 'Diliburkan', cls: 'bg-red-100 text-red-700', Icon: CircleSlash },
+}
+
+export function StatusBadge({ status }: { status: JadwalStatus }) {
+  const meta = STATUS_META[status] ?? STATUS_META.aktif
+  const { Icon } = meta
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium ${meta.cls}`}
+    >
+      <Icon className="size-4" aria-hidden />
+      {meta.label}
+    </span>
+  )
+}
+
+const JENIS_META: Record<CalendarJenis, { label: string; cls: string }> = {
+  jadwal_kuliah: { label: 'Kuliah', cls: 'bg-blue-100 text-blue-700' },
+  peminjaman: { label: 'Peminjaman', cls: 'bg-emerald-100 text-emerald-800' },
+  event: { label: 'Event', cls: 'bg-violet-100 text-violet-700' },
+  maintenance: { label: 'Maintenance', cls: 'bg-slate-200 text-slate-700' },
+}
+
+export function JenisBadge({ jenis }: { jenis: CalendarJenis }) {
+  const meta = JENIS_META[jenis] ?? JENIS_META.jadwal_kuliah
+  return (
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-sm font-medium ${meta.cls}`}>
+      {meta.label}
+    </span>
+  )
+}
+
+// ---- Kotak error: pesan server + error_code + request_id (panduan §4.2) ---
+export function ErrorBox({ error, title }: { error: unknown; title?: string }) {
+  if (!error) return null
+  const isApi = error instanceof ApiError
+  const message = error instanceof Error ? error.message : 'Terjadi kesalahan.'
+  return (
+    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
+      <p className="flex items-start gap-2 text-base font-semibold text-red-700">
+        <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden />
+        {title ?? 'Gagal memuat data.'}
+      </p>
+      <p className="mt-2 text-base text-slate-900">{message}</p>
+      {isApi && (
+        <p className="mt-2 text-sm text-slate-700">
+          Kode error: <code className="font-semibold">{error.code}</code>
+          {' · '}
+          Kode permintaan: <code className="font-semibold">{error.requestId}</code>
+          {' — '}
+          sebutkan kedua kode ini bila melaporkan masalah.
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ---- Empty state (P7: jangan halaman putih) --------------------------------
+export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+      <CalendarClock className="mx-auto size-8 text-slate-400" aria-hidden />
+      <p className="mt-3 text-base font-semibold text-slate-900">{title}</p>
+      {hint ? <p className="mt-1 text-base text-slate-700">{hint}</p> : null}
+    </div>
+  )
+}
+
+// ---- Skeleton loading (meniru bentuk konten, bukan spinner tengah) ---------
+export function ListSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div aria-busy="true" aria-label="Memuat data" className="space-y-3">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4">
+          <div className="h-5 w-2/3 rounded bg-slate-200" />
+          <div className="mt-2 h-4 w-1/2 rounded bg-slate-100" />
+        </div>
+      ))}
+    </div>
+  )
+}

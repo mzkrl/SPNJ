@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/* SuperPNJ — token desain (design-system.md): biru institusional #1D4ED8,
+   font Inter self-hosted, body minimal 16px, radius 8px (kartu 12px),
+   transisi hanya 150–200ms + skeleton loading (tanpa parallax/autoplay). */
+@theme {
+  --color-primary-700: #1d4ed8;
+  --color-primary-600: #2563eb;
+  --color-primary-50: #eff6ff;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: #ffffff;
+  color: #0f172a;
+}

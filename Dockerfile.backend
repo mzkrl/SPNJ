@@ -1,0 +1,38 @@
+# SuperPNJ — Dockerfile.backend (Sprint 0)
+# Pola multi-stage + non-root user (docker-wpank skill), diadaptasi ke Bun.
+# Jalan LANGSUNG via `bun run src/index.ts`.
+# JANGAN pakai build-time AOT (elysia/plugin/aot/bun) — bug #2024: bundle crash
+# saat startup bila ada t.Union literal di response schema (panduan §6 J-21).
+# Pin versi image Bun ke versi exact yang dipakai di VPS (cek `bun --version`
+# di Sprint 0 — saat ini 1.4.4; jangan pakai `latest`).
+
+# ---- Stage 1: dependencies ----
+FROM oven/bun:1.4.4-slim AS deps
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY apps/backend/package.json ./apps/backend/
+COPY apps/frontend/package.json ./apps/frontend/
+COPY packages/shared/package.json ./packages/shared/
+# apps/frontend/package.json ikut disalin (bukan source-nya): root package.json
+# mendeklarasikan workspaces apps/* — bun install butuh package.json tiap
+# anggota workspace agar resolusi workspace deterministik. Source frontend
+# TIDAK masuk image (frontend di-deploy terpisah di Cloudflare Pages).
+RUN bun install --frozen-lockfile --production
+
+# ---- Stage 2: runtime (non-root) ----
+FROM oven/bun:1.4.4-slim AS runtime
+RUN addgroup -g 1001 -S appgroup && adduser -S appuser -u 1001 -G appgroup
+WORKDIR /app
+COPY --from=deps --chown=appuser:appgroup /app/node_modules ./node_modules
+COPY --chown=appuser:appgroup apps/backend ./apps/backend
+COPY --chown=appuser:appgroup packages/shared ./packages/shared
+COPY --chown=appuser:appgroup package.json bun.lock ./
+
+USER 1001
+ENV NODE_ENV=production
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD bun -e "const r = await fetch('http://localhost:3000/api/v1/health'); process.exit(r.ok ? 0 : 1)"
+
+CMD ["bun", "run", "apps/backend/src/index.ts"]

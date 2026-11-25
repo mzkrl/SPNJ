@@ -1,0 +1,1 @@
+{"description":"Tipe + enum + kode error yang disharing backend & frontend SuperPNJ (kontrak OpenAPI §1.4, mirror database-schema §1).","devDependencies":{"typescript":"5.9.3"},"exports":{".":"./src/index.ts"},"main":"./src/index.ts","name":"@superpnj/shared","private":true,"type":"module","types":"./src/index.ts","version":"0.1.0"}

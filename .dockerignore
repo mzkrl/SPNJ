@@ -1,0 +1,20 @@
+# SuperPNJ — .dockerignore (docker-wpank skill)
+# Tujuan: konteks build sekecil mungkin + tidak ada secret/file dev di image.
+# CATATAN: apps/frontend TIDAK di-ignore — package.json-nya dibutuhkan
+# Dockerfile.backend tahap deps agar resolusi Bun workspaces deterministik.
+# Source frontend tetap TIDAK disalin ke image (lihat Dockerfile.backend).
+node_modules
+dist
+.git
+.github
+.env
+.env.*
+*.log
+.DS_Store
+uploads
+*.md
+*.test.ts
+Dockerfile*
+docker-compose*
+scripts
+db

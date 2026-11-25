@@ -1,0 +1,546 @@
+// SuperPNJ — Modul C Pengaduan (UC-22–UC-26, C101–C106).
+// ROUTES + validasi + RBAC SAJA. Service milik agen lain (service.ts).
+//
+// KONTRAK YANG DIASUMSIKAN (service.ts belum ada saat file ini ditulis):
+// file ini mendefinisikan `ComplaintService` di bawah — interface yang WAJIB
+// diimplementasikan service.ts. Routes memanggil service.* lewat injeksi
+// (`createComplaintRoutes(service)`); index.ts memasang stub sementara yang
+// melempar 500 sampai service asli ada (lihat index.ts).
+//
+// - Auth/RBAC: derive `user` + `activeRole` dari Core (`core/auth.ts` —
+//   cookie `__Host-sid`, `active_role` server-authoritative). Tiap grup route
+//   dibungkus `.guard({ schema: 'merge' }, ...)` (panduan §2d) dengan
+//   `onBeforeHandle` peran. Scope/ownership (pelapor hanya miliknya, admin
+//   hanya antrean jurusannya, petugas hanya yang ditugaskan ke dia) ditegakkan
+//   di SERVICE, yang mengembalikan 404 untuk id di luar lingkup (panduan
+//   §2d butir 3 — IDOR dibalas 404, bukan 403).
+// - Error: lempar `AppError` (errors.ts) — onError global di app.ts memetakan
+//   ke bentuk tunggal OpenAPI §1.4 `{ error: { code, message }, request_id }`.
+// - Upload foto: multipart, field file `foto` (C102) / `foto` (C105).
+//   Skema memakai `t.File()` TANPA `{ type }` — validasi dilakukan MANUAL di
+//   handler: ukuran ≤ 2 MB, magic bytes JPEG/PNG/WebP (PDF ditolak untuk
+//   foto), nama objek UUID via `core/upload.ts`. Bila service gagal setelah
+//   upload, objek dihapus (cegah orphan).
+// - C102 juga menerima JSON OpenAPI (LaporanCreate) dengan `foto_url` —
+//   foto_url dan file `foto` tidak boleh diisi bersamaan.
+//
+// PENYIMPANGAN DARI OpenAPI (sengaja, per instruksi tugas):
+// 1. Prefix plugin `/api/v1/complaints` (bukan `/api/v1/laporan` di OpenAPI
+//    §2.4/§3). Satu baris di index.ts/factory untuk mengganti ke `/laporan`.
+// 2. C102/C105: OpenAPI §3 mendokumentasikan C102 sebagai JSON; di sini
+//    body menerima JSON maupun multipart (foto di-upload sebagai file).
+//    `foto_url` yang disimpan adalah object key MinIO dari core/upload
+//    (mis. `laporan/<uuid>.jpg`) — MinIO hanya localhost, bukan URL publik.
+// 3. Peran mengikuti OpenAPI §2.4 (bukan `PERMS` di core/auth.ts):
+//    C102 mahasiswa saja (PERMS `complaint.create` juga mengizinkan dosen);
+//    C104 admin_jurusan saja (PERMS `complaint.triage` menunjuk
+//    pengelola_fasilitas + super_admin); C105 admin_jurusan/pengelola.
+//    `super_admin` TIDAK ditambahkan ke endpoint mana pun (default-deny).
+//    Rekonsiliasi PERMS adalah urusan pemilik core/auth.ts, bukan modul ini.
+// 4. UC-25 menyebut Pengelola Fasilitas boleh mengubah status laporan yang
+//    fasilitasnya ia kelola (ditindaklanjuti → selesai) — OpenAPI C104 hanya
+//    mencantumkan Admin Jurusan, jadi guard mengikuti OpenAPI.
+// 5. Tidak ada response schema TypeBox: bentuk balikan dimiliki service;
+//    validasi respons di sini berisiko menolak field sah service.
+
+import { Elysia, t } from 'elysia'
+import { auth, type Role } from '../../core/auth'
+import { deleteFromMinio, sniff, uploadToMinio } from '../../core/upload'
+import { AppError } from '../../errors'
+
+// ---------------------------------------------------------------------------
+// Tipe domain (mirror database-schema.sql: laporan, laporan_update)
+// ---------------------------------------------------------------------------
+
+export type LaporanKategori =
+  | 'kerusakan_fasilitas'
+  | 'kebersihan'
+  | 'pelayanan_administrasi'
+  | 'lainnya'
+
+export type LaporanStatus =
+  | 'diajukan'
+  | 'diverifikasi'
+  | 'ditindaklanjuti'
+  | 'selesai'
+  | 'ditolak'
+
+/** Status yang boleh diminta di C104 — `diajukan` tidak bisa dituju (fondasi §1.3.4). */
+export type LaporanStatusTarget = Exclude<LaporanStatus, 'diajukan'>
+
+export interface Laporan {
+  id: string
+  kategori: LaporanKategori
+  lokasi: string
+  fasilitas_id: string | null
+  deskripsi: string
+  foto_url: string | null
+  status: LaporanStatus
+  petugas_id: string | null
+  eta: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LaporanUpdate {
+  id: string
+  laporan_id: string
+  penulis_id: string
+  status_baru: LaporanStatus
+  pesan: string
+  lampiran_url?: string | null
+  created_at: string
+}
+
+/** C103: laporan + riwayat `laporan_update` lengkap (tracking). */
+export interface LaporanDetail extends Laporan {
+  riwayat: LaporanUpdate[]
+}
+
+/** C106 (P2): bentuk analitik — service yang mengisi angkanya. */
+export interface LaporanAnalytics {
+  total_laporan: number
+  per_status: Array<{ status: LaporanStatus; jumlah: number }>
+  per_kategori: Array<{ kategori: LaporanKategori; jumlah: number }>
+  lokasi_terbanyak: Array<{ lokasi: string; jumlah: number }>
+  /** null bila belum ada laporan `selesai` (bukan 0 — UC-26). */
+  rata_rata_waktu_penyelesaian_jam: number | null
+}
+
+// ---------------------------------------------------------------------------
+// Kontrak service (DIASUMSIKAN — service.ts belum ada)
+// ---------------------------------------------------------------------------
+//
+// - `userId` / `penulisId` adalah `users.id` (dari derive auth). Service yang
+//   me-resolve ke `mahasiswa.id` (pelapor) / `staf.id` (petugas) — routes
+//   tidak pernah menyentuh tabel modul lain (L1).
+// - Service menegakkan: scope baca (C101/C103), transisi maju saja + terminal
+//   `selesai`/`ditolak` (C104, fondasi §1.3.4), dan ATURAN KERAS "setiap
+//   perubahan status wajib disertai satu `laporan_update` dalam transaksi
+//   yang sama" + audit_log + notifikasi ke pelapor (C104, P0-05).
+// - Service melempar AppError: NOT_FOUND (404, termasuk id di luar lingkup),
+//   INVALID_TRANSITION (422, sertakan transisi yang diizinkan di message —
+//   DITUTUP rekonsiliasi 25 Nov 2026: ErrorCode kini daftar tertutup OpenAPI
+//   §1.4 via @superpnj/shared, memuat INVALID_TRANSITION + DUPLICATE),
+//   VALIDATION_ERROR (400, mis. fasilitas/petugas tidak ditemukan).
+// - `idempotencyKey` (C102): service menyimpan kunci + hasil 24 jam; request
+//   ulang dengan kunci sama mengembalikan hasil pertama (OpenAPI P-API-07).
+//
+export interface ComplaintService {
+  listReports(args: {
+    userId: string
+    activeRole: Role
+    kategori?: LaporanKategori
+    status?: LaporanStatus
+    lokasi?: string
+    sort: '-created_at' | 'created_at'
+    page: number
+    perPage: number
+  }): Promise<{ items: Laporan[]; total: number }>
+
+  createReport(args: {
+    pelaporUserId: string
+    kategori: LaporanKategori
+    lokasi: string
+    fasilitasId?: string | null
+    deskripsi: string
+    fotoUrl?: string | null
+    idempotencyKey?: string
+  }): Promise<Laporan>
+
+  getReportDetail(args: {
+    userId: string
+    activeRole: Role
+    id: string
+  }): Promise<LaporanDetail>
+
+  changeStatus(args: {
+    userId: string
+    activeRole: Role
+    id: string
+    status: LaporanStatusTarget
+    pesan: string
+    petugasId?: string | null
+    eta?: string | null
+    alasanPenolakan?: string | null
+  }): Promise<Laporan>
+
+  addUpdate(args: {
+    userId: string
+    activeRole: Role
+    id: string
+    pesan: string
+    eta?: string | null
+    lampiranUrl?: string | null
+  }): Promise<LaporanUpdate>
+
+  getAnalytics(args: {
+    userId: string
+    activeRole: Role
+  }): Promise<LaporanAnalytics>
+}
+
+// ---------------------------------------------------------------------------
+// Skema TypeBox (body / params / query per endpoint)
+// ---------------------------------------------------------------------------
+
+const KategoriSchema = t.Union([
+  t.Literal('kerusakan_fasilitas'),
+  t.Literal('kebersihan'),
+  t.Literal('pelayanan_administrasi'),
+  t.Literal('lainnya'),
+])
+
+const StatusSchema = t.Union([
+  t.Literal('diajukan'),
+  t.Literal('diverifikasi'),
+  t.Literal('ditindaklanjuti'),
+  t.Literal('selesai'),
+  t.Literal('ditolak'),
+])
+
+const StatusTargetSchema = t.Union([
+  t.Literal('diverifikasi'),
+  t.Literal('ditindaklanjuti'),
+  t.Literal('selesai'),
+  t.Literal('ditolak'),
+])
+
+const UuidSchema = t.String({ format: 'uuid' })
+
+const IdParamsSchema = t.Object({ id: UuidSchema })
+
+/** page/per_page sebagai string query — diparse + di-clamp di handler (§1.5). */
+const ListQuerySchema = t.Object({
+  kategori: t.Optional(KategoriSchema),
+  status: t.Optional(StatusSchema),
+  lokasi: t.Optional(t.String({ maxLength: 300 })),
+  sort: t.Optional(t.Union([t.Literal('-created_at'), t.Literal('created_at')])),
+  page: t.Optional(t.String()),
+  per_page: t.Optional(t.String()),
+})
+
+/**
+ * C102 — JSON (OpenAPI LaporanCreate) ATAU multipart. `foto` = file upload
+ * (t.File() polos — JANGAN t.File({ type }); validasi manual di handler).
+ * `foto_url` = URL/key yang sudah ada (hanya bila tanpa file `foto`).
+ */
+const CreateBodySchema = t.Object({
+  kategori: KategoriSchema,
+  lokasi: t.String({ minLength: 1, maxLength: 300 }),
+  fasilitas_id: t.Optional(UuidSchema),
+  deskripsi: t.String({ minLength: 1, maxLength: 5000 }),
+  foto: t.Optional(t.File()),
+  foto_url: t.Optional(t.String({ format: 'uri', maxLength: 500 })),
+})
+
+const StatusBodySchema = t.Object({
+  status: StatusTargetSchema,
+  pesan: t.String({ minLength: 1, maxLength: 2000 }),
+  petugas_id: t.Optional(UuidSchema),
+  eta: t.Optional(t.String({ format: 'date-time' })),
+  alasan_penolakan: t.Optional(t.String({ minLength: 1, maxLength: 2000 })),
+})
+
+/** C105 — multipart (foto progres) ATAU JSON (`lampiran_url`). */
+const UpdateBodySchema = t.Object({
+  pesan: t.String({ minLength: 1, maxLength: 2000 }),
+  eta: t.Optional(t.String({ format: 'date-time' })),
+  foto: t.Optional(t.File()),
+  lampiran_url: t.Optional(t.String({ format: 'uri', maxLength: 500 })),
+})
+
+// ---------------------------------------------------------------------------
+// Helper routes
+// ---------------------------------------------------------------------------
+
+const MAX_FOTO_BYTES = 2 * 1024 * 1024 // 2 MB — panduan §2h / P0-10
+
+/** 400 VALIDATION_ERROR (kode tertutup OpenAPI §1.4) untuk input yang salah. */
+const badInput = (message: string) => new AppError(400, 'VALIDATION_ERROR', message)
+
+/** Tolak string kosong / hanya spasi (TypeBox minLength:1 tidak menangkap ini). */
+function requireText(value: string | undefined, field: string): string {
+  const v = value?.trim() ?? ''
+  if (!v) throw badInput(`${field} wajib diisi`)
+  return v
+}
+
+/** OpenAPI §1.5: `per_page` > 100 dipotong jadi 100 (bukan error). */
+function parsePagination(query: { page?: string; per_page?: string }): { page: number; perPage: number } {
+  const rawPage = Number(query.page ?? 1)
+  const rawPerPage = Number(query.per_page ?? 20)
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1
+  const perPage = Number.isFinite(rawPerPage)
+    ? Math.min(100, Math.max(1, Math.floor(rawPerPage)))
+    : 20
+  return { page, perPage }
+}
+
+/**
+ * Validasi + upload foto laporan (P0-10, berurutan — gagal di langkah mana
+ * pun = tolak TANPA menyimpan): 1) ukuran ≤ 2 MB (cek murah dulu),
+ * 2) magic bytes manual via core/upload `sniff` — hanya JPEG/PNG/WebP
+ * (PDF DITOLAK untuk foto laporan, walau `sniff` mengenalinya),
+ * 3) simpan via `uploadToMinio` (nama acak UUID + ekstensi tervalidasi).
+ * Return object key MinIO (yang disimpan sebagai `foto_url` / `lampiran_url`).
+ */
+async function uploadFoto(file: File, prefix: 'laporan' | 'laporan-updates'): Promise<string> {
+  if (file.size === 0) throw badInput('File foto kosong')
+  if (file.size > MAX_FOTO_BYTES) throw badInput('Ukuran foto maks 2 MB')
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer())
+  const kind = sniff(head)
+  if (!kind || !kind.mime.startsWith('image/')) {
+    throw badInput('Foto harus JPEG, PNG, atau WebP')
+  }
+  try {
+    const { key } = await uploadToMinio(prefix, file)
+    return key
+  } catch {
+    // uploadToMinio melempar Error polos (415) — petakan ke kode tertutup §1.4.
+    throw badInput('Foto harus JPEG, PNG, atau WebP maks 2 MB')
+  }
+}
+
+/**
+ * Selesaikan sumber foto/lampiran dari body: file `foto` (upload) ATAU
+ * URL string (`foto_url`/`lampiran_url`) ATAU tidak ada. Keduanya diisi
+ * bersamaan → 400. Return url + key yang ter-upload (untuk rollback orphan).
+ */
+async function resolveAttachment(
+  body: {
+    foto?: File
+    foto_url?: string
+    lampiran_url?: string
+  },
+  prefix: 'laporan' | 'laporan-updates',
+): Promise<{ url: string | null; uploadedKey: string | null }> {
+  const urlField = body.foto_url ?? body.lampiran_url
+  if (body.foto && urlField) {
+    throw badInput('Isi salah satu saja: file foto atau URL lampiran, bukan keduanya')
+  }
+  if (body.foto) {
+    const key = await uploadFoto(body.foto, prefix)
+    return { url: key, uploadedKey: key }
+  }
+  return { url: urlField ?? null, uploadedKey: null }
+}
+
+/** Hapus objek yang sudah ter-upload bila service gagal sesudahnya (orphan). */
+async function rollbackUpload(uploadedKey: string | null): Promise<void> {
+  if (!uploadedKey) return
+  try {
+    await deleteFromMinio(uploadedKey)
+  } catch {
+    // Best-effort: kegagalan hapus tidak boleh menutupi error service.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Factory plugin — routes C101–C106
+// ---------------------------------------------------------------------------
+
+export function createComplaintRoutes(service: ComplaintService) {
+  return (
+    new Elysia({ name: 'complaint', prefix: '/api/v1/complaints' })
+      // Derive user/session dari Core — SEKALI di sini, berlaku untuk semua
+      // guard di bawah (guard mewarisi scope plugin). JANGAN derive ulang
+      // per guard (duplikasi lookup session) dan JANGAN baca peran dari
+      // header/body (tidak dipercaya — panduan §2c/§2d).
+      .use(auth)
+
+      // --- C101: daftar laporan — Mahasiswa (miliknya) + Admin Jurusan ---
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status }) => {
+            const allowed: Role[] = ['mahasiswa', 'admin_jurusan']
+            if (!allowed.includes(activeRole)) {
+              return status(403, {
+                error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh melihat daftar laporan' },
+              })
+            }
+          })
+          .get(
+            '/',
+            { query: ListQuerySchema, detail: { tags: ['Pengaduan'], summary: 'C101 — Daftar laporan' } },
+            async ({ user, activeRole, query }) => {
+              const { page, perPage } = parsePagination(query)
+              const { items, total } = await service.listReports({
+                userId: user.id,
+                activeRole,
+                kategori: query.kategori,
+                status: query.status,
+                lokasi: query.lokasi,
+                sort: query.sort ?? '-created_at',
+                page,
+                perPage,
+              })
+              return {
+                data: items,
+                meta: { page, per_page: perPage, total, total_pages: Math.ceil(total / perPage) },
+              }
+            }),
+      )
+
+      // --- C102: buat laporan — Mahasiswa saja (UC-22) ---
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status }) => {
+            if (activeRole !== 'mahasiswa') {
+              return status(403, {
+                error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh membuat laporan' },
+              })
+            }
+          })
+          .post(
+            '/',
+            { body: CreateBodySchema, detail: { tags: ['Pengaduan'], summary: 'C102 — Buat laporan' } },
+            async ({ user, body, headers, status }) => {
+              const lokasi = requireText(body.lokasi, 'lokasi')
+              const deskripsi = requireText(body.deskripsi, 'deskripsi')
+              // Foto opsional — laporan tanpa foto tetap bisa dibuat
+              // (panduan §3.5: matikan upload, bukan matikan laporan).
+              const { url: fotoUrl, uploadedKey } = await resolveAttachment(body, 'laporan')
+              try {
+                const laporan = await service.createReport({
+                  pelaporUserId: user.id,
+                  kategori: body.kategori,
+                  lokasi,
+                  fasilitasId: body.fasilitas_id ?? null,
+                  deskripsi,
+                  fotoUrl,
+                  idempotencyKey: headers['idempotency-key'],
+                })
+                return status(201, { data: laporan })
+              } catch (err) {
+                await rollbackUpload(uploadedKey)
+                throw err
+              }
+            }),
+      )
+
+      // --- C106: analitik — Admin Jurusan saja (P2) ---
+      // Didaftarkan SEBELUM '/:id' supaya '/analitik' tidak tertangkap param.
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status }) => {
+            if (activeRole !== 'admin_jurusan') {
+              return status(403, {
+                error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan yang boleh melihat analitik laporan' },
+              })
+            }
+          })
+          .get(
+            '/analitik',
+            { detail: { tags: ['Pengaduan'], summary: 'C106 — Analitik laporan' } },
+            async ({ user, activeRole }) => {
+              const analytics = await service.getAnalytics({ userId: user.id, activeRole })
+              return { data: analytics }
+            })
+          // --- C104: ubah status — Admin Jurusan saja (UC-24/UC-25) ---
+          .patch(
+            '/:id/status',
+            {
+              params: IdParamsSchema,
+              body: StatusBodySchema,
+              detail: { tags: ['Pengaduan'], summary: 'C104 — Ubah status laporan' },
+            },
+            async ({ user, activeRole, params, body }) => {
+              const pesan = requireText(body.pesan, 'pesan')
+              // Syarat kondisional (fondasi §1.3.4 + CHECK DB C-11) —
+              // dicek di routes (validasi input); transisi maju saja dicek
+              // service (INVALID_TRANSITION 422 bila melompat/mundur).
+              if (body.status === 'ditindaklanjuti' && !body.petugas_id) {
+                throw badInput('petugas_id wajib diisi bila status = ditindaklanjuti')
+              }
+              if (body.status === 'ditolak') {
+                requireText(body.alasan_penolakan, 'alasan_penolakan')
+              }
+              // `laporan_update` WAJIB menyertai perubahan ini — routes
+              // meneruskan `pesan` (+ petugas/eta/alasan) ke service; service
+              // yang menulis baris update + audit_log + notifikasi dalam
+              // transaksi yang sama (P0-05). Tanpa itu, service harus menolak.
+              const laporan = await service.changeStatus({
+                userId: user.id,
+                activeRole,
+                id: params.id,
+                status: body.status,
+                pesan,
+                petugasId: body.petugas_id ?? null,
+                eta: body.eta ?? null,
+                alasanPenolakan: body.alasan_penolakan?.trim() ?? null,
+              })
+              return { data: laporan }
+            }),
+      )
+
+      // --- C103: detail + riwayat — Pelapor / Admin Jurusan / petugas ---
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status }) => {
+            const allowed: Role[] = ['mahasiswa', 'admin_jurusan', 'pengelola_fasilitas']
+            if (!allowed.includes(activeRole)) {
+              return status(403, {
+                error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh melihat detail laporan' },
+              })
+            }
+          })
+          .get(
+            '/:id',
+            {
+              params: IdParamsSchema,
+              detail: { tags: ['Pengaduan'], summary: 'C103 — Detail laporan + riwayat' },
+            },
+            async ({ user, activeRole, params }) => {
+              // Ownership/scope (pelapor vs petugas yang ditugaskan) dicek
+              // service → 404 bila di luar lingkup (bukan 403).
+              const detail = await service.getReportDetail({
+                userId: user.id,
+                activeRole,
+                id: params.id,
+              })
+              return { data: detail }
+            }),
+      )
+
+      // --- C105: tambah update — Admin Jurusan / petugas (UC-25) ---
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status }) => {
+            const allowed: Role[] = ['admin_jurusan', 'pengelola_fasilitas']
+            if (!allowed.includes(activeRole)) {
+              return status(403, {
+                error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan atau petugas yang boleh menambah update' },
+              })
+            }
+          })
+          .post(
+            '/:id/updates',
+            {
+              params: IdParamsSchema,
+              body: UpdateBodySchema,
+              detail: { tags: ['Pengaduan'], summary: 'C105 — Tambah update penanganan' },
+            },
+            async ({ user, activeRole, params, body, status }) => {
+              const pesan = requireText(body.pesan, 'pesan')
+              const { url: lampiranUrl, uploadedKey } = await resolveAttachment(body, 'laporan-updates')
+              try {
+                // Tanpa mengubah status: service menulis `laporan_update`
+                // dengan `status_baru` = status laporan saat ini.
+                const update = await service.addUpdate({
+                  userId: user.id,
+                  activeRole,
+                  id: params.id,
+                  pesan,
+                  eta: body.eta ?? null,
+                  lampiranUrl,
+                })
+                return status(201, { data: update })
+              } catch (err) {
+                await rollbackUpload(uploadedKey)
+                throw err
+              }
+            }),
+      )
+  )
+}

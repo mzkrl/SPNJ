@@ -1,0 +1,1 @@
+{"compilerOptions":{"esModuleInterop":true,"jsx":"react-jsx","lib":["ESNext","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"bundler","noEmit":true,"paths":{"@/*":["./src/*"],"@superpnj/shared":["../../packages/shared/src/index.ts"]},"skipLibCheck":true,"strict":true,"target":"ESNext","types":["vite/client","bun"]},"include":["src","vite.config.ts"]}

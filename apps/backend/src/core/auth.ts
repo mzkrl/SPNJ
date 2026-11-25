@@ -1,0 +1,123 @@
+// SuperPNJ — core/auth.ts — auth + RBAC server-side (D-2, D-3).
+// Pola: credentials + session Postgres + cookie `__Host-sid`
+// (HttpOnly; Secure; SameSite=Lax, host-only di api.<domain>, TANPA atribut Domain).
+// `active_role` ada di tabel `sessions` (server-authoritative) + endpoint
+// POST /auth/switch-role. BUKAN "Auth.js" — Auth.js adalah library Next.js dan
+// TIDAK dipakai di Elysia 2; yang dipakai adalah POLANYA, manual.
+// Hash: bcrypt cost 10 (P0-01 — DIUBAH dari cost 12, kesepakatan Claude + Gemini).
+// CSRF: cek header Origin vs allowlist APP_ORIGIN di onRequest (SameSite=Lax
+// saja tidak cukup). Fallback darurat bila frontend di *.pages.dev (cross-site):
+// Bearer di memory + refresh flow, ATAU SameSite=None (risiko Safari ITP) —
+// dan saat itu CSRF token menjadi wajib (P1-03).
+//
+// PERINGATAN PENAMAAN (kanonik vs jawaban AI): skema kanonik memakai tabel
+// `pengguna_peran` + `role_enum` (database-schema.sql) — BUKAN `user_roles`.
+// Kode di bawah memakai nama kanonik. Bila jawaban Claude/Gemini menulis
+// `user_roles`, itu nama yang sama maksudnya, beda label.
+
+import { Elysia, t } from 'elysia'
+import { getSql } from './db'
+import { env } from '../env'
+
+export type Role =
+  | 'mahasiswa'
+  | 'dosen'
+  | 'admin_jurusan'
+  | 'pengelola_fasilitas'
+  | 'pengurus_ormawa'
+  | 'panitia_event'
+  | 'super_admin'
+
+// Matriks izin (PERMS) — sumber kebenaran RBAC. Tambah izin baru = tambah baris
+// di sini + di stakeholder-mapping.md (matriks RBAC 14 objek × 7 peran).
+export const PERMS = {
+  'room.book': ['mahasiswa', 'dosen', 'pengurus_ormawa'],
+  'room.approve': ['pengelola_fasilitas', 'super_admin'],
+  'complaint.create': ['mahasiswa', 'dosen'],
+  'complaint.triage': ['pengelola_fasilitas', 'super_admin'],
+  'audit.read': ['super_admin'],
+} as const satisfies Record<string, readonly Role[]>
+export type Perm = keyof typeof PERMS
+
+export const sha256 = (s: string) => new Bun.CryptoHasher('sha256').update(s).digest('hex')
+
+/** Hash password — bcrypt cost 10 (P0-01). JANGAN cost 12, JANGAN Argon2id default 64 MiB. */
+export const hashPassword = (pw: string) => Bun.password.hash(pw, { algorithm: 'bcrypt', cost: 10 })
+export const verifyPassword = (pw: string, hash: string) => Bun.password.verify(pw, hash)
+
+/** Buat session baru + set cookie __Host-sid. Dipanggil dari handler login. */
+export async function createSession(
+  userId: string,
+  activeRole: Role,
+  opts: { ip?: string; device?: string } = {},
+) {
+  const token = crypto.randomUUID()
+  const sql = getSql()
+  await sql`
+    INSERT INTO sessions (user_id, token_hash, active_role, ip, device, expires_at)
+    VALUES (${userId}, ${sha256(token)}, ${activeRole}, ${opts.ip ?? null}, ${opts.device ?? null}, now() + interval '7 days')
+  `
+  return token
+}
+
+/** Plugin auth: derive user + active_role dari cookie. Jalan di beforeHandle (2.x). */
+export const auth = new Elysia({ name: 'auth' })
+  .derive(async ({ cookie, status }) => {
+    const token = cookie['__Host-sid']?.value as string | undefined
+    if (!token) return status(401, { error: { code: 'UNAUTHORIZED', message: 'Belum login' } })
+    const sql = getSql()
+    const [s] = await sql`
+      SELECT u.id, u.nama, u.role_aktif AS primary_role, s.active_role,
+             COALESCE(jsonb_agg(pp.role) FILTER (WHERE pp.role IS NOT NULL), '[]') AS roles
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id AND u.is_active
+      LEFT JOIN pengguna_peran pp ON pp.user_id = u.id AND pp.aktif
+      WHERE s.token_hash = ${sha256(token)}
+        AND s.expires_at > now() AND s.revoked_at IS NULL
+      GROUP BY u.id, s.active_role`
+    if (!s) return status(401, { error: { code: 'UNAUTHORIZED', message: 'Sesi tidak valid' } })
+    // active_role HARUS ada di pengguna_peran user itu — header/body tidak dipercaya.
+    if (!(s.roles as Role[]).includes(s.active_role as Role)) {
+      return status(403, { error: { code: 'FORBIDDEN', message: 'Peran tidak dimiliki' } })
+    }
+    return { user: { id: s.id as string, nama: s.nama as string }, activeRole: s.active_role as Role }
+  })
+  .as('plugin')
+
+/** Plugin RBAC: macro `can` — izin dideklarasikan di opsi route, sebelum handler. */
+export const rbac = new Elysia({ name: 'rbac' })
+  .use(auth)
+  .macro({
+    can: (perm: Perm) => ({
+      // NOTE: nama `beforeHandle` di DALAM objek macro adalah bentuk yang benar
+      // di rc.4 (berbeda dengan .beforeHandle() di instance — itu TIDAK ADA,
+      // pakai .onBeforeHandle). Bila macro bermasalah di spike E-05, fallback:
+      // factory beforeHandle requirePerm('room.book').
+      beforeHandle({ activeRole, status }: { activeRole: Role; status: (code: number, body: unknown) => unknown }) {
+        if (!(PERMS[perm] as readonly Role[]).includes(activeRole)) {
+          return status(403, { error: { code: 'FORBIDDEN', message: `Tidak punya izin: ${perm}` } })
+        }
+      },
+    }),
+  })
+  .as('plugin')
+
+/** Skema body login — dipakai route POST /auth/login (bukan di seed.ts). */
+export const LoginBody = t.Object({
+  email: t.String({ maxLength: 254 }),
+  password: t.String({ minLength: 1, maxLength: 128 }),
+})
+
+export const SwitchRoleBody = t.Object({
+  role: t.Union([
+    t.Literal('mahasiswa'),
+    t.Literal('dosen'),
+    t.Literal('admin_jurusan'),
+    t.Literal('pengelola_fasilitas'),
+    t.Literal('pengurus_ormawa'),
+    t.Literal('panitia_event'),
+    t.Literal('super_admin'),
+  ]),
+})
+
+export { env }

@@ -1,0 +1,821 @@
+// Modul E — Event (UC-34–UC-38, E01–E14) — ROUTES + validasi + RBAC SAJA.
+// Logika bisnis (kuota/waiting list, cek bentrok, validasi token, gerbang
+// `hadir` sertifikat, PDF, notifikasi) milik ./service.ts (agen lain).
+// File ini HANYA: TypeBox body/params/query, guard peran, derive user dari
+// Core, envelope OpenAPI §1.4, lalu memanggil service.*.
+//
+// KONTRAK SERVICE — NYATA (direkonsiliasi 25 Nov 2026; asumsi lama di atas
+// SUDAH DIGANTI karena service mengimplementasikan API yang berbeda).
+// Service mengembalikan camelCase; file ini memetakannya ke snake_case
+// (toSnake*) sebelum dibungkus envelope { data, meta }.
+//   Actor = { userId, nama, roles: Role[], roleAktif?, ip? } (toActor di bawah).
+//   listEvents(input: { status?, tanggalDari?, tanggalSampai?, limit?, offset?,
+//     caller: Actor | null }): Promise<EventOut[]>
+//     — draft HANYA terlihat panitia pembuatnya; status lain untuk semua login;
+//     caller null (publik) hanya publikasi/berlangsung/selesai. TANPA total —
+//     routes memakai countEvents() (WHERE yang sama) untuk meta.total.
+//   countEvents(input: tanpa limit/offset): Promise<number>.
+//   createEvent(actor, input: EventInput camelCase): Promise<EventOut>
+//     — cek bentrok bila ruangan_id diisi; bentrok -> 409 + alternatives[].
+//   getEventDetail(eventId, caller: { userId, mahasiswaId? } | null)
+//     : Promise<EventDetailOut> — termasuk kuota tersisa + registrasiSaya.
+//   updateEvent(actor, id, input: EventUpdateInput camelCase): Promise<EventOut>
+//     — hanya panitia pembuat (atau super_admin); transisi ilegal -> 422 INVALID_TRANSITION.
+//   publishEvent(actor, id): Promise<EventOut> — draft -> publikasi; cek bentrok diulang.
+//   registerForEvent(actor, eventId, mahasiswaId): Promise<{ registrasi, posisiAntrean }>
+//     — mahasiswa saja; kuota penuh -> `waiting_list` (BUKAN error, 201 tetap);
+//       sudah terdaftar (baris aktif) -> 409 DUPLICATE. mahasiswaId dari
+//       resolveMahasiswaId(userId) — diekspor service, routes tidak query sendiri.
+//   cancelRegistration(actor, eventId, mahasiswaId): Promise<{ registrasi, dipromosikan }>
+//     — terdaftar/waiting_list -> batal; kursi kosong menaikkan waiting list teratas.
+//   listRegistrations(actor, id): Promise<RegistrasiOut[]> — hanya panitia
+//     pembuat (atau super_admin); TANPA filter/paginasi — routes menyaring
+//     ?status + paginasi di-memory (paginate()).
+//   recordAttendance(input: { eventId, code, mahasiswaId, dicatatOleh: Actor,
+//     metode: 'qr_scan' | 'kode_manual_demo' }): Promise<PresensiOut>
+//     — token_qr dan kode_manual memakai SATU validasi yang sama (service):
+//       token aktif + dalam masa berlaku + registrasi `terdaftar` + event
+//       `berlangsung` (toleransi) + belum pernah hadir; scan kedua -> 409 DUPLICATE.
+//       mahasiswaId: mode self = resolveMahasiswaId(userId); mode panitia =
+//       getMahasiswaIdByRegistrasi(registrasi_id) — keduanya diekspor service.
+//   getOrCreateQrToken(actor, id): Promise<QrTokenOut> — token = kode manual 6 karakter.
+//   listMyCertificates(mahasiswaId): Promise<SertifikatOut[]> — paginasi di-memory.
+//   issueCertificatesForEvent(actor, id): Promise<{ diterbitkan, sudahAda, gagal }>
+//     — hanya untuk registrasi `hadir` yang belum punya sertifikat; gerbang `hadir`
+//       ditegakkan service (+ trigger DB); bukan `hadir` -> 422 INVALID_TRANSITION.
+//   getCertificateDownload(actor, sertifikatId): Promise<{ key, filename, mime }>
+//     — hanya pemilik / panitia pembuat (atau super_admin); di luar itu -> 404.
+//     Routes men-stream via streamFromMinio() (core/upload.ts).
+//   getEventRecap(actor, id): Promise<EventRecap> + buildRecapCsv(recap): string.
+//   verifyCertificatePublic(kode): Promise<{ namaPeserta, namaEvent, valid: true }>
+//     — TANPA login; kode tidak ada -> 404 yang sama; TIDAK PERNAH berisi NIM/email.
+//   resolveMahasiswaId(sql, userId) + getMahasiswaIdByRegistrasi(id) — diekspor
+//     service untuk routes (lihat atas).
+//   Semua fungsi service melempar AppError (errors.ts) dengan kode OpenAPI §1.4.
+//   GAP YANG TERSISA (bukan dibangun di rekonsiliasi ini):
+//   - Idempotency-Key E02/E06/E12 TIDAK ditegakkan service (tidak ada tabel
+//     idempotency_keys): header diterima lalu diabaikan. E06 aman karena UNIQUE
+//     registrasi (klik ganda -> 409 DUPLICATE, bukan baris kedua); E12 idempotent
+//     karena melewati yang sudah terbit; E02 double-create MEMBUAT dua draft.
+//     Bila Lead mau, tambahkan store idempotency di Sprint 1.
+//   - E01/E08/E11 memakai paginasi di-memory (E08/E11) atau limit/offset +
+//     count di SQL (E01/publik) — cukup untuk skala demo/seed.
+//
+//// Elysia 2 (2.0.0-rc.4) SAJA: hook prefix `on*`, derive, `.as('plugin')`,
+// urutan route (path, hook, handler). Guard memakai schema 'merge' — di rc.4
+// nilai 'standalone' (1.x) TIDAK VALID dan melempar saat startup; runtime
+// rc.4 sendiri memetakan "1.x 'standalone' is 'merge'" (utils.mjs hookToGuard).
+//
+// PENYIMPANGAN DARI OPENAPI §2.6 (disengaja, beralasan — mohon konfirmasi Lead):
+//   1. E09 presensi: tabel §2.6 menulis peran "Panitia Event" saja, TETAPI body
+//      OpenAPI §3 memuat `registrasi_id` ("bila kode_manual dipakai, sebutkan
+//      registrasi yang dipresensi") DAN panduan §2i butir 1(b)/UC-36 menetapkan
+//      peserta memindai QR dengan HP-nya sendiri lalu POST "Konfirmasi Hadir"
+//      dengan cookie-nya sendiri. Tanpa peran mahasiswa, alur demo utama itu
+//      mustahil (token tidak membawa identitas peserta). Maka E09 mengizinkan
+//      mahasiswa + panitia_event + super_admin; service menegakkan: mahasiswa
+//      hanya registrasi miliknya, panitia wajib registrasi_id. Satu baris
+//      (PRESENSI_ROLES) untuk mengencangkan kembali bila Lead memutuskan lain.
+//   2. E13 unduh: OpenAPI §3 menulis respons JSON { data: Sertifikat }, TETAPI
+//      panduan §2i butir 5 menetapkan "unduhan lewat streaming backend (§2h)".
+//      Route ini men-stream PDF (application/pdf + content-disposition).
+//      Bila Lead mau JSON file_url, ganti satu handler ini.
+//   3. Validasi Elysia (ValidationError) dipetakan app.ts global onError ke
+//      400 VALIDATION_ERROR (OpenAPI §1.4; diluruskan rekonsiliasi
+//      25 Nov 2026 — sebelumnya 422).
+//   4. Prefix plugin LAMA '/api/v1/event' (tunggal, stub) DIPERBAIKI menjadi
+//      '/api/v1/events' (jamak, sesuai OpenAPI). E11/E13 tinggal di plugin
+//      '/api/v1/sertifikat', verifikasi publik + daftar publik di plugin
+//      '/api/v1' — semuanya digabung di index.ts modul ini (app.ts tak berubah).
+
+import { Elysia, t } from 'elysia'
+import { auth, type Role } from '../../core/auth'
+import { getSql } from '../../core/db'
+import { streamFromMinio } from '../../core/upload'
+import { AppError, forbidden, notFound } from '../../errors'
+import * as eventService from './service'
+import type {
+  Actor,
+  EventDetailOut,
+  EventOut,
+  EventRecap,
+  IssueCertificatesResult,
+  PresensiOut,
+  QrTokenOut,
+  RegistrasiOut,
+  SertifikatOut,
+} from './service'
+
+// ---------------------------------------------------------------------------
+// Tipe kontrak (dipakai service.ts juga — import type dari sini, bukan sebaliknya)
+// ---------------------------------------------------------------------------
+
+/** Konteks pemanggil yang diteruskan ke setiap fungsi service. */
+// ---------------------------------------------------------------------------
+// Peran per endpoint (OpenAPI §2.6 + fondasi §3 — Super Admin `*` pada event)
+// ---------------------------------------------------------------------------
+
+/** Semua peran yang sudah login. */
+const ALL_ROLES: readonly Role[] = [
+  'mahasiswa',
+  'dosen',
+  'admin_jurusan',
+  'pengelola_fasilitas',
+  'pengurus_ormawa',
+  'panitia_event',
+  'super_admin',
+]
+
+/** Panitia Event (+ Super Admin). Kepemilikan "pembuat event" dicek service (lapis 2). */
+const PANITIA_ROLES: readonly Role[] = ['panitia_event', 'super_admin']
+
+/** Mahasiswa saja (endpoint "milik saya" — super_admin tidak punya baris mahasiswa). */
+const MAHASISWA_ROLES: readonly Role[] = ['mahasiswa']
+
+/** E09 presensi — lihat PENYIMPANGAN 1 di header: mahasiswa (self check-in
+ *  via /attend) + panitia (mencatat untuk peserta, wajib registrasi_id). */
+const PRESENSI_ROLES: readonly Role[] = ['mahasiswa', 'panitia_event', 'super_admin']
+
+/** E13 unduh — pemilik sertifikat (mahasiswa) / panitia pembuat / super_admin. */
+const SERTIFIKAT_READ_ROLES: readonly Role[] = ['mahasiswa', 'panitia_event', 'super_admin']
+
+// ---------------------------------------------------------------------------
+// Rate limit — fallback in-memory sampai spike S-4 (elysia-rate-limit) lolos.
+// Core yang menggantinya nanti; routes ini TIDAK menambah dependensi.
+// Batas: OpenAPI §5.4 — publik 60/menit/IP; presensi 30/menit per pengguna.
+// ---------------------------------------------------------------------------
+
+interface RateWindow {
+  count: number
+  resetAt: number
+}
+
+const rateWindows = new Map<string, RateWindow>()
+
+function takeFromWindow(
+  key: string,
+  limit: number,
+  windowMs: number,
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now()
+  if (rateWindows.size > 5000) {
+    for (const [k, w] of rateWindows) if (now >= w.resetAt) rateWindows.delete(k)
+  }
+  const w = rateWindows.get(key)
+  if (!w || now >= w.resetAt) {
+    rateWindows.set(key, { count: 1, resetAt: now + windowMs })
+    return { allowed: true, retryAfterSec: 0 }
+  }
+  if (w.count >= limit) {
+    return { allowed: false, retryAfterSec: Math.ceil((w.resetAt - now) / 1000) }
+  }
+  w.count += 1
+  return { allowed: true, retryAfterSec: 0 }
+}
+
+/** IP klien: CF-Connecting-IP > X-Real-IP > X-Forwarded-For pertama (spike S-4). */
+function clientIp(request: Request): string {
+  const cf = request.headers.get('cf-connecting-ip')
+  if (cf) return cf.trim()
+  const real = request.headers.get('x-real-ip')
+  if (real) return real.trim()
+  const fwd = request.headers.get('x-forwarded-for')
+  if (fwd) return fwd.split(',')[0]?.trim() || 'unknown'
+  return 'unknown'
+}
+
+/** request_id yang sudah dipasang onRequest global di app.ts (header x-request-id). */
+function requestIdOf(request: Request): string {
+  return (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+}
+
+// ---------------------------------------------------------------------------
+// Helper kecil
+// ---------------------------------------------------------------------------
+
+/** Derive auth Core menjamin user + activeRole (atau 401 duluan); ini pengaman + pengetik.
+ * Bentuk yang dikembalikan = `Actor` service (bukan ActorCtx lama):
+ * service memakai `actor.roles` + `actor.roleAktif` (isSuperAdmin,
+ * assertEventOwnerOrAdmin, audit). */
+function toActor(user: unknown, activeRole: unknown): Actor {
+  const u = user as { id?: string; nama?: string } | undefined
+  if (!u?.id || typeof activeRole !== 'string') {
+    throw new AppError(401, 'UNAUTHORIZED', 'Belum login')
+  }
+  const role = activeRole as Role
+  return { userId: u.id, nama: u.nama ?? null, roles: [role], roleAktif: role }
+}
+
+/** mahasiswa.id milik user yang login (E06/E07/E09/E11). Tanpa baris
+ * mahasiswa -> 404 (jangan dibedakan: tidak membocorkan keberadaan data). */
+async function mahasiswaIdOf(userId: string): Promise<string> {
+  const id = await eventService.resolveMahasiswaId(getSql(), userId)
+  if (!id) throw notFound('Data mahasiswa')
+  return id
+}
+
+function pageMeta(total: number, page: number, perPage: number) {
+  return { page, per_page: perPage, total, total_pages: Math.max(1, Math.ceil(total / perPage)) }
+}
+
+/** Paginasi di-memory untuk list yang service-nya mengembalikan array penuh
+ * (E08 listRegistrations, E11 listMyCertificates — service tanpa limit/offset).
+ * E01 + daftar publik memakai limit/offset + countEvents di SQL (bukan ini). */
+function paginate<T>(items: T[], page: number, perPage: number): { data: T[]; meta: { page: number; per_page: number; total: number; total_pages: number } } {
+  const total = items.length
+  const start = (page - 1) * perPage
+  return { data: items.slice(start, start + perPage), meta: pageMeta(total, page, perPage) }
+}
+
+// --- Snake_case KELUAR (kontrak OpenAPI §3) ---------------------------------
+// Service mengembalikan camelCase (jamMulai, kodeVerifikasi, ...); HTTP API
+// memakai snake_case (test menegaskan `jam_mulai`, `kode_verifikasi`,
+// `event_id`, `registered_at`). Pemetaan di sini, satu tempat.
+function toSnakeEvent(e: EventOut) {
+  return {
+    id: e.id, judul: e.judul, deskripsi: e.deskripsi,
+    poster_url: e.posterUrl, penyelenggara_id: e.penyelenggaraId,
+    ruangan_id: e.ruanganId, lokasi_teks: e.lokasiTeks, tanggal: e.tanggal,
+    jam_mulai: e.jamMulai, jam_selesai: e.jamSelesai, kuota: e.kuota,
+    status: e.status, terdaftar: e.terdaftar, hadir: e.hadir,
+    waiting_list: e.waitingList, sisa_kuota: e.sisaKuota,
+    created_at: e.createdAt, updated_at: e.updatedAt,
+  }
+}
+function toSnakeEventDetail(e: EventDetailOut) {
+  return { ...toSnakeEvent(e), registrasi_saya: e.registrasiSaya }
+}
+function toSnakeRegistrasi(r: RegistrasiOut) {
+  return {
+    id: r.id, event_id: r.eventId, mahasiswa_id: r.mahasiswaId,
+    nama_peserta: r.namaPeserta, status: r.status,
+    registered_at: r.registeredAt, posisi_antrean: r.posisiAntrean,
+  }
+}
+function toSnakeSertifikat(c: SertifikatOut) {
+  return {
+    id: c.id, registrasi_id: c.registrasiId, event_id: c.eventId,
+    kode_verifikasi: c.kodeVerifikasi, file_url: c.fileUrl,
+    nama_peserta: c.namaPeserta, nama_event: c.namaEvent,
+    diterbitkan_at: c.diterbitkanAt,
+  }
+}
+function toSnakeQrToken(q: QrTokenOut) {
+  return {
+    id: q.id, event_id: q.eventId, token: q.token,
+    berlaku_dari: q.berlakuDari, berlaku_sampai: q.berlakuSampai, status: q.status,
+  }
+}
+function toSnakePresensi(p: PresensiOut) {
+  return {
+    id: p.id, registrasi_id: p.registrasiId, event_id: p.eventId,
+    mahasiswa_id: p.mahasiswaId, metode: p.metode, waktu_scan: p.waktuScan,
+  }
+}
+function toSnakeRekap(r: EventRecap) {
+  return {
+    event_id: r.eventId, judul: r.judul, kuota: r.kuota,
+    terdaftar: r.terdaftar, hadir: r.hadir, waiting_list: r.waitingList,
+    batal: r.batal, sisa_kuota: r.sisaKuota, sertifikat_terbit: r.sertifikatTerbit,
+    pendaftar: r.pendaftar.map((x) => ({
+      registrasi_id: x.registrasiId, nama_peserta: x.namaPeserta,
+      status: x.status, registered_at: x.registeredAt,
+    })),
+    sertifikat: r.sertifikat.map((x) => ({
+      id: x.id, nama_peserta: x.namaPeserta, kode_verifikasi: x.kodeVerifikasi,
+      diterbitkan_at: x.diterbitkanAt,
+    })),
+  }
+}
+function toSnakeIssueResult(r: IssueCertificatesResult) {
+  return {
+    diterbitkan: r.diterbitkan.map(toSnakeSertifikat),
+    sudah_ada: r.sudahAda,
+    gagal: r.gagal.map((g) => ({ registrasi_id: g.registrasiId, error: g.error })),
+  }
+}
+
+/** Kode manual 6 karakter, tanpa huruf ambigu 0/O/1/I/L (§2i butir 7). */
+const KODE_MANUAL_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/
+
+// ---------------------------------------------------------------------------
+// Skema TypeBox (OpenAPI §3 + fondasi §1.3.5 + database-schema.sql)
+// ---------------------------------------------------------------------------
+
+const Uuid = t.String({ format: 'uuid' })
+const DateStr = t.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' }) // YYYY-MM-DD
+const TimeStr = t.String({ pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }) // HH:mm
+
+const EventStatus = t.Union([
+  t.Literal('draft'),
+  t.Literal('publikasi'),
+  t.Literal('berlangsung'),
+  t.Literal('selesai'),
+  t.Literal('dibatalkan'),
+])
+
+const RegistrasiStatus = t.Union([
+  t.Literal('terdaftar'),
+  t.Literal('waiting_list'),
+  t.Literal('batal'),
+  t.Literal('hadir'),
+])
+
+const IdParams = t.Object({ id: Uuid })
+
+const PaginationQuery = t.Object({
+  page: t.Optional(t.Integer({ minimum: 1, default: 1 })),
+  // per_page > 100 DIPOTONG jadi 100 di handler (bukan error) — OpenAPI §1.5.
+  per_page: t.Optional(t.Integer({ minimum: 1, default: 20 })),
+})
+
+const ListEventsQuery = t.Object({
+  status: t.Optional(EventStatus),
+  tanggal_dari: t.Optional(DateStr),
+  tanggal_sampai: t.Optional(DateStr),
+  page: t.Optional(t.Integer({ minimum: 1, default: 1 })),
+  per_page: t.Optional(t.Integer({ minimum: 1, default: 20 })),
+})
+
+const ListPublicEventsQuery = t.Object({
+  tanggal_dari: t.Optional(DateStr),
+  tanggal_sampai: t.Optional(DateStr),
+  page: t.Optional(t.Integer({ minimum: 1, default: 1 })),
+  per_page: t.Optional(t.Integer({ minimum: 1, default: 20 })),
+})
+
+const ListRegistrationsQuery = t.Object({
+  status: t.Optional(RegistrasiStatus),
+  page: t.Optional(t.Integer({ minimum: 1, default: 1 })),
+  per_page: t.Optional(t.Integer({ minimum: 1, default: 20 })),
+})
+
+const RekapQuery = t.Object({
+  format: t.Optional(t.Union([t.Literal('json'), t.Literal('csv')])),
+})
+
+/** E02 — EventCreate (OpenAPI §3). jam_selesai > jam_mulai dicek service + CHECK DB. */
+const EventCreateBody = t.Object({
+  judul: t.String({ minLength: 1, maxLength: 300 }),
+  deskripsi: t.Optional(t.String({ maxLength: 5000 })),
+  poster_url: t.Optional(t.String({ format: 'uri', maxLength: 500 })),
+  ruangan_id: t.Optional(t.Union([Uuid, t.Null()])),
+  lokasi_teks: t.Optional(t.String({ maxLength: 300 })),
+  tanggal: DateStr,
+  jam_mulai: TimeStr,
+  jam_selesai: TimeStr,
+  kuota: t.Integer({ minimum: 1, maximum: 10000 }),
+})
+
+/**
+ * E04 — ubah event (sebelum berlangsung). `status` HANYA untuk membatalkan
+ * (draft/publikasi -> dibatalkan) atau menarik kembali (publikasi -> draft);
+ * transisi lain ditolak service dengan 422 INVALID_TRANSITION. Publikasi
+ * memakai E05, bukan PATCH ini.
+ */
+const EventUpdateBody = t.Object({
+  judul: t.Optional(t.String({ minLength: 1, maxLength: 300 })),
+  deskripsi: t.Optional(t.String({ maxLength: 5000 })),
+  poster_url: t.Optional(t.String({ format: 'uri', maxLength: 500 })),
+  ruangan_id: t.Optional(t.Union([Uuid, t.Null()])),
+  lokasi_teks: t.Optional(t.String({ maxLength: 300 })),
+  tanggal: t.Optional(DateStr),
+  jam_mulai: t.Optional(TimeStr),
+  jam_selesai: t.Optional(TimeStr),
+  kuota: t.Optional(t.Integer({ minimum: 1, maximum: 10000 })),
+  status: t.Optional(t.Union([t.Literal('draft'), t.Literal('dibatalkan')])),
+})
+
+/**
+ * E09 — presensi. Isi token_qr ATAU kode_manual (salah satu wajib — dicek
+ * handler, karena TypeBox tidak menyatakan "salah satu wajib" sebersih ini).
+ * Bila keduanya diisi, token_qr diutamakan dan kode_manual diabaikan.
+ * kode_manual dinormalisasi ke UPPERCASE di handler (auto-uppercase §2i),
+ * baru divalidasi polanya — jadi huruf kecil dari klien tetap diterima.
+ * registrasi_id: wajib bila pemanggil panitia (dicek handler); bila pemanggil
+ * mahasiswa, opsional — service memakai registrasi milik sesi itu.
+ */
+const PresensiBody = t.Object({
+  token_qr: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
+  kode_manual: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
+  registrasi_id: t.Optional(Uuid),
+})
+
+// ---------------------------------------------------------------------------
+// Plugin 1 — E01–E10, E12, E14 (prefix /api/v1/events, WAJIB login)
+// ---------------------------------------------------------------------------
+
+export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/events' })
+  .use(auth)
+  // Macro guard peran lokal modul (PERMS Core belum memuat izin event, dan
+  // core/auth.ts di luar area modul ini — jadi macro didefinisikan di sini,
+  // mengikuti pola macro `can` di core/auth.ts).
+  .macro({
+    role: (roles: readonly Role[]) => ({
+      beforeHandle({ activeRole }: { activeRole: Role }) {
+        if (!roles.includes(activeRole)) {
+          throw forbidden(`peran ${activeRole} tidak berhak`)
+        }
+      },
+    }),
+  })
+  // Guard per modul, schema 'merge' (padanan rc.4 dari 'standalone' 1.x —
+  // lihat header). Route publik TIDAK ada di plugin ini (lihat publicEventRoutes).
+  .guard({ schema: 'merge' }, (app) =>
+    app
+      // E01 — daftar event. Draft hanya untuk panitianya (disaring service).
+      .get(
+        '/',
+        {
+          role: ALL_ROLES,
+          query: ListEventsQuery,
+          detail: { summary: 'Daftar event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, query }) => {
+          const actor = toActor(user, activeRole)
+          const page = query.page ?? 1
+          const perPage = Math.min(query.per_page ?? 20, 100)
+          const filter = {
+            caller: actor,
+            status: query.status,
+            tanggalDari: query.tanggal_dari,
+            tanggalSampai: query.tanggal_sampai,
+          }
+          const [items, total] = await Promise.all([
+            eventService.listEvents({ ...filter, limit: perPage, offset: (page - 1) * perPage }),
+            eventService.countEvents(filter),
+          ])
+          return { data: items.map(toSnakeEvent), meta: pageMeta(total, page, perPage) }
+        })
+      // E02 — panitia buat event (draft). 201.
+      .post(
+        '/',
+        {
+          role: PANITIA_ROLES,
+          body: EventCreateBody,
+          detail: { summary: 'Panitia buat event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, body, set }) => {
+          // Idempotency-Key diterima lalu diabaikan: service tidak punya store
+          // idempotency (GAP — lihat header). Double-create membuat dua draft.
+          const result = await eventService.createEvent(toActor(user, activeRole), {
+            judul: body.judul,
+            deskripsi: body.deskripsi ?? null,
+            posterUrl: body.poster_url ?? null,
+            ruanganId: body.ruangan_id ?? null,
+            lokasiTeks: body.lokasi_teks ?? null,
+            tanggal: body.tanggal,
+            jamMulai: body.jam_mulai,
+            jamSelesai: body.jam_selesai,
+            kuota: body.kuota,
+          })
+          set.status = 201
+          return { data: toSnakeEvent(result) }
+        })
+      // E03 — detail event + kuota tersisa + status registrasi saya.
+      .get(
+        '/:id',
+        {
+          role: ALL_ROLES,
+          params: IdParams,
+          detail: { summary: 'Detail event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params }) => {
+          const actor = toActor(user, activeRole)
+          const result = await eventService.getEventDetail(params.id, { userId: actor.userId })
+          return { data: toSnakeEventDetail(result) }
+        })
+      // E04 — ubah event (sebelum berlangsung); batalkan -> notifikasi (service).
+      .patch(
+        '/:id',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          body: EventUpdateBody,
+          detail: { summary: 'Ubah event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params, body }) => {
+          const result = await eventService.updateEvent(toActor(user, activeRole), params.id, {
+            judul: body.judul,
+            deskripsi: body.deskripsi,
+            posterUrl: body.poster_url,
+            ruanganId: body.ruangan_id,
+            lokasiTeks: body.lokasi_teks,
+            tanggal: body.tanggal,
+            jamMulai: body.jam_mulai,
+            jamSelesai: body.jam_selesai,
+            kuota: body.kuota,
+            status: body.status,
+          })
+          return { data: toSnakeEvent(result) }
+        })
+      // E05 — publish: draft -> publikasi (cek bentrok diulang service).
+      .post(
+        '/:id/publish',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Publikasikan event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params }) => {
+          const result = await eventService.publishEvent(toActor(user, activeRole), params.id)
+          return { data: toSnakeEvent(result) }
+        })
+      // E06 — registrasi. Penuh -> waiting_list OTOMATIS (201, bukan error).
+      // Idempotency-Key dianjurkan (klik ganda tidak membuat 2 baris).
+      .post(
+        '/:id/registrasi',
+        {
+          role: MAHASISWA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Daftar event (kuota / waiting list otomatis)', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params, set }) => {
+          const actor = toActor(user, activeRole)
+          // Idempotency-Key diabaikan (GAP — lihat header): aman karena UNIQUE
+          // registrasi membuat klik ganda -> 409 DUPLICATE, bukan baris kedua.
+          const mahasiswaId = await mahasiswaIdOf(actor.userId)
+          const result = await eventService.registerForEvent(actor, params.id, mahasiswaId)
+          set.status = 201
+          // Data diratakan: test E06 menegaskan d.event_id / d.status /
+          // d.registered_at LANGSUNG di data (bukan di bawah .registrasi).
+          return { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
+        })
+      // E07 — batalkan pendaftaran saya (terdaftar/waiting_list -> batal).
+      // Promosi waiting list otomatis + notifikasi dikerjakan service.
+      .delete(
+        '/:id/registrasi',
+        {
+          role: MAHASISWA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Batalkan pendaftaran saya', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params }) => {
+          const actor = toActor(user, activeRole)
+          const mahasiswaId = await mahasiswaIdOf(actor.userId)
+          const result = await eventService.cancelRegistration(actor, params.id, mahasiswaId)
+          // Data diratakan seperti E06: test menegaskan d.status = 'batal'.
+          return {
+            data: {
+              ...toSnakeRegistrasi(result.registrasi),
+              dipromosikan: result.dipromosikan
+                ? {
+                    registrasi_id: result.dipromosikan.registrasiId,
+                    mahasiswa_id: result.dipromosikan.mahasiswaId,
+                    user_id: result.dipromosikan.userId,
+                  }
+                : null,
+            },
+          }
+        })
+      // E08 — daftar pendaftar + hitung real-time (panitia pembuat).
+      .get(
+        '/:id/registrasi',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          query: ListRegistrationsQuery,
+          detail: { summary: 'Daftar pendaftar event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params, query }) => {
+          const all = await eventService.listRegistrations(toActor(user, activeRole), params.id)
+          const filtered = query.status ? all.filter((r) => r.status === query.status) : all
+          const page = query.page ?? 1
+          const perPage = Math.min(query.per_page ?? 20, 100)
+          const { data, meta } = paginate(filtered.map(toSnakeRegistrasi), page, perPage)
+          return { data, meta }
+        })
+      // E09 — presensi QR / kode manual. Rate limit 30/menit per pengguna (§5.4).
+      // token_qr dan kode_manual memakai SATU validasi yang sama di service (§2i).
+      .post(
+        '/:id/presensi',
+        {
+          role: PRESENSI_ROLES,
+          params: IdParams,
+          body: PresensiBody,
+          // Rate limit SEBELUM handler (mencegah scan ganda tak sengaja).
+          beforeHandle({ user, request, set, status }) {
+            const u = user as { id?: string } | undefined
+            const check = takeFromWindow(`presensi:${u?.id ?? clientIp(request)}`, 30, 60_000)
+            if (!check.allowed) {
+              set.headers['retry-after'] = String(check.retryAfterSec)
+              return status(429, {
+                error: {
+                  code: 'RATE_LIMITED',
+                  message: 'Terlalu banyak presensi, coba lagi sebentar.',
+                  request_id: requestIdOf(request),
+                },
+              })
+            }
+          },
+          detail: { summary: 'Presensi QR / kode manual', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params, body }) => {
+          const actor = toActor(user, activeRole)
+          const tokenQr = body.token_qr?.trim() || undefined
+          // token_qr diutamakan bila keduanya diisi; kode_manual hanya dipakai bila tanpa token.
+          const kodeManual = !tokenQr ? body.kode_manual?.trim().toUpperCase() || undefined : undefined
+          if (!tokenQr && !kodeManual) {
+            throw new AppError(400, 'VALIDATION_ERROR', 'Isi token_qr atau kode_manual')
+          }
+          if (kodeManual && !KODE_MANUAL_RE.test(kodeManual)) {
+            throw new AppError(
+              400,
+              'VALIDATION_ERROR',
+              'kode_manual harus 6 karakter alfanumerik tanpa 0/O/1/I/L',
+            )
+          }
+          if (
+            (actor.roleAktif === 'panitia_event' || actor.roleAktif === 'super_admin') &&
+            !body.registrasi_id
+          ) {
+            throw new AppError(
+              400,
+              'VALIDATION_ERROR',
+              'registrasi_id wajib bila presensi dicatat panitia',
+            )
+          }
+          // mahasiswaId: mode self (mahasiswa) = dari sesi; mode panitia =
+          // dari registrasi_id yang wajib diisi (sudah divalidasi di atas).
+          const isPanitia = actor.roleAktif === 'panitia_event' || actor.roleAktif === 'super_admin'
+          let mahasiswaId: string
+          if (isPanitia) {
+            const byRegistrasi = await eventService.getMahasiswaIdByRegistrasi(body.registrasi_id as string)
+            if (!byRegistrasi) throw notFound('Pendaftaran')
+            mahasiswaId = byRegistrasi
+          } else {
+            mahasiswaId = await mahasiswaIdOf(actor.userId)
+          }
+          const result = await eventService.recordAttendance({
+            eventId: params.id,
+            code: (tokenQr ?? kodeManual) as string,
+            mahasiswaId,
+            dicatatOleh: actor,
+            metode: tokenQr ? 'qr_scan' : 'kode_manual_demo',
+          })
+          return { data: toSnakePresensi(result) }
+        })
+      // E10 — ambil/buat token QR event (panitia pembuat). Token + kode manual
+      // ditampilkan berdampingan di layar panitia (§2i butir 1).
+      .get(
+        '/:id/qr-token',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Ambil/buat token QR event', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params }) => {
+          const result = await eventService.getOrCreateQrToken(toActor(user, activeRole), params.id)
+          return { data: toSnakeQrToken(result) }
+        })
+      // E12 — terbitkan sertifikat untuk semua `hadir` yang belum punya
+      // sertifikat. Gerbang `hadir` ditegakkan service (+ trigger DB, §2i).
+      .post(
+        '/:id/sertifikat/terbitkan',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Terbitkan sertifikat untuk yang hadir', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params }) => {
+          // Idempotency-Key diabaikan (GAP — lihat header): aman karena
+          // terbit ulang melewati registrasi yang sudah punya sertifikat.
+          const result = await eventService.issueCertificatesForEvent(toActor(user, activeRole), params.id)
+          return { data: toSnakeIssueResult(result) }
+        })
+      // E14 — rekap Terdaftar / Hadir / Waiting List + sertifikat terbit.
+      // ?format=csv -> file CSV (Content-Disposition attachment); default JSON.
+      .get(
+        '/:id/rekap',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          query: RekapQuery,
+          detail: { summary: 'Rekap event (+ export CSV)', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params, query }) => {
+          const actor = toActor(user, activeRole)
+          const recap = await eventService.getEventRecap(actor, params.id)
+          if (query.format === 'csv') {
+            return new Response(eventService.buildRecapCsv(recap), {
+              headers: {
+                'content-type': 'text/csv; charset=utf-8',
+                'content-disposition': `attachment; filename="rekap-${params.id}.csv"`,
+                'cache-control': 'private, no-store',
+              },
+            })
+          }
+          return { data: toSnakeRekap(recap) }
+        }),
+  )
+  .as('plugin')
+
+// ---------------------------------------------------------------------------
+// Plugin 2 — E11 + E13 (prefix /api/v1/sertifikat, WAJIB login)
+// ---------------------------------------------------------------------------
+
+export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: '/api/v1/sertifikat' })
+  .use(auth)
+  .macro({
+    role: (roles: readonly Role[]) => ({
+      beforeHandle({ activeRole }: { activeRole: Role }) {
+        if (!roles.includes(activeRole)) {
+          throw forbidden(`peran ${activeRole} tidak berhak`)
+        }
+      },
+    }),
+  })
+  .guard({ schema: 'merge' }, (app) =>
+    app
+      // E11 — sertifikat saya (yang sudah terbit).
+      .get(
+        '/me',
+        {
+          role: MAHASISWA_ROLES,
+          query: PaginationQuery,
+          detail: { summary: 'Sertifikat saya', tags: ['Event'] },
+        },
+        async ({ user, activeRole, query }) => {
+          const actor = toActor(user, activeRole)
+          const mahasiswaId = await mahasiswaIdOf(actor.userId)
+          const all = await eventService.listMyCertificates(mahasiswaId)
+          const page = query.page ?? 1
+          const perPage = Math.min(query.per_page ?? 20, 100)
+          const { data, meta } = paginate(all.map(toSnakeSertifikat), page, perPage)
+          return { data, meta }
+        })
+      // E13 — unduh PDF sertifikat (streaming backend, §2i butir 5).
+      // Hanya pemilik / panitia pembuat; di luar itu service 404 (tanpa beda).
+      .get(
+        '/:id/unduh',
+        {
+          role: SERTIFIKAT_READ_ROLES,
+          params: IdParams,
+          detail: { summary: 'Unduh PDF sertifikat', tags: ['Event'] },
+        },
+        async ({ user, activeRole, params }) => {
+          const dl = await eventService.getCertificateDownload(toActor(user, activeRole), params.id)
+          return streamFromMinio(dl.key, dl.mime, dl.filename)
+        }),
+  )
+  .as('plugin')
+
+// ---------------------------------------------------------------------------
+// Plugin 3 — publik, TANPA login (prefix /api/v1)
+// UC-06 verifikasi sertifikat + daftar event publik (OpenAPI §1/§9).
+// Rate limit 60/menit/IP (§5.4) + 404 yang sama untuk kode tak dikenal.
+// SENGAJA tanpa .use(auth): derive auth akan 401 bila tanpa cookie.
+// ---------------------------------------------------------------------------
+
+export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/api/v1' })
+  // Rate limit publik untuk SEMUA route plugin ini (60/menit/IP).
+  .onBeforeHandle(({ request, set, status }) => {
+    const check = takeFromWindow(`publik:${clientIp(request)}`, 60, 60_000)
+    if (!check.allowed) {
+      set.headers['retry-after'] = String(check.retryAfterSec)
+      return status(429, {
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Terlalu banyak permintaan, coba lagi sebentar.',
+          request_id: requestIdOf(request),
+        },
+      })
+    }
+  })
+  .guard({ schema: 'merge' }, (app) =>
+    app
+      // Daftar event publik — hanya publikasi/berlangsung/selesai, tanpa data pendaftar.
+      .get(
+        '/public/events',
+        {
+          query: ListPublicEventsQuery,
+          detail: { summary: 'Daftar event publik (tanpa login)', tags: ['Publik'] },
+        },
+        async ({ query }) => {
+          const page = query.page ?? 1
+          const perPage = Math.min(query.per_page ?? 20, 100)
+          const filter = {
+            caller: null,
+            tanggalDari: query.tanggal_dari,
+            tanggalSampai: query.tanggal_sampai,
+          }
+          const [items, total] = await Promise.all([
+            eventService.listEvents({ ...filter, limit: perPage, offset: (page - 1) * perPage }),
+            eventService.countEvents(filter),
+          ])
+          return { data: items.map(toSnakeEvent), meta: pageMeta(total, page, perPage) }
+        })
+      // UC-06 — verifikasi sertifikat publik. Hanya nama peserta + nama event
+      // + status valid; TANPA NIM/email. Kode salah/cabut -> 404 yang sama (service).
+      .get(
+        '/verify/certificate/:kode',
+        {
+          params: t.Object({ kode: t.String({ minLength: 1, maxLength: 50 }) }),
+          detail: { summary: 'Verifikasi sertifikat (publik, tanpa login)', tags: ['Publik'] },
+        },
+        async ({ params }) => {
+          const v = await eventService.verifyCertificatePublic(params.kode.trim().toUpperCase())
+          return { data: { nama_peserta: v.namaPeserta, nama_event: v.namaEvent, valid: v.valid } }
+        }),
+  )
+  .as('plugin')

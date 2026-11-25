@@ -1,0 +1,22 @@
+# Secrets & env
+.env
+.env.local
+.env.*.local
+
+# Deps & build
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Bun
+# bun.lock DI-COMMIT (pin exact semua versi — panduan §2a). Jangan ignore.
+# (Bun 1.4.4 menulis lockfile teks `bun.lock`, bukan biner `bun.lockb`.)
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Uploads lokal (jangan commit file demo)
+uploads/

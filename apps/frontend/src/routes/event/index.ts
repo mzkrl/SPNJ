@@ -1,0 +1,11 @@
+// SuperPNJ — routes/event/index.ts — barrel Modul E (E01–E14 + UC-06).
+export { default as EventList } from './EventList'
+export { default as EventDetail } from './EventDetail'
+export { default as EventCreate } from './EventCreate'
+export { default as MyRegistrations } from './MyRegistrations'
+export { default as MyCertificates } from './MyCertificates'
+export { default as OrganizerDashboard } from './OrganizerDashboard'
+export { default as VerifyCertificate } from './VerifyCertificate'
+export { eventApi } from './api'
+export * from './types'
+export * from './helpers'

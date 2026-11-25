@@ -1,0 +1,185 @@
+// SuperPNJ — src/core/auth/index.ts — plugin route auth (C01, C02, C04, C05).
+// Elysia 2 SAJA: on* hooks, derive, 'plugin', urutan (path, hook, handler).
+// OpenAPI C03 (refresh) SENGAJA TIDAK ADA — D-9: session stateful cookie
+// tidak butuh refresh token; rotasi token_hash saja.
+//
+// ✅ DITUTUP rekonsiliasi 25 Nov 2026: writeAudit() di core/audit.ts kini
+//    INSERT ke kolom audit_log kanonik persis (aktor_id, aksi, entitas,
+//    entitas_id, modul, sebelum, sesudah, ip_address, user_agent). Audit di
+//    bawah ini TETAP best-effort (try/catch + log warn) dan TIDAK di dalam
+//    transaksi yang sama dengan mutasi login — alasannya kini BUKAN kolom yang
+//    salah, melainkan: audit yang gagal tidak boleh membatalkan login itu
+//    sendiri (login adalah gerbang masuk; audit login yang hilang lebih baik
+//    daripada login yang gagal). LOGIN_SUCCESS / LOGIN_FAILED / ROLE_SWITCHED
+//    tetap dipanggil lewat interface core/audit.ts (panduan §2e). Sisa
+//    penyimpangan skema: aktor_id/entitas_id masih NOT NULL + FK — aktor NULL
+//    (LOGIN_FAILED) gagal tulis sampai pemilik skema merevisi (lihat D5 di
+//    academic.contract.test.ts).
+//
+// Cookie: __Host-sid — HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=86400,
+// host-only di api.<domain> (JANGAN set atribut Domain — prefix __Host-
+// melarangnya). Secure SELALU true: TLS diterminasi Caddy di depan backend;
+// bila TLS belum jalan, jangan bagikan link demo publik (P0-13).
+// CSRF: SameSite=Lax saja tidak cukup — POST di plugin ini dicek Origin vs
+// allowlist APP_ORIGIN di onBeforeHandle (D-2). Bila APP_ORIGIN kosong,
+// cek dilewati (mode dev).
+//
+// Derive session: SCOPE `plugin` di dalam grup terlindung (bukan `global`):
+// derive global akan menjalankan query session di SEMUA route aplikasi
+// (termasuk /health dan seed-reset) dan berisiko short-circuit 401 di route
+// publik. Di dalam plugin ini derive berlaku untuk semua route terlindung.
+// (rc.4: `.derive({ as: 'scoped' })` deprecated — scope dilewat sebagai
+// argumen pertama, dan 'scoped' kini bernama 'plugin'.)
+
+import { Elysia } from 'elysia'
+import { env } from '../../env'
+import { AppError } from '../../errors'
+import { log } from '../logger'
+import { getSql } from '../db'
+import { writeAudit } from '../audit'
+import { LoginBody, SwitchRoleBody } from '../auth'
+import { pgStore } from './session'
+import { SESSION_MAX_AGE_SECONDS, login, logout, me, resolveSession, switchRole } from './service'
+import type { AuditSink, AuthStore, Role } from './types'
+
+/** Sink audit produksi — lewat core/audit.ts (satu-satunya penulis audit_log).
+ *  Best-effort: kegagalan dicatat ke log, tidak dilempar ke pemanggil. */
+export const pgAuditSink: AuditSink = {
+  async write(action, entry) {
+    try {
+      await writeAudit(getSql() as never, {
+        actorId: entry.actorId,
+        actorName: entry.actorName,
+        actorRole: entry.actorRole,
+        action,
+        entityType: 'auth',
+        entityId: entry.entityId,
+        ip: entry.ip,
+      })
+    } catch (err) {
+      log('warn', 'audit write failed (auth)', {
+        module: 'auth',
+        route: 'audit',
+        error_code: 'AUDIT_WRITE_FAILED',
+        action,
+        message: err instanceof Error ? err.message : String(err),
+      })
+    }
+  },
+}
+
+export interface AuthPluginOptions {
+  store?: AuthStore
+  audit?: AuditSink
+  /** Allowlist Origin CSRF. Default: env.appOrigin. Kosong = cek dimatikan. */
+  appOrigin?: string
+}
+
+/** IP klien di belakang Caddy: CF-Connecting-IP > X-Real-IP > X-Forwarded-For. */
+function clientIp(request: Request): string | null {
+  const h = request.headers
+  return (
+    h.get('cf-connecting-ip') ??
+    h.get('x-real-ip') ??
+    h.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    null
+  )
+}
+
+/** Device: User-Agent, dipotong 255 karakter (batas kolom sessions.device). */
+function clientDevice(request: Request): string | null {
+  const ua = request.headers.get('user-agent')
+  return ua ? ua.slice(0, 255) : null
+}
+
+const SESSION_COOKIE = '__Host-sid'
+
+export function createAuthPlugin(opts: AuthPluginOptions = {}) {
+  const store = opts.store ?? pgStore
+  const audit = opts.audit ?? pgAuditSink
+  const appOrigin = opts.appOrigin ?? env.appOrigin
+
+  return new Elysia({ name: 'auth-routes', prefix: '/api/v1/auth' })
+    // CSRF (D-2): tolak POST yang Origin-nya tidak ada di allowlist.
+    .onBeforeHandle(({ request, status }) => {
+      if (request.method !== 'POST' || !appOrigin) return
+      const origin = request.headers.get('origin')
+      if (origin && origin !== appOrigin) {
+        return status(403, {
+          error: { code: 'FORBIDDEN', message: 'Origin tidak diizinkan' },
+        })
+      }
+    })
+    // C01 — login (publik). Rotasi session + cookie __Host-sid.
+    .post(
+      '/login',
+      { body: LoginBody },
+      async ({ body, cookie, request, set }) => {
+        try {
+          const result = await login(store, audit, {
+            email: body.email,
+            password: body.password,
+            ip: clientIp(request),
+            device: clientDevice(request),
+          })
+          cookie[SESSION_COOKIE].set({
+            value: result.token,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'lax',
+            path: '/',
+            maxAge: SESSION_MAX_AGE_SECONDS,
+          })
+          // Token TIDAK PERNAH dikembalikan di body (HttpOnly — D-2).
+          return {
+            user: result.user,
+            role_aktif: result.activeRole,
+            roles: result.roles,
+          }
+        } catch (err) {
+          if (err instanceof AppError && err.status === 429) {
+            set.headers['retry-after'] = '900' // lockout 15 menit (A-03)
+          }
+          throw err
+        }
+      },
+    )
+    // C02 — logout (A-06): cabut session di DB + bersihkan cookie.
+    .post('/logout', async ({ cookie }) => {
+      const token = cookie[SESSION_COOKIE]?.value as string | undefined
+      await logout(store, token)
+      cookie[SESSION_COOKIE].set({
+        value: '',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 0,
+      })
+      return { ok: true }
+    })
+    // --- Route terlindung: derive session dari cookie (scoped). ---
+    .group('', (app) =>
+      app
+        .derive('plugin', async ({ cookie }) => {
+          const token = cookie[SESSION_COOKIE]?.value as string | undefined
+          return { session: await resolveSession(store, token) }
+        })
+        // C04 — profil + peran aktif + daftar peran yang dimiliki.
+        .get('/me', ({ session }) => me(session))
+        // C05 — ganti peran aktif (hanya ke peran yang dimiliki).
+        .post(
+          '/switch-role',
+          { body: SwitchRoleBody },
+          async ({ body, request, session }) => {
+            const res = await switchRole(store, audit, session, body.role as Role, clientIp(request))
+            return { role_aktif: res.activeRole, roles: res.roles }
+          },
+        ),
+    )
+    .as('plugin')
+}
+
+/** Instance default (store Postgres + audit core/audit.ts).
+ *  Dipasang di app.ts: `.use(authRoutes)` — SETELAH onError global. */
+export const authRoutes = createAuthPlugin()

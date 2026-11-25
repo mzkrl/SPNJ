@@ -1,0 +1,197 @@
+// SuperPNJ — src/core/auth/service.ts — logika auth + session (tanpa Elysia,
+// tanpa SQL langsung). Semua akses data lewat AuthStore (types.ts) sehingga
+// bisa dites dengan fake in-memory.
+//
+// Aturan yang ditegakkan di sini (panduan §2c, security.md §2a A-01–A-07):
+// - bcrypt cost 10 (P0-01, DIUBAH dari cost 12). Verify via Bun.password.
+// - Pesan 401 GENERIK + sama persis untuk "email tidak ada" dan "password
+//   salah" (A-03): bila email tidak ada, tetap jalankan SATU kali verify
+//   terhadap DUMMY_HASH supaya waktu respons tidak membocorkan keberadaan email.
+// - Rotasi session saat login berhasil (A-05): session lama dihapus store.
+// - Lockout A-03: 5× gagal berturut-turut -> kunci 15 menit -> 429.
+// - Switch-role hanya ke peran yang dimiliki (A-07) -> bila tidak, 403
+//   FORBIDDEN. Peran aktif TIDAK PERNAH diambil dari header/body.
+// - Session 24 jam (A-05). TIDAK ADA JWT stateless, TIDAK ADA refresh token
+//   (D-9: refresh_token_hash tidak perlu — rotasi token_hash saja).
+// - Audit LOGIN_SUCCESS / LOGIN_FAILED / ROLE_SWITCHED ditulis best-effort
+//   lewat AuditSink — kegagalan audit tidak menggagalkan login (lihat index.ts).
+
+import { AppError } from '../../errors'
+import { sha256Hex } from '../../lib/crypto'
+import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext } from './types'
+
+export const SESSION_MAX_AGE_SECONDS = 86400 // 24 jam (A-05)
+export const MAX_FAILED_LOGINS = 5 // A-03
+export const LOCKOUT_MINUTES = 15 // A-03
+
+// Hash bcrypt cost 10 dari password acak yang TIDAK PERNAH dipakai / diketahui
+// siapa pun (dibangkitkan sekali saat penulisan modul). BUKAN secret —
+// plaintext-nya tidak ada yang tahu dan tidak ada akun yang memakainya.
+// Fungsinya satu-satunya: membuat verify() gagal dalam waktu yang sama
+// seperti password salah, supaya timing tidak membocorkan email terdaftar.
+const DUMMY_HASH = '$2b$10$1wztu94mY45ZCbWBI6DPae5E5TNVDGCPXj7Ek4ctRtIA1E/04/hmS'
+
+const invalidCredentials = () =>
+  new AppError(401, 'UNAUTHORIZED', 'Email atau password salah')
+
+export interface LoginInput {
+  email: string
+  password: string
+  ip: string | null
+  device: string | null
+}
+
+export interface LoginResult {
+  token: string
+  expiresAt: Date
+  user: { id: string; nama: string; email: string }
+  activeRole: Role
+  roles: OwnedRole[]
+}
+
+/** Peran aktif default saat login: users.role_aktif bila dimiliki,
+ *  bila tidak, peran pertama yang dimiliki (pengguna_peran.aktif). */
+export function pickDefaultRole(primaryRole: Role, owned: OwnedRole[]): Role {
+  if (owned.some((r) => r.role === primaryRole)) return primaryRole
+  return owned[0]?.role ?? primaryRole
+}
+
+/** POST /api/v1/auth/login — logika penuh (dipanggil handler di index.ts). */
+export async function login(
+  store: AuthStore,
+  audit: AuditSink,
+  input: LoginInput,
+): Promise<LoginResult> {
+  const email = input.email.trim().toLowerCase()
+  const user = await store.findUserByEmail(email)
+
+  // Akun terkunci (A-03) — 429 + Retry-After ditangani handler (butuh header).
+  if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+    throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
+  }
+
+  // Verify SELALU dijalankan sekali — terhadap hash asli bila user ada,
+  // terhadap DUMMY_HASH bila tidak — supaya waktu respons sama (A-03).
+  const ok = user
+    ? await Bun.password.verify(input.password, user.passwordHash)
+    : await Bun.password.verify(input.password, DUMMY_HASH)
+
+  if (!ok || !user || !user.isActive) {
+    if (user) {
+      const res = await store.recordLoginFailure(user.id)
+      await audit
+        .write('LOGIN_FAILED', {
+          actorId: user.id,
+          actorName: user.nama,
+          actorRole: user.roleAktif,
+          entityId: user.id,
+          ip: input.ip,
+        })
+        .catch(() => {})
+      if (res.justLocked) {
+        throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
+      }
+    } else {
+      // Email tidak ada: audit tanpa actor (tidak membocorkan keberadaan).
+      await audit
+        .write('LOGIN_FAILED', {
+          actorId: null,
+          actorName: null,
+          actorRole: 'system',
+          entityId: null,
+          ip: input.ip,
+        })
+        .catch(() => {})
+    }
+    // Pesan SAMA untuk email tidak ada / password salah / akun nonaktif.
+    throw invalidCredentials()
+  }
+
+  const roles = await store.listRoles(user.id)
+  const activeRole = pickDefaultRole(user.roleAktif, roles)
+  const { token, expiresAt } = await store.createSession({
+    userId: user.id,
+    activeRole,
+    ip: input.ip,
+    device: input.device,
+    maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+  })
+  await store.recordLoginSuccess(user.id)
+  await audit
+    .write('LOGIN_SUCCESS', {
+      actorId: user.id,
+      actorName: user.nama,
+      actorRole: activeRole,
+      entityId: user.id,
+      ip: input.ip,
+    })
+    .catch(() => {})
+
+  return {
+    token,
+    expiresAt,
+    user: { id: user.id, nama: user.nama, email: user.email },
+    activeRole,
+    roles,
+  }
+}
+
+/** POST /api/v1/auth/logout — cabut session di DB (A-06). Idempotent:
+ *  token tidak dikenal pun tetap "sukses" (cookie tetap dibersihkan handler). */
+export async function logout(store: AuthStore, token: string | undefined): Promise<boolean> {
+  if (!token) return false
+  return store.revokeSessionByTokenHash(sha256Hex(token))
+}
+
+/** Resolve session dari token mentah cookie. Dipakai derive di index.ts.
+ *  401 bila token tidak ada / kedaluwarsa / dicabut; 403 FORBIDDEN
+ *  bila active_role session tidak lagi dimiliki user. */
+export async function resolveSession(store: AuthStore, token: string | undefined): Promise<SessionContext> {
+  if (!token) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Belum login')
+  }
+  const ctx = await store.findSessionByTokenHash(sha256Hex(token))
+  if (!ctx) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Sesi tidak valid')
+  }
+  if (!ctx.roles.some((r) => r.role === ctx.activeRole)) {
+    throw new AppError(403, 'FORBIDDEN', 'Peran tidak dimiliki')
+  }
+  return ctx
+}
+
+/** GET /api/v1/auth/me — profil + peran aktif + daftar peran yang dimiliki. */
+export function me(ctx: SessionContext) {
+  return {
+    user: { id: ctx.userId, nama: ctx.userNama, email: ctx.userEmail },
+    role_aktif: ctx.activeRole,
+    roles: ctx.roles,
+  }
+}
+
+/** POST /api/v1/auth/switch-role — hanya ke peran yang dimiliki (A-07). */
+export async function switchRole(
+  store: AuthStore,
+  audit: AuditSink,
+  ctx: SessionContext,
+  role: Role,
+  ip: string | null,
+): Promise<{ activeRole: Role; roles: OwnedRole[] }> {
+  if (!ctx.roles.some((r) => r.role === role)) {
+    throw new AppError(403, 'FORBIDDEN', 'Peran tidak dimiliki')
+  }
+  if (role === ctx.activeRole) {
+    return { activeRole: ctx.activeRole, roles: ctx.roles }
+  }
+  await store.updateSessionRole(ctx.sessionId, role)
+  await audit
+    .write('ROLE_SWITCHED', {
+      actorId: ctx.userId,
+      actorName: ctx.userNama,
+      actorRole: role,
+      entityId: ctx.userId,
+      ip,
+    })
+    .catch(() => {})
+  return { activeRole: role, roles: ctx.roles }
+}

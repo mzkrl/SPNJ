@@ -1,0 +1,43 @@
+# SuperPNJ — Caddyfile (Sprint 0)
+# Browser -> Caddy (:443, TLS otomatis) -> Elysia 2 (localhost:3000) -> Postgres/MinIO (localhost).
+# GANTI <domain-demo> dengan domain demo persisnya (dipegang Lead via Cloudflare).
+# DNS untuk api.<domain-demo>: DNS-only (grey cloud) supaya TLS sepenuhnya dipegang Caddy.
+# JANGAN aktifkan Cloudflare bot-fight di domain demo.
+
+api.<domain-demo> {
+	# Seed reset TIDAK PERNAH publik (SEC-09, §2g): blokir dari luar, izinkan hanya localhost.
+	# Reset dipanggil dari SSH di VPS (curl http://127.0.0.1:3000/...), bukan dari browser.
+	# Matcher /api/v1/admin/seed* mencakup /seed, /seed/ dan /seed/reset.
+	# Respons 404 kosong di sini adalah lapis luar; backend sendiri tetap
+	# mengembalikan 404 JSON-nya bila key salah — jangan andalkan satu lapis saja.
+	@seed {
+		path /api/v1/admin/seed*
+	}
+	@notLocal {
+		not remote_ip 127.0.0.1 ::1
+	}
+	respond @seed @notLocal 404
+
+	# Teruskan IP klien asli ke backend (bukan IP Caddy): generator rate limit
+	# (§2f) membaca X-Real-IP / CF-Connecting-IP — tanpa header ini semua user
+	# berbagi satu limit karena server.requestIP() hanya melihat reverse proxy.
+	reverse_proxy localhost:3000 {
+		header_up X-Real-IP {remote_host}
+	}
+
+	# Header keamanan dasar (bukan pengganti validasi server).
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# Site ini hanya dilayani via HTTPS (TLS otomatis Caddy), jadi HSTS aman.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	encode gzip
+
+	log {
+		output stdout
+		format json
+	}
+}

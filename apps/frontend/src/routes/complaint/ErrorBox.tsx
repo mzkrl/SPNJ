@@ -1,0 +1,29 @@
+// SuperPNJ — routes/complaint/ErrorBox.tsx — kotak error API.
+// Pola api/client.ts + OpenAPI §1.4: SETIAP error menampilkan error_code +
+// request_id ("Kode: req_…") agar perburuan error ≤5 menit (observabilitas).
+// (components/ui/ saat ini HANYA berisi button.tsx — belum ada Alert,
+//  jadi kotak dibuat di sini dari HTML/Tailwind polos; lihat README.md.)
+import { ApiError } from '@/api/client'
+
+export function toErrorText(err: unknown): { message: string; code?: string; requestId?: string } {
+  if (err instanceof ApiError) return { message: err.message, code: err.code, requestId: err.requestId }
+  if (err instanceof Error) return { message: err.message }
+  return { message: 'Terjadi kesalahan yang tidak diketahui.' }
+}
+
+export function ErrorBox({ error, className }: { error: unknown; className?: string }) {
+  if (!error) return null
+  const { message, code, requestId } = toErrorText(error)
+  return (
+    <div role="alert" className={`rounded-lg border border-red-200 bg-red-50 p-4 text-base text-red-800 ${className ?? ''}`}>
+      <p className="font-medium">{message}</p>
+      {(code ?? requestId) && (
+        <p className="mt-1 text-sm">
+          {code ? `Kode: ${code}` : ''}
+          {code && requestId ? ' · ' : ''}
+          {requestId ? `request_id: ${requestId}` : ''}
+        </p>
+      )}
+    </div>
+  )
+}
