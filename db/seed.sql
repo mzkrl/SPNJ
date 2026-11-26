@@ -120,6 +120,31 @@ INSERT INTO laporan_update (id, laporan_id, penulis_id, status_baru, pesan) VALU
   ('27272727-2727-4272-8272-272727272727', '24242424-2424-4242-8242-242424242424', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'diverifikasi', 'Laporan diterima dan diverifikasi. Teknisi dijadwalkan memeriksa AC besok pagi.')
 ON CONFLICT DO NOTHING;
 
+-- Modul F Perpustakaan: 8 buku demo (jumlah_tersedia = jumlah_total di awal).
+INSERT INTO buku (id, judul, penulis, penerbit, tahun_terbit, kategori, jumlah_total, jumlah_tersedia, rak) VALUES
+  ('b1000000-0000-4000-8000-000000000001', 'Pemrograman Web Modern', 'Andi Wijaya', NULL, 2023, 'teknik_informatika', 5, 5, 'Rak A-1'),
+  ('b1000000-0000-4000-8000-000000000002', 'Basis Data Relasional', 'Siti Rahma', NULL, 2022, 'teknik_informatika', 4, 4, 'Rak A-2'),
+  ('b1000000-0000-4000-8000-000000000003', 'Jaringan Komputer dan Keamanan', 'Budi Santoso', NULL, 2023, 'teknik_elektro', 3, 3, 'Rak B-1'),
+  ('b1000000-0000-4000-8000-000000000004', 'Struktur Data dan Algoritma', 'Dewi Lestari', NULL, 2021, 'teknik_informatika', 4, 4, 'Rak A-3'),
+  ('b1000000-0000-4000-8000-000000000005', 'Kalkulus untuk Teknik', 'Agus Prasetyo', NULL, 2020, 'umum', 6, 6, 'Rak C-1'),
+  ('b1000000-0000-4000-8000-000000000006', 'Akuntansi Keuangan Dasar', 'Rina Marlina', NULL, 2022, 'akuntansi', 3, 3, 'Rak D-1'),
+  ('b1000000-0000-4000-8000-000000000007', 'Manajemen Bisnis Digital', 'Joko Susilo', NULL, 2023, 'administrasi_niaga', 2, 2, 'Rak D-2'),
+  ('b1000000-0000-4000-8000-000000000008', 'Desain Grafis dan Publikasi', 'Maya Putri', NULL, 2022, 'teknik_grafika', 3, 3, 'Rak E-1')
+ON CONFLICT (id) DO NOTHING;
+
+-- 1 pinjaman aktif demo mahasiswa untuk buku pertama (jatuh tempo +14 hari).
+INSERT INTO peminjaman_buku (id, buku_id, peminjam_id, tanggal_pinjam, tanggal_jatuh_tempo, status) VALUES
+  ('b2000000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', '2026-11-26', '2026-12-10', 'dipinjam')
+ON CONFLICT (id) DO NOTHING;
+
+-- Stok buku pertama menyesuaikan pinjaman aktif di atas (5 -> 4).
+UPDATE buku SET jumlah_tersedia = 4 WHERE id = 'b1000000-0000-4000-8000-000000000001';
+
+-- 1 usulan diajukan dari mahasiswa demo.
+INSERT INTO usulan_buku (id, pengusul_id, judul, penulis, alasan, status) VALUES
+  ('b3000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'Clean Architecture', 'Robert C. Martin', 'Referensi tugas akhir', 'diajukan')
+ON CONFLICT (id) DO NOTHING;
+
 COMMIT;
 
 -- Verifikasi cepat (jalankan manual setelah seed):

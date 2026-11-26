@@ -2,6 +2,8 @@
 // Sumber kebenaran: db/database-schema.sql (29 tabel kanonik) +
 // db/migrations/002-reservations-sessions.sql (room_reservations,
 // class_sessions, sessions, login_attempts). Total 33 tabel.
+// + db/migrations/005-library.sql (buku, peminjaman_buku, usulan_buku).
+// Total 36 tabel.
 //
 // YANG TIDAK BISA DI-MIRROR DI DRIZZLE (tetap hidup di SQL migrasi):
 // - EXCLUDE USING gist di room_reservations (D-5 / panduan §2j butir 2–3):
@@ -894,3 +896,83 @@ export const loginAttempts = pgTable('login_attempts', {
   lockedUntil: timestamp('locked_until', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// ==================== MODUL F — Perpustakaan ====================
+// Mirror migrasi 005-library.sql. Kategori buku BUKAN enum Postgres
+// (kontrak: varchar(50) + CHECK) — nilai kanonik di packages/shared
+// BUKU_KATEGORI. Status peminjaman/usulan adalah enum Postgres.
+
+export const peminjamanBukuStatusEnum = pgEnum('peminjaman_buku_status_enum', [
+  'dipinjam',
+  'dikembalikan',
+  'hilang',
+])
+export const usulanBukuStatusEnum = pgEnum('usulan_buku_status_enum', ['diajukan', 'disetujui', 'ditolak'])
+
+export const buku = pgTable(
+  'buku',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    isbn: varchar('isbn', { length: 20 }).unique(),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    penulis: varchar('penulis', { length: 200 }).notNull(),
+    penerbit: varchar('penerbit', { length: 200 }),
+    tahunTerbit: smallint('tahun_terbit'),
+    kategori: varchar('kategori', { length: 50 }).notNull(),
+    jumlahTotal: integer('jumlah_total').notNull().default(1),
+    jumlahTersedia: integer('jumlah_tersedia').notNull().default(1),
+    rak: varchar('rak', { length: 50 }),
+    deskripsi: text('deskripsi'),
+    ...auditCols,
+  },
+  (t) => [
+    check('buku_kategori_chk', sql`${t.kategori} IN ('teknik_informatika', 'teknik_elektro', 'teknik_mesin', 'teknik_sipil', 'akuntansi', 'administrasi_niaga', 'teknik_grafika', 'umum')`),
+    check('buku_jumlah_total_chk', sql`${t.jumlahTotal} >= 0`),
+    check('buku_jumlah_tersedia_chk', sql`${t.jumlahTersedia} >= 0`),
+    check('buku_tersedia_le_total_chk', sql`${t.jumlahTersedia} <= ${t.jumlahTotal}`),
+    index('idx_buku_judul').on(t.judul),
+    index('idx_buku_kategori').on(t.kategori),
+  ],
+)
+
+export const peminjamanBuku = pgTable(
+  'peminjaman_buku',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    bukuId: uuid('buku_id')
+      .notNull()
+      .references(() => buku.id, { onDelete: 'restrict' }),
+    peminjamId: uuid('peminjam_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    tanggalPinjam: date('tanggal_pinjam').notNull().default(sql`CURRENT_DATE`),
+    tanggalJatuhTempo: date('tanggal_jatuh_tempo').notNull(),
+    tanggalKembali: date('tanggal_kembali'),
+    status: peminjamanBukuStatusEnum('status').notNull().default('dipinjam'),
+    ...auditCols,
+  },
+  (t) => [
+    uniqueIndex('uq_peminjaman_buku_aktif')
+      .on(t.bukuId, t.peminjamId)
+      .where(sql`status = 'dipinjam'`),
+    index('idx_peminjaman_buku_peminjam').on(t.peminjamId, t.status),
+  ],
+)
+
+export const usulanBuku = pgTable(
+  'usulan_buku',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    pengusulId: uuid('pengusul_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    penulis: varchar('penulis', { length: 200 }).notNull(),
+    alasan: text('alasan'),
+    status: usulanBukuStatusEnum('status').notNull().default('diajukan'),
+    diputuskanOleh: uuid('diputuskan_oleh').references(() => users.id, { onDelete: 'restrict' }),
+    catatanAdmin: text('catatan_admin'),
+    ...auditCols,
+  },
+  (t) => [index('idx_usulan_buku_pengusul').on(t.pengusulId, t.status)],
+)

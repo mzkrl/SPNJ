@@ -5,8 +5,9 @@
 //   Pengaduan, Event, Profil) — modul lain dari Beranda (kartu modul) atau
 //   drawer ☰. Urutan bottom nav SAMA dengan urutan sidebar.
 // - Sidebar: logo di atas, menu modul di tengah (urutan tetap: Dashboard,
-//   Kalender, Akademik, Fasilitas, Pengaduan, Organisasi, Event), pemilih
-//   peran aktif di bawah (UC-05 — ganti peran = ganti menu + scope query).
+//   Kalender, Akademik, Fasilitas, Pengaduan, Organisasi, Event,
+//   Perpustakaan, Direktori Layanan), pemilih peran aktif di bawah (UC-05 —
+//   ganti peran = ganti menu + scope query).
 // - Header: judul halaman + lonceng notifikasi + avatar + nama + peran aktif.
 // - Menu yang tidak boleh dibuka peran aktif DISEMBUNYIKAN (design-system
 //   §3.0) — daftar `roles` per item di bawah; layar penolakan akses ada di
@@ -17,8 +18,10 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
+  BookOpen,
   Building2,
   CalendarDays,
+  Globe,
   GraduationCap,
   LayoutDashboard,
   LogOut,
@@ -52,6 +55,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.complaint, label: 'Pengaduan', icon: <Megaphone aria-hidden />, bottomNav: true },
   { to: ROUTES.organization, label: 'Organisasi', icon: <Users aria-hidden /> },
   { to: ROUTES.event, label: 'Event', icon: <Sparkles aria-hidden />, bottomNav: true },
+  { to: ROUTES.library, label: 'Perpustakaan', icon: <BookOpen aria-hidden /> },
+  { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
 ]
 
 const BOTTOM_PROFILE: NavItem = {
@@ -69,6 +74,8 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.complaint]: 'Pengaduan',
   [ROUTES.organization]: 'Organisasi',
   [ROUTES.event]: 'Event',
+  [ROUTES.library]: 'Perpustakaan',
+  [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
   [ROUTES.status]: 'Status Layanan',
 }

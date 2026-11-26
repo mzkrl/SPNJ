@@ -64,6 +64,15 @@ export const ROUTES = {
   eventRegistrations: '/event/registrasi',
   eventCertificates: '/event/sertifikat',
   eventDetail: '/event/:id',
+  // Modul F — Perpustakaan (kanonik + alias Indonesia)
+  library: '/library',
+  libraryDetail: '/library/:id',
+  libraryLoans: '/library/loans',
+  perpustakaan: '/perpustakaan',
+  perpustakaanDetail: '/perpustakaan/:id',
+  perpustakaanLoans: '/perpustakaan/pinjaman',
+  // Direktori layanan (Core)
+  directory: '/layanan',
 } as const
 
 /** Isi placeholder `:param` pada path ROUTES. */
@@ -99,3 +108,6 @@ export const organisasiProkerDetail = (prokerId: string): string =>
 export const organisasiProkerProposal = (prokerId: string): string =>
   route(ROUTES.organisasiProkerProposal, { prokerId })
 export const eventDetail = (id: string): string => route(ROUTES.eventDetail, { id })
+export const libraryDetail = (id: string): string => route(ROUTES.libraryDetail, { id })
+export const perpustakaanDetail = (id: string): string =>
+  route(ROUTES.perpustakaanDetail, { id })

@@ -132,9 +132,10 @@ export const forbidden = (perm?: string) =>
 export const roomConflict = () =>
   new AppError(409, 'CONFLICT_DETECTED', 'Ruangan sudah dipakai pada slot waktu tersebut')
 
-/** Map kode error Postgres -> AppError. 23P01 = exclusion_violation (EXCLUDE USING gist). */
+/** Map kode error Postgres -> AppError. 23P01 = exclusion_violation (EXCLUDE USING gist). 23505 = unique_violation. */
 export function mapPgError(e: unknown): unknown {
   const code = (e as { code?: string })?.code
   if (code === '23P01') return roomConflict()
+  if (code === '23505') return new ConflictError('Data duplikat — sudah ada data dengan nilai yang sama')
   return e
 }

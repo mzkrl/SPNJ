@@ -98,6 +98,25 @@ const PeminjamanStatusEnum = t.Union([
   t.Literal('batal'),
 ])
 
+const BukuKategoriEnum = t.Union([
+  t.Literal('teknik_informatika'),
+  t.Literal('teknik_elektro'),
+  t.Literal('teknik_mesin'),
+  t.Literal('teknik_sipil'),
+  t.Literal('akuntansi'),
+  t.Literal('administrasi_niaga'),
+  t.Literal('teknik_grafika'),
+  t.Literal('umum'),
+])
+
+const PeminjamanBukuStatusEnum = t.Union([
+  t.Literal('dipinjam'),
+  t.Literal('dikembalikan'),
+  t.Literal('hilang'),
+])
+
+const UsulanBukuStatusEnum = t.Union([t.Literal('diajukan'), t.Literal('disetujui'), t.Literal('ditolak')])
+
 const LaporanKategoriEnum = t.Union([
   t.Literal('kerusakan_fasilitas'),
   t.Literal('kebersihan'),
@@ -233,6 +252,7 @@ export const ErrorResponse = t.Object({
 })
 
 const NullableString = t.Union([t.String(), t.Null()])
+const NullableInteger = t.Union([t.Integer(), t.Null()])
 
 // ---------------------------------------------------------------------------
 // Modul A — Akademik (snake_case keluar, mapper toSnake* di service.ts)
@@ -965,4 +985,50 @@ export const AuditRow = t.Object({
   ip_address: NullableString,
   user_agent: NullableString,
   created_at: t.Date(),
+})
+
+// ---------------------------------------------------------------------------
+// Modul F — Perpustakaan (DTO di modules/library/routes.ts)
+// ---------------------------------------------------------------------------
+
+export const Buku = t.Object({
+  id: t.String(),
+  isbn: NullableString,
+  judul: t.String(),
+  penulis: t.String(),
+  penerbit: NullableString,
+  tahun_terbit: NullableInteger,
+  kategori: BukuKategoriEnum,
+  jumlah_total: t.Integer(),
+  jumlah_tersedia: t.Integer(),
+  rak: NullableString,
+  deskripsi: NullableString,
+  created_at: t.String(),
+})
+
+export const PeminjamanBuku = t.Object({
+  id: t.String(),
+  buku_id: t.String(),
+  buku_judul: t.String(),
+  peminjam_id: t.String(),
+  peminjam_nama: t.String(),
+  tanggal_pinjam: t.String(),
+  tanggal_jatuh_tempo: t.String(),
+  tanggal_kembali: NullableString,
+  status: PeminjamanBukuStatusEnum,
+  terlambat: t.Boolean(),
+  created_at: t.String(),
+})
+
+export const UsulanBuku = t.Object({
+  id: t.String(),
+  pengusul_id: t.String(),
+  pengusul_nama: t.String(),
+  judul: t.String(),
+  penulis: t.String(),
+  alasan: NullableString,
+  status: UsulanBukuStatusEnum,
+  diputuskan_oleh: NullableString,
+  catatan_admin: NullableString,
+  created_at: t.String(),
 })

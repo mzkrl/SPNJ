@@ -20,6 +20,7 @@ import { ROUTES } from '@/lib/routes'
 import { AppShell } from '@/components/layout'
 import { ForbiddenPage, NotFoundPage } from '@/routes/ErrorPages'
 import { facilityRoutes } from '@/routes/facility/facilityRoutes'
+import { libraryRoutes } from '@/routes/library/libraryRoutes'
 
 const Login = lazy(() => import('@/routes/Login'))
 const Dashboard = lazy(() => import('@/routes/Dashboard'))
@@ -64,6 +65,9 @@ const EventCreate = lazy(() => import('@/routes/event/EventCreate'))
 const MyRegistrations = lazy(() => import('@/routes/event/MyRegistrations'))
 const MyCertificates = lazy(() => import('@/routes/event/MyCertificates'))
 const OrganizerDashboard = lazy(() => import('@/routes/event/OrganizerDashboard'))
+
+// Direktori Layanan (Core)
+const Directory = lazy(() => import('@/routes/directory/Directory'))
 
 function LoadingFallback() {
   return (
@@ -142,6 +146,12 @@ export default function App() {
                 <Route path={ROUTES.eventRegistrations} element={<MyRegistrations />} />
                 <Route path={ROUTES.eventCertificates} element={<MyCertificates />} />
                 <Route path={ROUTES.eventDetail} element={<EventDetail />} />
+
+                {/* Modul F — Perpustakaan (kanonik + alias Indonesia) */}
+                {libraryRoutes}
+
+                {/* Direktori Layanan (Core) */}
+                <Route path={ROUTES.directory} element={<Directory />} />
               </Route>
             </Route>
 

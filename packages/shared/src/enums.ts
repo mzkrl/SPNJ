@@ -107,6 +107,25 @@ export type PresensiMetode = (typeof PRESENSI_METODE)[number]
 export const QR_TOKEN_STATUS = ['aktif', 'kedaluwarsa', 'dicabut'] as const
 export type QrTokenStatus = (typeof QR_TOKEN_STATUS)[number]
 
+// --- Modul F — Perpustakaan ------------------------------------------------
+export const BUKU_KATEGORI = [
+  'teknik_informatika',
+  'teknik_elektro',
+  'teknik_mesin',
+  'teknik_sipil',
+  'akuntansi',
+  'administrasi_niaga',
+  'teknik_grafika',
+  'umum',
+] as const
+export type BukuKategori = (typeof BUKU_KATEGORI)[number]
+
+export const PEMINJAMAN_BUKU_STATUS = ['dipinjam', 'dikembalikan', 'hilang'] as const
+export type PeminjamanBukuStatus = (typeof PEMINJAMAN_BUKU_STATUS)[number]
+
+export const USULAN_BUKU_STATUS = ['diajukan', 'disetujui', 'ditolak'] as const
+export type UsulanBukuStatus = (typeof USULAN_BUKU_STATUS)[number]
+
 // --- Core: notifikasi ------------------------------------------------------
 export const NOTIFIKASI_TIPE = ['jadwal', 'tugas', 'peminjaman', 'laporan', 'proker', 'event', 'pengumuman', 'sistem'] as const
 export type NotifikasiTipe = (typeof NOTIFIKASI_TIPE)[number]

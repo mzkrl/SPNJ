@@ -124,6 +124,10 @@ const AUDIT_ROLES = [
  *   EVENT_PUBLISHED, EVENT_CANCELLED, EVENT_REGISTERED,
  *   EVENT_REGISTRATION_CANCELLED, ATTENDANCE_MARKED (presensi),
  *   CERTIFICATE_ISSUED.
+ * - Perpustakaan F: BUKU_DIPINJAM (POST /perpustakaan/pinjam),
+ *   BUKU_DIKEMBALIKAN (POST /perpustakaan/pinjaman/{id}/kembali),
+ *   BUKU_HILANG (POST /perpustakaan/pinjaman/{id}/hilang),
+ *   USULAN_BUKU_DIPUTUSKAN (PATCH /perpustakaan/usulan/{id}).
  * - Upload (G-01): FILE_UPLOADED — dicatat dalam transaksi yang sama
  *   dengan INSERT baris file/dokumentasi (bukan setelah upload ke MinIO).
  * - Admin S01: SEED_RESET — dicatat dalam transaksi reset itu sendiri
@@ -172,6 +176,10 @@ export const AUDIT_ACTIONS = [
   'EVENT_REGISTRATION_CANCELLED',
   'ATTENDANCE_MARKED',
   'CERTIFICATE_ISSUED',
+  'BUKU_DIPINJAM',
+  'BUKU_DIKEMBALIKAN',
+  'BUKU_HILANG',
+  'USULAN_BUKU_DIPUTUSKAN',
   'QR_TOKEN_CREATED',
   'QR_TOKEN_ROTATED',
   'QR_TOKEN_REVOKED',
@@ -201,6 +209,9 @@ export const AUDIT_ENTITIES = [
   'qr_token_event',
   'presensi_event',
   'sertifikat',
+  'buku',
+  'peminjaman_buku',
+  'usulan_buku',
   'file',
   'system',
 ] as const
@@ -291,6 +302,10 @@ export function modulForEntity(entity: AuditEntity): string {
     case 'presensi_event':
     case 'sertifikat':
       return 'event'
+    case 'buku':
+    case 'peminjaman_buku':
+    case 'usulan_buku':
+      return 'library'
     default:
       return 'core'
   }

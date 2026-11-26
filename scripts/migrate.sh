@@ -2,7 +2,7 @@
 # SuperPNJ — scripts/migrate.sh — jalankan skema + migrasi + seed (Sprint 0).
 # Dijalankan DI VPS (atau laptop dengan tunnel SSH — JANGAN dari internet).
 # Urutan: 001 skema kanonik (29 tabel) -> 002 reservasi/sessions ->
-# 003 login-throttle -> 004 idempotency_keys -> seed demo.
+# 003 login-throttle -> 004 idempotency_keys -> 005 library -> seed demo.
 # MIGRATION_DATABASE_URL = role superpnj_owner (migrasi saja).
 # DATABASE_URL = role superpnj_app (runtime). Keduanya dari .env (JANGAN commit).
 set -euo pipefail
@@ -20,10 +20,13 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/002-reservati
 echo "== 3/5 migrasi 003 (login-throttle) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/003-login-throttle.sql
 
-echo "== 4/5 migrasi 004 (idempotency_keys) =="
+echo "== 4/6 migrasi 004 (idempotency_keys) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/004-idempotency-keys.sql
 
-echo "== 5/5 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
+echo "== 5/6 migrasi 005 (library: buku + peminjaman_buku + usulan_buku) =="
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/005-library.sql
+
+echo "== 6/6 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
 ./scripts/seed.sh
 
 echo "== Verifikasi =="

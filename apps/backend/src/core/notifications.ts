@@ -115,6 +115,10 @@ export type DomainEvent =
   | { type: 'SertifikatTerbit'; eventId: string; judul: string; mahasiswaUserId: string; actorId: string }
   | { type: 'EventDibatalkan'; eventId: string; judul: string; alasan: string | null; actorId: string }
   | { type: 'EventJadwalBerubah'; eventId: string; judul: string; actorId: string }
+  | { type: 'BukuDipinjam'; peminjamanBukuId: string; bukuJudul: string; tanggalJatuhTempo: string; peminjamUserId: string; actorId: string }
+  | { type: 'BukuDikembalikan'; peminjamanBukuId: string; bukuJudul: string; peminjamUserId: string; actorId: string }
+  | { type: 'BukuHilang'; peminjamanBukuId: string; bukuJudul: string; peminjamUserId: string; actorId: string }
+  | { type: 'UsulanBukuDiputuskan'; usulanBukuId: string; judul: string; disetujui: boolean; pengusulUserId: string; actorId: string }
 
 // --- Resolver penerima (query di dalam tx yang sama) ------------------------
 
@@ -485,6 +489,56 @@ export async function dispatchDomainEvent(tx: Tx, event: DomainEvent): Promise<v
         tipe: 'event',
         referensiModul: 'E',
         referensiId: event.eventId,
+      })
+      return
+    }
+    // --- Modul F — Perpustakaan (tipe 'peminjaman'; referensiModul 'Core'
+    // karena notifikasi_modul_enum hanya mengenal Core/A/B/C/D/E). Tiga
+    // event pertama ditujukan KE peminjam yang adalah aktornya sendiri
+    // (tanda terima pinjam/kembali/hilang) — karena itu insertNotification
+    // dipanggil langsung, BUKAN fanOut (fanOut sengaja membuang aktor dari
+    // penerima; di sini aktor = penerima, sesuai kontrak Modul F).
+    case 'BukuDipinjam': {
+      await insertNotification(tx, {
+        userId: event.peminjamUserId,
+        judul: `Buku dipinjam: ${event.bukuJudul}`,
+        isi: `Buku dipinjam: ${event.bukuJudul} — jatuh tempo ${event.tanggalJatuhTempo}. Kembalikan sebelum tanggal itu.`,
+        tipe: 'peminjaman',
+        referensiModul: 'Core',
+        referensiId: event.peminjamanBukuId,
+      })
+      return
+    }
+    case 'BukuDikembalikan': {
+      await insertNotification(tx, {
+        userId: event.peminjamUserId,
+        judul: `Buku dikembalikan: ${event.bukuJudul}`,
+        isi: `Buku dikembalikan: ${event.bukuJudul} — terima kasih.`,
+        tipe: 'peminjaman',
+        referensiModul: 'Core',
+        referensiId: event.peminjamanBukuId,
+      })
+      return
+    }
+    case 'BukuHilang': {
+      await insertNotification(tx, {
+        userId: event.peminjamUserId,
+        judul: `Buku dinyatakan hilang: ${event.bukuJudul}`,
+        isi: `Buku dinyatakan hilang: ${event.bukuJudul} — silakan hubungi perpustakaan untuk tindak lanjut.`,
+        tipe: 'peminjaman',
+        referensiModul: 'Core',
+        referensiId: event.peminjamanBukuId,
+      })
+      return
+    }
+    case 'UsulanBukuDiputuskan': {
+      const putusan = event.disetujui ? 'disetujui' : 'ditolak'
+      await fanOut(tx, [event.pengusulUserId], event.actorId, {
+        judul: `Usulan buku ${putusan}: ${event.judul}`,
+        isi: `Usulan buku ${putusan}: ${event.judul}.`,
+        tipe: 'peminjaman',
+        referensiModul: 'Core',
+        referensiId: event.usulanBukuId,
       })
       return
     }

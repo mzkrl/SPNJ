@@ -33,12 +33,32 @@ export function bumpMetrics(status: number) {
 
 const sha = (s: string) => createHash('sha256').update(s).digest()
 
+/** Timeout per cek readiness — /ready tidak boleh hang bila DB/MinIO macet. */
+const CHECK_TIMEOUT_MS = 400
+
+/** Race janji melawan timeout; bila timeout/error -> fallback (cek = down). */
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+/** Head bucket MinIO: list 1 objek. Gagal (bucket hilang / MinIO down) -> false. */
+async function pingMinio(): Promise<boolean> {
+  const { s3 } = await import('./upload')
+  await s3.list({ maxKeys: 1 })
+  return true
+}
+
 export const health = new Elysia({ name: 'health' })
   .get('/api/v1/health', { response: { 200: HealthResponse } }, () => ({ ok: true, uptimeSec: Math.floor((Date.now() - startedAt) / 1000) }))
   .get('/api/v1/health/ready', { response: { 200: ReadinessResponse, 503: ReadinessResponse } }, async ({ status }) => {
-    const dbOk = await pingDb()
-    // MinIO ping dilakukan di Sprint 0 (S3Client head bucket) — placeholder aman:
-    const minioOk = true // TODO(E-03): ganti dengan s3 head bucket nyata
+    const [dbOk, minioOk] = await Promise.all([
+      withTimeout(pingDb().catch(() => false), CHECK_TIMEOUT_MS, false),
+      withTimeout(pingMinio().catch(() => false), CHECK_TIMEOUT_MS, false),
+    ])
     if (!dbOk || !minioOk) return status(503, { ok: false, db: dbOk ? 'ok' : 'down', minio: minioOk ? 'ok' : 'down' })
     return { ok: true, db: 'ok', minio: 'ok' }
   })
