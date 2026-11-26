@@ -1,0 +1,533 @@
+// SuperPNJ — Modul C Pengaduan — SERVICE (Sprint 1).
+// Implementasi ComplaintService (kontrak di routes.ts — interface + bentuk
+// Laporan/LaporanDetail/LaporanUpdate/LaporanAnalytics).
+//
+// Aturan yang ditegakkan (fondasi §1.3.4, OpenAPI §2.4/§3, security P0-05):
+// - Status flow kanonik: diajukan -> diverifikasi/ditolak;
+//   diverifikasi -> ditindaklanjuti/ditolak; ditindaklanjuti -> selesai;
+//   selesai/ditolak terminal. Status SAMA + pesan (D-8) = tambah catatan
+//   tanpa pindah status. Lompat/mundur -> 422 INVALID_TRANSITION.
+// - Scope baca (IDOR -> 404, bukan 403 — panduan §2d): mahasiswa hanya
+//   laporan miliknya; admin_jurusan semua antrean; pengelola_fasilitas hanya
+//   laporan yang petugas_id-nya = staf miliknya.
+// - Setiap mutasi dalam sql.begin(): mutasi + laporan_update + audit_log
+//   (core/audit.write — kolom `sebelum`/`sesudah` terisi) + notifikasi
+//   (Core dispatchDomainEvent) — commit/rollback bersama (P0-05). Modul
+//   TIDAK PERNAH INSERT langsung ke audit_log/notifikasi (L4).
+// - Anti-duplikasi C102 (UC-22): Idempotency-Key (core/idempotency, 24 jam,
+//   replay hasil pertama) + sidik-jari isi (60 detik) -> 409 DUPLICATE.
+// - `pelapor_id` (mahasiswa.id) TIDAK PERNAH keluar di respons Laporan
+//   (interface routes.ts tidak memuatnya): mahasiswa.id != users.id, dan
+//   test C101 membandingkan pelapor_id (bila ada) dengan users.id.
+// - Lampiran: foto_url/lampiran_url adalah object key MinIO (routes yang
+//   meng-upload via core/upload.ts); service hanya menyimpan + me-resolve
+//   key untuk download (routes yang men-stream via streamFromMinio).
+import { createHash } from 'node:crypto'
+import { write as auditWrite, type AuditTx } from '../../core/audit'
+import { getSql } from '../../core/db'
+import { idempotencyGet, idempotencyPut } from '../../core/idempotency'
+import { dispatchDomainEvent, type Tx as CoreTx } from '../../core/notifications'
+import { AppError, notFound } from '../../errors'
+import type {
+  ComplaintService,
+  Laporan,
+  LaporanAnalytics,
+  LaporanDetail,
+  LaporanKategori,
+  LaporanStatus,
+  LaporanUpdate,
+} from './routes'
+
+/** Transisi maju yang diizinkan — fondasi §1.3.4 (bukan tabel Core). */
+const TRANSITIONS: Record<LaporanStatus, LaporanStatus[]> = {
+  diajukan: ['diverifikasi', 'ditolak'],
+  diverifikasi: ['ditindaklanjuti', 'ditolak'],
+  ditindaklanjuti: ['selesai'],
+  selesai: [],
+  ditolak: [],
+}
+
+/** Jendela anti-duplikasi isi (klik ganda / retry jaringan) — 60 detik. */
+const DEDUPE_TTL_MS = 60_000
+const recentCreates = new Map<string, number>()
+
+function dedupeFingerprint(args: {
+  pelaporUserId: string
+  kategori: LaporanKategori
+  lokasi: string
+  fasilitasId?: string | null
+  deskripsi: string
+  fotoUrl?: string | null
+}): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        args.pelaporUserId,
+        args.kategori,
+        args.lokasi,
+        args.fasilitasId ?? null,
+        args.deskripsi,
+        args.fotoUrl ?? null,
+      ]),
+    )
+    .digest('hex')
+}
+
+function dedupeCheck(fingerprint: string): void {
+  const at = recentCreates.get(fingerprint)
+  if (at !== undefined && Date.now() - at < DEDUPE_TTL_MS) {
+    throw new AppError(
+      409,
+      'DUPLICATE',
+      'Laporan yang sama sudah dikirim baru saja — kirim ganda ditolak (UC-22).',
+    )
+  }
+}
+
+function dedupeRemember(fingerprint: string): void {
+  if (recentCreates.size > 1000) {
+    const now = Date.now()
+    for (const [k, at] of recentCreates) if (now - at >= DEDUPE_TTL_MS) recentCreates.delete(k)
+  }
+  recentCreates.set(fingerprint, Date.now())
+}
+
+// ---------------------------------------------------------------------------
+// Baris DB -> bentuk API (interface routes.ts)
+// ---------------------------------------------------------------------------
+
+interface LaporanRow {
+  id: string
+  kategori: LaporanKategori
+  lokasi: string
+  fasilitas_id: string | null
+  deskripsi: string
+  foto_url: string | null
+  status: LaporanStatus
+  petugas_id: string | null
+  eta: Date | string | null
+  created_at: Date | string
+  updated_at: Date | string
+}
+
+interface LaporanUpdateRow {
+  id: string
+  laporan_id: string
+  penulis_id: string
+  status_baru: LaporanStatus
+  pesan: string
+  lampiran_url: string | null
+  created_at: Date | string
+}
+
+const iso = (v: Date | string | null): string | null =>
+  v === null ? null : v instanceof Date ? v.toISOString() : new Date(v).toISOString()
+
+function toLaporan(r: LaporanRow): Laporan {
+  return {
+    id: r.id,
+    kategori: r.kategori,
+    lokasi: r.lokasi,
+    fasilitas_id: r.fasilitas_id,
+    deskripsi: r.deskripsi,
+    foto_url: r.foto_url,
+    status: r.status,
+    petugas_id: r.petugas_id,
+    eta: iso(r.eta),
+    created_at: iso(r.created_at) as string,
+    updated_at: iso(r.updated_at) as string,
+  }
+}
+
+function toLaporanUpdate(r: LaporanUpdateRow): LaporanUpdate {
+  return {
+    id: r.id,
+    laporan_id: r.laporan_id,
+    penulis_id: r.penulis_id,
+    status_baru: r.status_baru,
+    pesan: r.pesan,
+    lampiran_url: r.lampiran_url,
+    created_at: iso(r.created_at) as string,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Resolver identitas (users.id -> mahasiswa.id / staf.id)
+// ---------------------------------------------------------------------------
+
+async function mahasiswaIdOf(userId: string): Promise<string | null> {
+  const rows = (await getSql()`SELECT id FROM mahasiswa WHERE user_id = ${userId}`) as Array<{
+    id: string
+  }>
+  return rows[0]?.id ?? null
+}
+
+async function stafIdOf(userId: string): Promise<string | null> {
+  const rows = (await getSql()`SELECT id FROM staf WHERE user_id = ${userId}`) as Array<{
+    id: string
+  }>
+  return rows[0]?.id ?? null
+}
+
+async function stafUserIdOf(stafId: string): Promise<string | null> {
+  const rows = (await getSql()`SELECT user_id FROM staf WHERE id = ${stafId}`) as Array<{
+    user_id: string
+  }>
+  return rows[0]?.user_id ?? null
+}
+
+// ---------------------------------------------------------------------------
+// Service
+// ---------------------------------------------------------------------------
+
+export const complaintService: ComplaintService = {
+  async listReports(args) {
+    const sql = getSql()
+    const mahasiswaId =
+      args.activeRole === 'mahasiswa' ? await mahasiswaIdOf(args.userId) : null
+    // Mahasiswa tanpa baris mahasiswa = tidak punya laporan (bukan 404).
+    if (args.activeRole === 'mahasiswa' && !mahasiswaId) {
+      return { items: [], total: 0 }
+    }
+    const scope =
+      args.activeRole === 'mahasiswa'
+        ? sql`AND pelapor_id = ${mahasiswaId}`
+        : sql``
+    const byKategori =
+      args.kategori !== undefined ? sql`AND kategori = ${args.kategori}` : sql``
+    const byStatus =
+      args.status !== undefined ? sql`AND status = ${args.status}` : sql``
+    const byLokasi =
+      args.lokasi !== undefined && args.lokasi.trim() !== ''
+        ? sql`AND lokasi ILIKE ${`%${args.lokasi.trim()}%`}`
+        : sql``
+    const order =
+      args.sort === 'created_at' ? sql`created_at ASC` : sql`created_at DESC`
+    const offset = (args.page - 1) * args.perPage
+    const totalRows = (await sql`
+      SELECT COUNT(*)::int AS total FROM laporan
+      WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byLokasi}`) as Array<{ total: number }>
+    const rows = (await sql`
+      SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at FROM laporan
+      WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byLokasi}
+      ORDER BY ${order} LIMIT ${args.perPage} OFFSET ${offset}`) as unknown as LaporanRow[]
+    return { items: rows.map(toLaporan), total: totalRows[0]?.total ?? 0 }
+  },
+
+  async createReport(args) {
+    const sql = getSql()
+    // 1) Idempotency-Key: replay hasil pertama (24 jam, core/idempotency).
+    if (args.idempotencyKey) {
+      const hit = idempotencyGet('laporan', args.pelaporUserId, 'create', args.idempotencyKey)
+      if (hit) return hit.body as Laporan
+    }
+    // 2) Sidik-jari isi: kirim ganda tanpa kunci -> 409 DUPLICATE.
+    const fingerprint = dedupeFingerprint(args)
+    dedupeCheck(fingerprint)
+    const mahasiswaId = await mahasiswaIdOf(args.pelaporUserId)
+    if (!mahasiswaId) throw notFound('Data mahasiswa')
+    if (args.fasilitasId) {
+      const f = (await sql`SELECT id FROM fasilitas WHERE id = ${args.fasilitasId}`) as Array<{
+        id: string
+      }>
+      if (f.length === 0) throw notFound('Fasilitas')
+    }
+    const created = await sql.begin(async (tx) => {
+      const t = tx as unknown as AuditTx
+      const rows = (await tx`
+        INSERT INTO laporan (pelapor_id, kategori, lokasi, fasilitas_id, deskripsi, foto_url)
+        VALUES (${mahasiswaId}, ${args.kategori}, ${args.lokasi}, ${args.fasilitasId ?? null},
+                ${args.deskripsi}, ${args.fotoUrl ?? null})
+        RETURNING id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at`) as unknown as LaporanRow[]
+      const lap = rows[0]
+      await tx`
+        INSERT INTO laporan_update (laporan_id, penulis_id, status_baru, pesan)
+        VALUES (${lap.id}, ${args.pelaporUserId}, 'diajukan', 'Laporan dibuat.')`
+      await auditWrite(t, {
+        actor: args.pelaporUserId,
+        role: 'mahasiswa',
+        action: 'COMPLAINT_CREATED',
+        entity: 'laporan',
+        entityId: lap.id,
+        meta: { kategori: args.kategori, lokasi: args.lokasi, status: 'diajukan' },
+      })
+      await dispatchDomainEvent(tx as unknown as CoreTx, {
+        type: 'LaporanDibuat',
+        laporanId: lap.id,
+        kategori: args.kategori,
+        lokasi: args.lokasi,
+        actorId: args.pelaporUserId,
+      })
+      return lap
+    })
+    const out = toLaporan(created)
+    if (args.idempotencyKey) {
+      idempotencyPut('laporan', args.pelaporUserId, 'create', args.idempotencyKey, {
+        status: 201,
+        body: out,
+      })
+    }
+    dedupeRemember(fingerprint)
+    return out
+  },
+
+  async getReportDetail(args) {
+    const sql = getSql()
+    const rows = (await sql`
+      SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at, pelapor_id FROM laporan WHERE id = ${args.id}`) as unknown as Array<
+      LaporanRow & { pelapor_id: string }
+    >
+    const lap = rows[0]
+    if (!lap) throw notFound('Laporan')
+    if (args.activeRole === 'mahasiswa') {
+      const mahasiswaId = await mahasiswaIdOf(args.userId)
+      if (lap.pelapor_id !== mahasiswaId) throw notFound('Laporan')
+    } else if (args.activeRole === 'pengelola_fasilitas') {
+      const stafId = await stafIdOf(args.userId)
+      if (lap.petugas_id === null || lap.petugas_id !== stafId) throw notFound('Laporan')
+    }
+    // admin_jurusan: semua antrean. Peran lain sudah ditahan guard routes.
+    const updates = (await sql`
+      SELECT id, laporan_id, penulis_id, status_baru, pesan, lampiran_url, created_at
+      FROM laporan_update WHERE laporan_id = ${args.id}
+      ORDER BY created_at ASC`) as unknown as LaporanUpdateRow[]
+    const detail: LaporanDetail = { ...toLaporan(lap), riwayat: updates.map(toLaporanUpdate) }
+    return detail
+  },
+
+  async changeStatus(args) {
+    const sql = getSql()
+    if (args.petugasId) {
+      const s = (await sql`SELECT id FROM staf WHERE id = ${args.petugasId}`) as Array<{
+        id: string
+      }>
+      if (s.length === 0) throw notFound('Petugas')
+    }
+    const updated = await sql.begin(async (tx) => {
+      const t = tx as unknown as AuditTx
+      const rows = (await tx`
+        SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at, pelapor_id FROM laporan WHERE id = ${args.id} FOR UPDATE`) as unknown as Array<
+        LaporanRow & { pelapor_id: string }
+      >
+      const lap = rows[0]
+      if (!lap) throw notFound('Laporan')
+      const statusLama = lap.status
+      const pesan = args.pesan.trim()
+      if (!pesan) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Perubahan status wajib disertai pesan')
+      }
+      // D-8: status SAMA + pesan = catatan tanpa pindah status (200).
+      if (args.status === statusLama) {
+        await tx`
+          INSERT INTO laporan_update (laporan_id, penulis_id, status_baru, pesan)
+          VALUES (${lap.id}, ${args.userId}, ${statusLama}, ${pesan})`
+        await auditWrite(t, {
+          actor: args.userId,
+          role: args.activeRole,
+          action: 'COMPLAINT_STATUS_CHANGED',
+          entity: 'laporan',
+          entityId: lap.id,
+          sebelum: { status: statusLama },
+          meta: { status: statusLama, catatan: true },
+        })
+        return lap
+      }
+      const allowed = TRANSITIONS[statusLama] ?? []
+      if (!allowed.includes(args.status)) {
+        throw new AppError(
+          422,
+          'INVALID_TRANSITION',
+          `Transisi status laporan tidak diizinkan: ${statusLama} → ${args.status}. Dari '${statusLama}' hanya boleh ke: ${allowed.join(', ') || '— (status akhir)'}.`,
+        )
+      }
+      if (args.status === 'ditolak' && (!args.alasanPenolakan || !args.alasanPenolakan.trim())) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Laporan ditolak wajib disertai alasan penolakan.')
+      }
+      const petugasId = args.petugasId ?? lap.petugas_id
+      if ((args.status === 'ditindaklanjuti' || args.status === 'selesai') && !petugasId) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          `Status '${args.status}' wajib ada petugas yang ditugaskan.`,
+        )
+      }
+      const selesaiAt = args.status === 'selesai' ? new Date().toISOString() : null
+      const eta = args.eta ?? (lap.eta === null ? null : iso(lap.eta))
+      const after = (await tx`
+        UPDATE laporan
+        SET status = ${args.status},
+            petugas_id = ${petugasId},
+            eta = ${eta},
+            alasan_penolakan = ${args.status === 'ditolak' ? args.alasanPenolakan!.trim() : null},
+            selesai_at = ${selesaiAt},
+            updated_at = now()
+        WHERE id = ${args.id}
+        RETURNING id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at`) as unknown as LaporanRow[]
+      await tx`
+        INSERT INTO laporan_update (laporan_id, penulis_id, status_baru, pesan)
+        VALUES (${lap.id}, ${args.userId}, ${args.status}, ${pesan})`
+      await auditWrite(t, {
+        actor: args.userId,
+        role: args.activeRole,
+        action: 'COMPLAINT_STATUS_CHANGED',
+        entity: 'laporan',
+        entityId: lap.id,
+        sebelum: { status: statusLama },
+        meta: { status: args.status, petugas_id: petugasId },
+      })
+      const petugasUserId = petugasId ? await stafUserIdOf(petugasId) : null
+      await dispatchDomainEvent(tx as unknown as CoreTx, {
+        type: 'LaporanStatusBerubah',
+        laporanId: lap.id,
+        statusLama,
+        statusBaru: args.status,
+        lokasi: lap.lokasi,
+        pesan,
+        petugasUserId,
+        actorId: args.userId,
+      })
+      return after[0]
+    })
+    return toLaporan(updated)
+  },
+
+  async addUpdate(args) {
+    const sql = getSql()
+    const rows = (await sql`
+      SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at, pelapor_id FROM laporan WHERE id = ${args.id}`) as unknown as Array<
+      LaporanRow & { pelapor_id: string }
+    >
+    const lap = rows[0]
+    if (!lap) throw notFound('Laporan')
+    // C105: mahasiswa pelapor -> 403 (peran tidak boleh), mahasiswa lain -> 404
+    // (IDOR, demi privasi). Pengelola yang bukan petugas -> 404. Admin: semua.
+    if (args.activeRole === 'mahasiswa') {
+      const mahasiswaId = await mahasiswaIdOf(args.userId)
+      if (lap.pelapor_id === mahasiswaId) {
+        throw new AppError(403, 'FORBIDDEN', 'Pelapor tidak boleh menambah update penanganan')
+      }
+      throw notFound('Laporan')
+    }
+    if (args.activeRole === 'pengelola_fasilitas') {
+      const stafId = await stafIdOf(args.userId)
+      if (lap.petugas_id === null || lap.petugas_id !== stafId) throw notFound('Laporan')
+    }
+    const pesan = args.pesan.trim()
+    if (!pesan) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Pesan update wajib diisi')
+    }
+    const created = await sql.begin(async (tx) => {
+      const t = tx as unknown as AuditTx
+      if (args.eta) {
+        await tx`UPDATE laporan SET eta = ${args.eta}, updated_at = now() WHERE id = ${lap.id}`
+      }
+      const ins = (await tx`
+        INSERT INTO laporan_update (laporan_id, penulis_id, status_baru, pesan, lampiran_url)
+        VALUES (${lap.id}, ${args.userId}, ${lap.status}, ${pesan}, ${args.lampiranUrl ?? null})
+        RETURNING id, laporan_id, penulis_id, status_baru, pesan, lampiran_url, created_at`) as unknown as LaporanUpdateRow[]
+      await auditWrite(t, {
+        actor: args.userId,
+        role: args.activeRole,
+        action: 'COMPLAINT_UPDATE_ADDED',
+        entity: 'laporan',
+        entityId: lap.id,
+        meta: { status: lap.status },
+      })
+      await dispatchDomainEvent(tx as unknown as CoreTx, {
+        type: 'LaporanUpdateDitambahkan',
+        laporanId: lap.id,
+        lokasi: lap.lokasi,
+        pesan,
+        actorId: args.userId,
+      })
+      return ins[0]
+    })
+    return toLaporanUpdate(created)
+  },
+
+  async getAnalytics() {
+    const sql = getSql()
+    const totalRows = (await sql`SELECT COUNT(*)::int AS total FROM laporan`) as Array<{
+      total: number
+    }>
+    const perStatusRows = (await sql`
+      SELECT status, COUNT(*)::int AS jumlah FROM laporan GROUP BY status`) as Array<{
+      status: LaporanStatus
+      jumlah: number
+    }>
+    const perKategoriRows = (await sql`
+      SELECT kategori, COUNT(*)::int AS jumlah FROM laporan GROUP BY kategori`) as Array<{
+      kategori: LaporanKategori
+      jumlah: number
+    }>
+    const lokasiRows = (await sql`
+      SELECT lokasi, COUNT(*)::int AS jumlah FROM laporan
+      GROUP BY lokasi ORDER BY jumlah DESC, lokasi ASC LIMIT 5`) as Array<{
+      lokasi: string
+      jumlah: number
+    }>
+    const rataRows = (await sql`
+      SELECT AVG(EXTRACT(EPOCH FROM (selesai_at - created_at)) / 3600)::float AS rata
+      FROM laporan WHERE status = 'selesai' AND selesai_at IS NOT NULL`) as Array<{
+      rata: number | null
+    }>
+    const perStatus: Array<{ status: LaporanStatus; jumlah: number }> = (
+      ['diajukan', 'diverifikasi', 'ditindaklanjuti', 'selesai', 'ditolak'] as LaporanStatus[]
+    ).map((status) => ({
+      status,
+      jumlah: perStatusRows.find((r) => r.status === status)?.jumlah ?? 0,
+    }))
+    const perKategori: Array<{ kategori: LaporanKategori; jumlah: number }> = (
+      ['kerusakan_fasilitas', 'kebersihan', 'pelayanan_administrasi', 'lainnya'] as LaporanKategori[]
+    ).map((kategori) => ({
+      kategori,
+      jumlah: perKategoriRows.find((r) => r.kategori === kategori)?.jumlah ?? 0,
+    }))
+    const analytics: LaporanAnalytics = {
+      total_laporan: totalRows[0]?.total ?? 0,
+      per_status: perStatus,
+      per_kategori: perKategori,
+      lokasi_terbanyak: lokasiRows,
+      rata_rata_waktu_penyelesaian_jam: rataRows[0]?.rata ?? null,
+    }
+    return analytics
+  },
+
+  async getLampiran(args) {
+    const sql = getSql()
+    const rows = (await sql`
+      SELECT id, pelapor_id, petugas_id, foto_url FROM laporan WHERE id = ${args.id}`) as Array<{
+      id: string
+      pelapor_id: string
+      petugas_id: string | null
+      foto_url: string | null
+    }>
+    const lap = rows[0]
+    if (!lap) throw notFound('Laporan')
+    // D-5: unduh HANYA pelapor + petugas yang menangani. Admin Jurusan bisa
+    // baca detail C103, tapi unduh -> 404 (butuh konfirmasi Lead bila berubah).
+    if (args.activeRole === 'admin_jurusan') throw notFound('Laporan')
+    if (args.activeRole === 'mahasiswa') {
+      const mahasiswaId = await mahasiswaIdOf(args.userId)
+      if (lap.pelapor_id !== mahasiswaId) throw notFound('Laporan')
+    } else if (args.activeRole === 'pengelola_fasilitas') {
+      const stafId = await stafIdOf(args.userId)
+      if (lap.petugas_id === null || lap.petugas_id !== stafId) throw notFound('Laporan')
+    } else {
+      throw notFound('Laporan')
+    }
+    if (!lap.foto_url) throw notFound('Lampiran')
+    const key = lap.foto_url
+    const ext = key.split('.').pop()?.toLowerCase() ?? ''
+    const mimeByExt: Record<string, string> = {
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      webp: 'image/webp',
+      pdf: 'application/pdf',
+    }
+    const mime = mimeByExt[ext] ?? 'application/octet-stream'
+    return { key, mime, filename: `laporan-${lap.id.slice(0, 8)}.${ext || 'bin'}` }
+  },
+}
+

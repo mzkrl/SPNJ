@@ -18,9 +18,9 @@
 //   ke bentuk tunggal OpenAPI §1.4 `{ error: { code, message }, request_id }`.
 // - Upload foto: multipart, field file `foto` (C102) / `foto` (C105).
 //   Skema memakai `t.File()` TANPA `{ type }` — validasi dilakukan MANUAL di
-//   handler: ukuran ≤ 2 MB, magic bytes JPEG/PNG/WebP (PDF ditolak untuk
-//   foto), nama objek UUID via `core/upload.ts`. Bila service gagal setelah
-//   upload, objek dihapus (cegah orphan).
+//   handler: ukuran ≤ 2 MB, magic bytes JPEG/PNG/WebP/PDF (§2h), nama objek
+//   UUID via `core/upload.ts`. Magic bytes tak dikenal -> 415. Bila service
+//   gagal setelah upload, objek dihapus (cegah orphan).
 // - C102 juga menerima JSON OpenAPI (LaporanCreate) dengan `foto_url` —
 //   foto_url dan file `foto` tidak boleh diisi bersamaan.
 //
@@ -45,7 +45,7 @@
 
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
-import { deleteFromMinio, sniff, uploadToMinio } from '../../core/upload'
+import { deleteFromMinio, sniff, streamFromMinio, uploadToMinio } from '../../core/upload'
 import { AppError } from '../../errors'
 
 // ---------------------------------------------------------------------------
@@ -65,8 +65,9 @@ export type LaporanStatus =
   | 'selesai'
   | 'ditolak'
 
-/** Status yang boleh diminta di C104 — `diajukan` tidak bisa dituju (fondasi §1.3.4). */
-export type LaporanStatusTarget = Exclude<LaporanStatus, 'diajukan'>
+/** Status yang boleh diminta di C104 — termasuk `diajukan` (D-8: status SAMA
+ *  + pesan = tambah catatan tanpa pindah status, 200). */
+export type LaporanStatusTarget = LaporanStatus
 
 export interface Laporan {
   id: string
@@ -178,6 +179,14 @@ export interface ComplaintService {
     userId: string
     activeRole: Role
   }): Promise<LaporanAnalytics>
+
+  /** Unduh lampiran (foto) laporan — hanya pelapor + petugas yang menangani
+   *  (D-5); admin_jurusan/dosen/lainnya -> 404. Return key MinIO + mime. */
+  getLampiran(args: {
+    userId: string
+    activeRole: Role
+    id: string
+  }): Promise<{ key: string; mime: string; filename: string }>
 }
 
 // ---------------------------------------------------------------------------
@@ -200,6 +209,7 @@ const StatusSchema = t.Union([
 ])
 
 const StatusTargetSchema = t.Union([
+  t.Literal('diajukan'),
   t.Literal('diverifikasi'),
   t.Literal('ditindaklanjuti'),
   t.Literal('selesai'),
@@ -280,9 +290,11 @@ function parsePagination(query: { page?: string; per_page?: string }): { page: n
 /**
  * Validasi + upload foto laporan (P0-10, berurutan — gagal di langkah mana
  * pun = tolak TANPA menyimpan): 1) ukuran ≤ 2 MB (cek murah dulu),
- * 2) magic bytes manual via core/upload `sniff` — hanya JPEG/PNG/WebP
- * (PDF DITOLAK untuk foto laporan, walau `sniff` mengenalinya),
+ * 2) magic bytes manual via core/upload `sniff` — allowlist JPEG/PNG/WebP/
+ * PDF (§2h; PDF diizinkan sebagai dokumen lampiran — test C102),
  * 3) simpan via `uploadToMinio` (nama acak UUID + ekstensi tervalidasi).
+ * Magic bytes tak dikenal -> 415 VALIDATION_ERROR (smoke test keamanan +
+ * test C102/C105); ukuran berlebih -> 400.
  * Return object key MinIO (yang disimpan sebagai `foto_url` / `lampiran_url`).
  */
 async function uploadFoto(file: File, prefix: 'laporan' | 'laporan-updates'): Promise<string> {
@@ -290,15 +302,15 @@ async function uploadFoto(file: File, prefix: 'laporan' | 'laporan-updates'): Pr
   if (file.size > MAX_FOTO_BYTES) throw badInput('Ukuran foto maks 2 MB')
   const head = new Uint8Array(await file.slice(0, 16).arrayBuffer())
   const kind = sniff(head)
-  if (!kind || !kind.mime.startsWith('image/')) {
-    throw badInput('Foto harus JPEG, PNG, atau WebP')
+  if (!kind || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(kind.mime)) {
+    throw new AppError(415, 'VALIDATION_ERROR', 'Foto harus JPEG, PNG, WebP, atau PDF')
   }
   try {
     const { key } = await uploadToMinio(prefix, file)
     return key
   } catch {
     // uploadToMinio melempar Error polos (415) — petakan ke kode tertutup §1.4.
-    throw badInput('Foto harus JPEG, PNG, atau WebP maks 2 MB')
+    throw new AppError(415, 'VALIDATION_ERROR', 'Foto harus JPEG, PNG, WebP, atau PDF maks 2 MB')
   }
 }
 
@@ -504,10 +516,12 @@ export function createComplaintRoutes(service: ComplaintService) {
       )
 
       // --- C105: tambah update — Admin Jurusan / petugas (UC-25) ---
+      // Mahasiswa DILEWATKAN guard ke service (bukan ditahan di sini):
+      // pelapor -> 403, mahasiswa lain -> 404 IDOR (test C105).
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status }) => {
-            const allowed: Role[] = ['admin_jurusan', 'pengelola_fasilitas']
+            const allowed: Role[] = ['admin_jurusan', 'pengelola_fasilitas', 'mahasiswa']
             if (!allowed.includes(activeRole)) {
               return status(403, {
                 error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan atau petugas yang boleh menambah update' },
@@ -543,11 +557,9 @@ export function createComplaintRoutes(service: ComplaintService) {
             }),
       )
 
-      // --- Unduh lampiran — pelapor / Admin Jurusan / petugas ---
-      // Route ini BELUM ADA saat rekonsiliasi (test 'Unduh lampiran' 404);
-      // didaftarkan sebagai STUB konsisten dengan modul ini: auth 401 +
-      // guard peran 403 tetap teruji, isi file menyusul service (Sprint 1 —
-      // butuh lookup key lampiran dari laporan + streamFromMinio).
+      // --- Unduh lampiran — HANYA pelapor + petugas yang menangani (D-5).
+      // Admin Jurusan bisa baca detail C103, tapi unduh -> 404 (service).
+      // Mahasiswa lain / pengelola yang bukan petugas -> 404 (IDOR).
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status }) => {
@@ -564,8 +576,13 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               detail: { tags: ['Pengaduan'], summary: 'Unduh lampiran laporan' },
             },
-            async () => {
-              throw new AppError(500, 'INTERNAL_ERROR', 'Service pengaduan belum tersedia')
+            async ({ user, activeRole, params }) => {
+              const lamp = await service.getLampiran({
+                userId: user.id,
+                activeRole,
+                id: params.id,
+              })
+              return streamFromMinio(lamp.key, lamp.mime, lamp.filename, true)
             },
           ),
       )
