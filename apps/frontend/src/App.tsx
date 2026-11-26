@@ -25,6 +25,7 @@ const Login = lazy(() => import('@/routes/Login'))
 const Dashboard = lazy(() => import('@/routes/Dashboard'))
 const Calendar = lazy(() => import('@/routes/Calendar'))
 const Profile = lazy(() => import('@/routes/Profile'))
+const Notifications = lazy(() => import('@/routes/Notifications'))
 const AttendPage = lazy(() => import('@/routes/attend/AttendPage'))
 const Verify = lazy(() => import('@/routes/Verify'))
 const VerifyCertificate = lazy(() => import('@/routes/event/VerifyCertificate'))
@@ -98,6 +99,7 @@ export default function App() {
                 <Route path={ROUTES.dashboard} element={<Dashboard />} />
                 <Route path={ROUTES.calendar} element={<Calendar />} />
                 <Route path={ROUTES.profile} element={<Profile />} />
+                <Route path={ROUTES.notifikasi} element={<Notifications />} />
 
                 {/* Modul A — Akademik */}
                 <Route path={ROUTES.academic} element={<JadwalPage />} />

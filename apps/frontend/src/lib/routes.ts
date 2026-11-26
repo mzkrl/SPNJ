@@ -15,6 +15,7 @@ export const ROUTES = {
   dashboard: '/dashboard',
   calendar: '/calendar',
   profile: '/profile',
+  notifikasi: '/notifikasi',
   attend: '/attend',
   verify: '/verify',
   verifyCode: '/verify/:code',

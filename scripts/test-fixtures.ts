@@ -243,6 +243,7 @@ const log = (msg: string) => console.error(`test-fixtures: ${msg}`)
 //    trigger baris sehingga ia satu-satunya reset yang sah di test-DB.
 //    Hanya dijalankan dengan peran OWNER via RESET_DB_URL (lihat guard di atas).
 const RESET_TABLES = [
+  'idempotency_keys',
   'room_reservations',
   'class_sessions',
   'tugas_status',

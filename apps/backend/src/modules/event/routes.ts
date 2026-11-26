@@ -546,10 +546,10 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           const actor = toActor(user, activeRole)
           // Idempotency-Key (P-API-07): kunci yang sama oleh user yang sama
           // pada event yang sama mengulang HASIL PERTAMA (201 + id yang sama),
-          // bukan 409 — store in-memory core/idempotency.ts (Sprint 1: tabel DB).
+          // bukan 409 — store tabel DB core/idempotency.ts (migrasi 004).
           const idemKey = headers['idempotency-key'] as string | undefined
           if (idemKey) {
-            const hit = idempotencyGet('event-register', actor.userId, params.id, idemKey)
+            const hit = await idempotencyGet('event-register', actor.userId, params.id, idemKey)
             if (hit) {
               set.status = hit.status
               return hit.body as { data: unknown }
@@ -559,7 +559,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           const result = await eventService.registerForEvent(actor, params.id, mahasiswaId)
           set.status = 201
           const body = { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
-          if (idemKey) idempotencyPut('event-register', actor.userId, params.id, idemKey, { status: 201, body })
+          if (idemKey) await idempotencyPut('event-register', actor.userId, params.id, idemKey, { status: 201, body })
           return body
         })
       // E07 — batalkan pendaftaran saya (terdaftar/waiting_list -> batal).

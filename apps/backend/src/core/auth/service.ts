@@ -177,12 +177,27 @@ export async function resolveSession(store: AuthStore, token: string | undefined
   return ctx
 }
 
-/** GET /api/v1/auth/me — profil + peran aktif + daftar peran yang dimiliki. */
+/**
+ * GET /api/v1/auth/me — profil + peran aktif + daftar peran yang dimiliki.
+ *
+ * Bentuk KONTRAK (OpenAPI §1.4 + skema User frontend): amplop `{ data: User }`
+ * dengan User DATAR — `{ id, nama, email, role_aktif, peran_dimiliki: Role[],
+ * profil }`. JANGAN kembalikan bentuk bersarang `{ user, role_aktif, roles }`:
+ * `api.getData` membuka amplop `{ data }` lalu `normalizeMe` membaca `id`
+ * top-level — bentuk bersarang membuat normalizeMe mengembalikan null dan
+ * pengguna yang sudah login dianggap belum login di semua layar (bug yang
+ * diperbaiki 26 Nov 2026).
+ */
 export function me(ctx: SessionContext) {
   return {
-    user: { id: ctx.userId, nama: ctx.userNama, email: ctx.userEmail },
-    role_aktif: ctx.activeRole,
-    roles: ctx.roles,
+    data: {
+      id: ctx.userId,
+      nama: ctx.userNama,
+      email: ctx.userEmail,
+      role_aktif: ctx.activeRole,
+      peran_dimiliki: ctx.roles.map((r) => r.role),
+      profil: null,
+    },
   }
 }
 

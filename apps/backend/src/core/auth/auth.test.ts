@@ -335,14 +335,22 @@ describe('auth: rotasi session + logout (A-05, A-06)', () => {
 })
 
 describe('auth: me + switch-role (C04, C05)', () => {
-  test('GET /me -> profil + role_aktif + daftar peran', async () => {
+  test('GET /me -> amplop { data: User } datar (kontrak OpenAPI §1.4)', async () => {
     const { app } = await buildApp()
     const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
     const res = await authedReq(app, 'GET', '/api/v1/auth/me', tokenOf(logged))
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { role_aktif: string; roles: Array<{ role: string }> }
-    expect(body.role_aktif).toBe('mahasiswa')
-    expect(body.roles.map((r) => r.role).sort()).toEqual(['mahasiswa', 'pengurus_ormawa'])
+    const body = (await res.json()) as {
+      data: { id: string; nama: string; email: string; role_aktif: string; peran_dimiliki: string[]; profil: null }
+    }
+    expect(body.data.role_aktif).toBe('mahasiswa')
+    expect(body.data.peran_dimiliki.sort()).toEqual(['mahasiswa', 'pengurus_ormawa'])
+    expect(body.data.id).toBeTruthy()
+    expect(body.data.nama).toBeTruthy()
+    // Bentuk bersarang lama { user, roles } TIDAK BOLEH muncul lagi —
+    // normalizeMe frontend membaca id top-level dari data.
+    expect(body as unknown as Record<string, unknown>).not.toHaveProperty('user')
+    expect(body as unknown as Record<string, unknown>).not.toHaveProperty('roles')
   })
 
   test('GET /me tanpa cookie -> 401; cookie acak -> 401', async () => {
@@ -377,7 +385,7 @@ describe('auth: me + switch-role (C04, C05)', () => {
     expect(res.status).toBe(200)
     expect((await res.json()) as unknown).toMatchObject({ role_aktif: 'pengurus_ormawa' })
     const meRes = await authedReq(app, 'GET', '/api/v1/auth/me', token)
-    expect(((await meRes.json()) as { role_aktif: string }).role_aktif).toBe('pengurus_ormawa')
+    expect(((await meRes.json()) as { data: { role_aktif: string } }).data.role_aktif).toBe('pengurus_ormawa')
     expect(audit.entries.map((e) => e.action)).toContain('ROLE_SWITCHED')
   })
 
@@ -390,7 +398,7 @@ describe('auth: me + switch-role (C04, C05)', () => {
     expect((await res.json()) as unknown).toMatchObject({ error: { code: 'FORBIDDEN' } })
     // Peran aktif tidak berubah.
     const meRes = await authedReq(app, 'GET', '/api/v1/auth/me', token)
-    expect(((await meRes.json()) as { role_aktif: string }).role_aktif).toBe('mahasiswa')
+    expect(((await meRes.json()) as { data: { role_aktif: string } }).data.role_aktif).toBe('mahasiswa')
   })
 
   test('switch-role tanpa login -> 401', async () => {

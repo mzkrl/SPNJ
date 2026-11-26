@@ -216,9 +216,9 @@ export const complaintService: ComplaintService = {
 
   async createReport(args) {
     const sql = getSql()
-    // 1) Idempotency-Key: replay hasil pertama (24 jam, core/idempotency).
+    // 1) Idempotency-Key: replay hasil pertama (24 jam, core/idempotency — tabel DB migrasi 004).
     if (args.idempotencyKey) {
-      const hit = idempotencyGet('laporan', args.pelaporUserId, 'create', args.idempotencyKey)
+      const hit = await idempotencyGet('laporan', args.pelaporUserId, 'create', args.idempotencyKey)
       if (hit) return hit.body as Laporan
     }
     // 2) Sidik-jari isi: kirim ganda tanpa kunci -> 409 DUPLICATE.
@@ -262,7 +262,7 @@ export const complaintService: ComplaintService = {
     })
     const out = toLaporan(created)
     if (args.idempotencyKey) {
-      idempotencyPut('laporan', args.pelaporUserId, 'create', args.idempotencyKey, {
+      await idempotencyPut('laporan', args.pelaporUserId, 'create', args.idempotencyKey, {
         status: 201,
         body: out,
       })

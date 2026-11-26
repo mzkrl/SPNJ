@@ -219,9 +219,15 @@ function NotificationBell() {
         <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
           <p className="text-base font-medium text-slate-900">Notifikasi</p>
           <p className="mt-1 text-sm text-slate-500">
-            Daftar notifikasi (GET /api/v1/notifications) disediakan agen Core — slot
-            sudah siap, isi menyusul.
+            Pemberitahuan dari semua modul — jadwal, peminjaman, laporan, organisasi, dan event.
           </p>
+          <NavLink
+            to={ROUTES.notifikasi}
+            onClick={() => setOpen(false)}
+            className="mt-3 inline-block rounded-lg bg-primary-700 px-3 py-2 text-base font-medium text-white hover:bg-primary-800"
+          >
+            Lihat Semua Notifikasi
+          </NavLink>
         </div>
       ) : null}
     </div>

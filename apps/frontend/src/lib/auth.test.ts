@@ -6,6 +6,7 @@
 // komponen guard dicatat sebagai VERIFIKASI MANUAL (lihat laporan): buka
 // /dashboard tanpa login di browser → redirect /login.
 import { describe, expect, test } from 'bun:test'
+import { unwrapData } from '@/api/client'
 import { AUTH_CHANNEL, getGuardDecision, normalizeMe, type Me } from './auth'
 
 const meMahasiswa: Me = {
@@ -82,6 +83,25 @@ describe('normalizeMe — profil dari GET /auth/me', () => {
     expect(normalizeMe('bukan-objek')).toBeNull()
     expect(normalizeMe({ nama: 'Rani' })).toBeNull()
     expect(normalizeMe({ id: 'u1', nama: 'Rani', role_aktif: 'mahasiswa' })).not.toBeNull()
+  })
+
+  test('rantai penuh backend → getData → normalizeMe (bentuk /auth/me 26 Nov 2026)', () => {
+    // Persis yang dikembalikan backend me(): amplop { data: User datar }.
+    const responsBackend = {
+      data: {
+        id: 'u1',
+        nama: 'Rani',
+        email: 'rani@demo.pnj.ac.id',
+        role_aktif: 'mahasiswa',
+        peran_dimiliki: ['mahasiswa', 'pengurus_ormawa'],
+        profil: null,
+      },
+    }
+    const me = normalizeMe(unwrapData(responsBackend))
+    expect(me?.id).toBe('u1')
+    expect(me?.nama).toBe('Rani')
+    expect(me?.role_aktif).toBe('mahasiswa')
+    expect(me?.peran_dimiliki).toEqual(['mahasiswa', 'pengurus_ormawa'])
   })
 
   test('token di respons login TIDAK disimpan di Me (cookie yang dipakai)', () => {
