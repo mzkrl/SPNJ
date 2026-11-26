@@ -1,0 +1,93 @@
+# SuperPNJ — docker-compose.local.yml — Postgres + MinIO DOCKERIZED (lokal, VM ini).
+#
+# Dibuat 25 Nov 2026 atas instruksi Lead: "Install Docker, jalanin postgres
+# + minio dockerized". Hanya 2 service (Postgres + MinIO) — backend/Caddy
+# TIDAK di sini (itu docker-compose.yml utama / VPS).
+#
+# KENAPA network_mode: host (bukan ports:)?
+# VM ini TIDAK BISA menjalankan container Docker biasa: dockerd gagal
+# membuat bridge (iptables/nftables ditolak — "Permission denied"), dan
+# runc gagal join mount namespace (setns: operation not permitted) karena
+# VM berjalan di dalam user namespace. Yang BERHASIL di VM ini: Podman +
+# crun + cgroupfs + storage vfs + --network host (terbukti 25 Nov 2026).
+# Dengan network_mode host, port di-ekspos lewat argumen service itu
+# sendiri (postgres -p 5434, minio --address :9002) — hasilnya di host
+# tetap :5434 / :9002 / :9003 seperti yang direncanakan.
+# DI MESIN NORMAL (Docker Desktop / VPS / laptop): hapus `network_mode`
+# dan pakai `ports:` seperti contoh yang dikomentari di bawah tiap service.
+#
+# Port (host): Postgres 5434 (5433 dipakai Postgres binary lokal),
+# MinIO API 9002 + console 9003 (9000/9001 dipakai MinIO binary lokal).
+# Volume: named volume (bukan bind ke ~/workspace — filesystem /home/hatch
+# tidak mendukung chown, sedangkan initdb Postgres wajib chown data dir).
+# Semua password DUMMY LOKAL — bukan credential VPS/produksi.
+#
+# Jalankan di VM ini: bash scripts/docker-local-start.sh
+#   (skrip memakai `podman run` — setara dengan compose ini; `docker compose
+#   up` TIDAK bisa jalan di VM ini karena dockerd tidak bisa start container.
+#   File ini tetap divalidasi dengan `docker compose config`.)
+# Berhenti: bash scripts/docker-local-stop.sh
+# Status:  bash scripts/docker-local-status.sh
+
+name: superpnj-local-docker
+
+services:
+  postgres:
+    image: postgres:16.15
+    container_name: superpnj-pg-docker
+    restart: "no"
+    network_mode: host
+    # Di mesin normal, ganti network_mode di atas dengan:
+    # ports:
+    #   - "5434:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-postgres-dummy-only
+      POSTGRES_DB: superpnj
+      PGDATA: /var/lib/postgresql/data
+    command:
+      - postgres
+      - -p
+      - "5434"
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=30
+      - -c
+      - listen_addresses=127.0.0.1
+    volumes:
+      - superpnj-pgdata-docker:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5434"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: superpnj/minio:RELEASE.2023-05-04T21-44-30Z
+    container_name: superpnj-minio-docker
+    restart: "no"
+    network_mode: host
+    # Di mesin normal, ganti network_mode di atas dengan:
+    # ports:
+    #   - "9002:9000"
+    #   - "9003:9001"
+    # Image ini di-build lokal (local/Dockerfile.minio) dari binary yang
+    # SHA-256-nya terverifikasi — Docker Hub sudah tidak melayani tag lama
+    # ini ("requested access to the resource is denied", 25 Nov 2026).
+    # TANPA env MINIO_ROOT_USER/MINIO_ROOT_PASSWORD: rilis lama memakai
+    # default minioadmin/minioadmin bawaan. HANYA lokal.
+    command: ["server", "/data", "--address", ":9002", "--console-address", ":9003"]
+    volumes:
+      - superpnj-minio-data-docker:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9002/minio/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  superpnj-pgdata-docker:
+  superpnj-minio-data-docker:

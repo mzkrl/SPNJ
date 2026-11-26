@@ -1,0 +1,7 @@
+# Konteks build Dockerfile.minio: hanya butuh bin/minio.
+minio-data
+*.log
+README-LOCAL.md
+README-DOCKER.md
+docker-pgdata
+docker-minio-data

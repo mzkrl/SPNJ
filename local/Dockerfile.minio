@@ -1,0 +1,27 @@
+# SuperPNJ — Dockerfile.minio — MinIO RELEASE.2023-05-04T21-44-30Z (rilis lama, tanpa key).
+#
+# KENAPA BUILD LOKAL, BUKAN PULL:
+# - Docker Hub sudah tidak melayani tag lama ini: `skopeo list-tags
+#   docker.io/minio/minio` -> "requested access to the resource is denied",
+#   dan `inspect minio/minio:RELEASE.2023-05-04T21-44-30Z` -> error yang sama
+#   (dicek 25 Nov 2026 ~22.10 WIB). MinIO menarik distribusi gratis rilis
+#   lama dari dl.min.io (410 Gone) dan Docker Hub (2025).
+# - Binary yang dipakai adalah binary lokal yang SUDAH TERVERIFIKASI:
+#   sprint0/local/bin/minio, SHA-256 cocok dengan sidecar resmi
+#   2dce77cec0e4536c5736dee064e478a59dc063fe2e40e3f5fed275252de5e8c7
+#   (lihat local/README-LOCAL.md §3). `minio --version` ->
+#   RELEASE.2023-05-04T21-44-30Z (commit-id=5569acd...).
+# - Rilis ini jalan TANPA env MINIO_ROOT_USER/MINIO_ROOT_PASSWORD
+#   (default minioadmin/minioadmin bawaan) — terbukti di stack binary
+#   (:9000, env -i). HANYA untuk lokal; VPS tetap pakai key sendiri.
+#
+# Base alpine:3.20 hanya untuk `wget` (healthcheck) + shell minimal.
+# TIDAK ada `apk add` saat build (build container tanpa bridge tidak punya
+# network) — binary sudah lengkap (static Go).
+FROM alpine:3.20
+# TANPA langkah RUN: container di VM ini tidak bisa di-start oleh build
+# (setns mount ns ditolak) — COPY saja, dan bin/minio di konteks sudah +x.
+COPY bin/minio /usr/local/bin/minio
+EXPOSE 9000 9001
+ENTRYPOINT ["/usr/local/bin/minio"]
+CMD ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
