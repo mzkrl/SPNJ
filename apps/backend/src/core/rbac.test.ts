@@ -419,6 +419,15 @@ describe('default-deny — app nyata (sprint0)', () => {
       'POST /api/v1/auth/logout',
       'GET /api/v1/auth/me',
       'POST /api/v1/auth/switch-role',
+      // Derive session + scope di handler: core/calendar-view.ts (C06–C08,
+      // C12) — dipasang di app.ts 26 Nov 2026 (audit OpenAPI, Tugas B);
+      // sebelumnya plugin tidak pernah .use() sehingga keempat route ini
+      // 404. Lingkup dihitung per request via resolveScope, penegakan
+      // ada di handler — auditor statis tidak melihatnya.
+      'GET /api/v1/dashboard',
+      'GET /api/v1/calendar',
+      'GET /api/v1/calendar/conflicts',
+      'GET /api/v1/search',
     ])
     const unknown = violations.filter((v) => !known.has(`${v.method} ${v.path}`))
     expect(unknown).toEqual([])

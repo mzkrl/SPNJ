@@ -20,6 +20,7 @@ import { auditLog } from './core/audit'
 import { seedAdmin } from './core/seed'
 import { authRoutes } from './core/auth/index'
 import { notificationsPlugin } from './core/notifications'
+import { calendarViewPlugin } from './core/calendar-view'
 import { academicModule } from './modules/academic'
 import { facilityModule } from './modules/facility'
 import { complaintModule } from './modules/complaint'
@@ -262,5 +263,15 @@ export const app = new Elysia()
   // AKHIR dengan alasan yang sama seperti authRoutes (tanpa route parent
   // sesudahnya, derive auth plugin ini tidak bisa bocor ke mana-mana).
   .use(notificationsPlugin)
+  // Kalender/dashboard/pencarian (C06–C08 + C12) — DITEMUKAN HILANG
+  // 26 Nov 2026 (audit OpenAPI, Tugas B): `calendarViewPlugin` sudah
+  // diimplementasi + dites mandiri (core/calendar-view.test.ts) tapi TIDAK
+  // PERNAH .use() di sini — GET /api/v1/dashboard, /api/v1/calendar,
+  // /api/v1/calendar/conflicts, /api/v1/search semuanya 404 padahal
+  // Dashboard.tsx + academic/api.ts + facility/api.ts memanggilnya.
+  // Dipasang PALING AKHIR dengan alasan yang sama seperti authRoutes /
+  // notificationsPlugin (tanpa route parent sesudahnya, derive `auth`
+  // plugin ini tidak bisa bocor ke mana-mana).
+  .use(calendarViewPlugin)
 
 export type App = typeof app
