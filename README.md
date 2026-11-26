@@ -23,7 +23,7 @@ aktif terverifikasi, ±50 subdomain terdaftar) menjadi **satu portal terpadu**:
 Keputusan lengkap: `../panduan-implementasi-teknis.md` (v1.2 — semua Q-T1–Q-T14
 terjawab/diputuskan, 0 pertanyaan terbuka).
 
-## Cara jalanin (Sprint 0)
+## Cara jalanin
 
 ```bash
 # 1. Install (sekali)
@@ -33,18 +33,27 @@ bun install
 cp .env.example .env
 
 # 3. Database (di VPS — Postgres/MinIO SUDAH jalan sebagai service bersama)
+#    Atau jalankan semua sekaligus: bash scripts/migrate.sh
 psql "$MIGRATION_DATABASE_URL" -f db/database-schema.sql
 psql "$MIGRATION_DATABASE_URL" -f db/migrations/002-reservations-sessions.sql
-psql "$DATABASE_URL" -f db/seed.sql
+psql "$MIGRATION_DATABASE_URL" -f db/migrations/003-login-throttle.sql
+psql "$MIGRATION_DATABASE_URL" -f db/migrations/004-idempotency-keys.sql
+bash scripts/seed.sh   # 8 akun demo, password demo di-hash saat seed
 
-# 4. Spike test dulu (90 menit, go/no-go) — JANGAN tulis modul sebelum lolos
-bash scripts/spike-test.sh
+# 4. Test (harness resmi — fixture DB + seed otomatis)
+bash scripts/test-with-fixtures.sh   # 862 pass / 2 skip / 0 fail (Nov 2026)
+bash scripts/spike-test.sh           # gate E-01–E-08 (spike Elysia 2)
+bash scripts/endpoint-test.sh        # curl ke endpoint yang sedang jalan
 
 # 5. Dev
 bun run dev:backend    # :3000
-bun run dev:frontend   # Vite
+bun run dev:frontend   # Vite :5173
 
-# 6. Smoke test keamanan (7 curl check)
+# 6. Jalanin lokal via PM2 (VM/lokal)
+bun run start:pm2      # superpnj-api :3000 + superpnj-web :4173 (preview)
+bun run status:pm2
+
+# 7. Smoke test keamanan (7 curl check)
 bash scripts/smoke-test.sh
 ```
 

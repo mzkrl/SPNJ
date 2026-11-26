@@ -1,0 +1,86 @@
+# SuperPNJ — Submission Checklist (26 Nov 2026, ~16.30 WIB)
+
+Tenggat penyisihan: **Kamis 26 Nov 2026, 23.59 WIB** (portal
+https://hackathon-csfest26.ritsu.my.id/). Juknis mensyaratkan repo
+GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
+(deskripsi, tech stack, cara install/jalan) + prototipe (gambar/video)
++ link deployment bila ada.
+
+## Yang SUDAH selesai (terverifikasi langsung, bukan klaim)
+
+| Item | Bukti |
+|---|---|
+| Harness | **862 pass / 2 skip / 0 fail** (864 test, 37 file, 4.120 expect) — `bash scripts/test-with-fixtures.sh` |
+| Typecheck backend + frontend | 0 error / 0 error |
+| Build backend + frontend | 0 error (frontend ±4,3 dtk) |
+| Batas modul L1–L6 | `bun run check:boundaries` LOLOS |
+| Spike test E-01–E-08 | SEMUA GATE LOLOS |
+| Endpoint test (curl ke server jalan) | SEMUA CHECK LOLOS (login, 4 modul 200, laporan 200, role salah 403, seed-reset tanpa key 404, booking bentrok 409, check-in 200 lalu duplikat 409) |
+| Backend 5/5 modul | Akademik 99, Fasilitas 17, Pengaduan 96 (service beneran, bukan stub), Organisasi 104, Event 116 |
+| Frontend | 47 halaman, 41 route (termasuk `/notifikasi` baru), 0 placeholder; build berisi `localhost:3000` (bukan placeholder domain) |
+| `/auth/me` | Amplop `{ data: User }` datar — `normalizeMe` jalan (bug lama: bentuk bersarang → me null) |
+| Idempotency | Tabel `idempotency_keys` (migrasi 004) — bertahan restart |
+| Repo siap push | 31 commit lokal, `.git` 1,4 MB, **0 blob `local/bin/minio` di histori**, `git status` bersih, `.gitignore` menutup `.env` / `local/bin/` / `local/minio-data/` / `dist/` / `node_modules/` |
+| README | Deskripsi + stack + cara install/jalan + Docker VPS + link demo placeholder |
+| Lokal jalan penuh | Postgres :5433 + :5434, MinIO :9000 + :9002, backend PM2 :3000, preview :4173 — semua UP, health 200 |
+| PM2 | `bun run start:pm2` (api + web online, 0 restart); script pm2 di package.json |
+
+## Yang BELUM bisa jalan / masih terbuka (jujur)
+
+- **E2E Playwright (14 test, 5 file) BELUM jalan.** Install Chromium gagal
+  3× (`Failed to download Chrome for Testing ... Download failure, code=1`)
+  + kartu persetujuan habis waktu. Perintah bila mau dicoba lagi (butuh
+  persetujuan Lead di layar):
+  `cd apps/frontend && VITE_API_URL=http://localhost:3000 PLAYWRIGHT_BASE_URL=http://localhost:5173 PLAYWRIGHT_PORT=5173 E2E_DEMO_EMAIL=mahasiswa@demo.pnj.ac.id E2E_DEMO_PASSWORD=Demo1234! bun x playwright test`
+  Walkthrough HARUS lawan Vite dev server **:5173** (bukan preview :4173) —
+  CSRF/CORS backend hanya mengizinkan origin `http://localhost:5173`.
+  Script walkthrough + screenshot (`scripts/walkthrough-local.ts`) belum
+  dibuat — itu langkah berikut setelah Chromium ada.
+- **2 skip harness** — 2 skenario `security.test.ts` yang butuh kondisi live
+  (didokumentasikan di test, bukan diturunkan standarnya).
+- **`/auth/me` di DB live**: `peran_dimiliki` mahasiswa demo hanya
+  `["mahasiswa"]` (seed live) — fixture test punya 2 peran; bukan bug.
+- **RAM VM 87–90%** saat kedua stack + PM2 jalan — bila menekan, matikan
+  stack binary fallback (`scripts/local-stop.sh`).
+
+## Yang masih butuh LEAD (tidak ada yang diarang — nilai persisnya belum ada)
+
+1. **Hasil Technical Meeting 25 Nov 19.30** — track resmi = hero module,
+   case study, aturan tambahan, channel resmi + kontak panitia,
+   konfirmasi deadline + format submission, status registrasi tim.
+2. **K-06** (status flow generik vs enum per-modul) dan **K-07** (tahap
+   politeknik tetap `menunggu_jurusan`, UI menjelaskan Wakil Direktur III)
+   — masing-masing butuh jawaban satu baris.
+3. **Nama repo GitHub** (repo belum dibuat — 31 commit masih lokal, tanpa remote).
+4. **GitHub PAT** (di akhir, via Secure Vault — JANGAN lewat chat) untuk push.
+5. **Domain demo persis** (dipegang Lead via Cloudflare) — dokumen + README
+   masih memakai placeholder `<domain-demo>`; begitu ada, ganti di
+   `.env` VPS (`APP_ORIGIN`, `VITE_API_URL`) + README + `00-INDEX-PAKET.md`.
+6. **Deploy VPS** (urusan Lead sendiri — Luna TIDAK mengakses VPS):
+   `docker compose up -d` (backend + Caddy), migrasi 001–004 + seed,
+   `VITE_API_URL` + `APP_ORIGIN` = domain demo; verifikasi V-01–V-04
+   (panduan §5.1b). Perhatian: Postgres/MinIO sudah jalan di VPS sebagai
+   service bersama — JANGAN `mem_limit` dan JANGAN `docker compose down`
+   mematikan mereka.
+7. **Frontend Cloudflare Pages** (urusan Lead): set env build-time
+   `VITE_API_URL=https://api.<domain-demo>` di Pages (build-time!),
+   subdomain `app.<domain-demo>` (same-site dengan `api.<domain-demo>`
+   supaya cookie `SameSite=Lax` terkirim). JANGAN aktifkan bot-fight
+   Cloudflare di domain demo.
+8. **Identitas git sebelum push**: commit memakai placeholder
+   `Luna (SuperPNJ agent) <luna@superpnj.local>` — ganti ke identitas
+   Lead (`git config user.name / user.email`) sebelum push pertama.
+
+## Catatan keamanan (diketahui, bukan disembunyikan)
+
+- Password demo `Demo1234!` tertulis di skrip seed/test (`scripts/seed.sh`,
+  `scripts/endpoint-test.sh`, `scripts/test-fixtures.ts`) — SENGAJA, untuk
+  akun demo seed saja. Akun demo BUKAN akun produksi; seed-reset
+  (`POST /api/v1/admin/seed/reset`) dilindungi `X-Api-Key` + diblokir
+  Caddy dari luar + hanya dari `127.0.0.1`. Jangan pernah memakai password
+  demo ini di luar demo.
+- `SEED_RESET_KEY` / `STATUS_KEY` / password DB di `.env` lokal adalah
+  DUMMY LOKAL — `.env` di-ignore git; VPS memakai nilai sendiri.
+- Tidak ada secret beneran di repo (grep 26 Nov 2026): yang ada hanya
+  placeholder `REPLACE_ME_IN_SPRINT_0` di `db/seed.sql` (diganti hash
+  bcrypt saat seed dijalankan).

@@ -258,13 +258,15 @@ bash scripts/spike-test.sh   # JALANKAN ULANG SETELAH §7 diperbaiki
     -c "CREATE ROLE superpnj_test LOGIN PASSWORD 'superpnj_test';" \
     -c "CREATE DATABASE superpnj_test OWNER superpnj_owner;"
   export PGPASSWORD='<redacted>'
-  for f in db/database-schema.sql db/migrations/002-reservations-sessions.sql db/migrations/003-login-throttle.sql; do
+  for f in db/database-schema.sql db/migrations/002-reservations-sessions.sql db/migrations/003-login-throttle.sql db/migrations/004-idempotency-keys.sql; do
     psql -h 127.0.0.1 -p 5433 -U superpnj_owner -d superpnj_test -f "$f"
   done
   psql -h 127.0.0.1 -p 5433 -U superpnj_owner -d superpnj_test -c \
     "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO superpnj_test;
      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO superpnj_test;
-     REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_test;"
+     REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_test;
+     ALTER DEFAULT PRIVILEGES FOR ROLE superpnj_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO superpnj_test;
+     ALTER DEFAULT PRIVILEGES FOR ROLE superpnj_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO superpnj_test;"
   ```
   **UPDATE 26 Nov 2026:** stack dockerized jadi stack lokal UTAMA — perintah
   di atas sekarang dijalankan terhadap **:5434** (ganti `-p 5433` → `-p 5434`
@@ -272,6 +274,13 @@ bash scripts/spike-test.sh   # JALANKAN ULANG SETELAH §7 diperbaiki
   (`test-with-fixtures.sh` + `test-fixtures.ts`) sudah diubah default-nya
   dari :5433 ke :5434. Prosedur :5433 di atas tetap berlaku untuk stack
   binary (fallback) dengan port lama.
+  **PERINGATAN GRANT (26 Nov 2026):** `GRANT ... ON ALL TABLES` hanya
+  mencakup tabel yang SUDAH ADA saat grant dijalankan — tabel dari migrasi
+  baru (mis. `idempotency_keys` dari 004) TIDAK ikut bila dibuat setelah
+  grant. Selalu jalankan juga `ALTER DEFAULT PRIVILEGES ... TO
+  superpnj_test` (sudah di blok di atas) + grant eksplisit per tabel baru
+  bila perlu, kalau tidak harness gagal `permission denied for table
+  <tabel-baru>`.
   Semua kredensial di atas DUMMY LOKAL. Verifikasi: 34 tabel +
   `bash scripts/test-with-fixtures.sh apps/backend/src/modules/organization/`
   harus 104 pass / 0 fail.
