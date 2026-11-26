@@ -27,12 +27,12 @@ kontraknya nggak bisa drift. Tiap platform tinggal nunjuk foldernya.
 | Framework preset | Vite |
 | Build command | `npm run build` |
 | Output directory | `dist` |
-| Env (Production, build-time) | `VITE_API_URL=https://api.<domain-demo>` |
+| Env (Production, build-time) | `VITE_API_URL=https://api.ajsb.tech` |
 
 `VITE_API_URL` **wajib** diisi sebelum deploy pertama — build frontend
 saat ini masih embed `localhost:3000`. Tanpa ini, demo mati (frontend
-nggak bisa ngomong ke backend). Ganti `<domain-demo>` dengan domain asli
-setelah VPS + `api.<domain>` jalan. `APP_ORIGIN` di backend harus sama
+nggak bisa ngomong ke backend). Domain sudah diisi `ajsb.tech` — nilai
+ini baru jalan setelah VPS + `api.ajsb.tech` jalan. `APP_ORIGIN` di backend harus sama
 persis dengan domain frontend.
 
 ## Vercel — langkah
@@ -44,7 +44,7 @@ persis dengan domain frontend.
    - Build Command: `npm run build`, Output Directory: `dist`
    - Rewrites SPA: semua route → `/index.html` (React Router)
    - Install Command: `cd ../.. && npm install` (lihat "Jebakan" di bawah)
-4. Environment Variables → `VITE_API_URL=https://api.<domain-demo>`
+4. Environment Variables → `VITE_API_URL=https://api.ajsb.tech`
    (Production). Deploy.
 5. Hasil pertama: `https://superpnj-*.vercel.app` (atau custom domain
    nanti). Cek login demo + dashboard.
@@ -58,9 +58,9 @@ persis dengan domain frontend.
    Build output directory: `dist`. Root directory: `apps/frontend`.
    (`apps/frontend/wrangler.toml` sudah ada di repo: `name = "superpnj"`,
    `pages_build_output_dir = "dist"`.)
-4. Environment variables → `VITE_API_URL=https://api.<domain-demo>`
+4. Environment variables → `VITE_API_URL=https://api.ajsb.tech`
    (Production). Save and Deploy.
-5. Custom domain: `app.<domain-demo>` (Pages → Custom domains) —
+5. Custom domain: `app.ajsb.tech` (Pages → Custom domains) —
    domain dipegang Ichika via Cloudflare.
 
 ## Jebakan: `workspace:*`
