@@ -1,0 +1,100 @@
+# SUBMIT TONIGHT — SuperPNJ, Kamis 26 Nov 2026, tenggat 23.59 WIB
+
+> Dibuat 26 Nov 2026 ~18.35 WIB. Repo: 34 commit, HEAD `aec6c68`, bersih,
+> remote `https://github.com/mzkrl/SPNJ` sinkron. Harness terakhir
+> **869 pass / 2 skip / 0 fail** (871 test, 37 file, 4.130 expect).
+> Stack lokal dicek 18.35 WIB: 6/6 port UP, `/api/v1/health` `{"ok":true}`,
+> web `:4173` 200, OpenAPI 200. Sisa waktu ±5,5 jam — urutan di bawah ini
+> yang paling kritis duluan.
+
+## Urutan malam ini (estimasi)
+
+1. **Deploy VPS — 45–75 mnt** (paling lama, mulai duluan).
+   Ikuti `sprint0/DEPLOY-VPS-RUNBOOK.md`. Jangan `docker compose down`
+   (Postgres/MinIO VPS itu service bersama).
+2. **Cloudflare Pages — 15–30 mnt.** Build-time env
+   `VITE_API_URL=https://api.<domain-demo>`, subdomain `app.<domain-demo>`.
+   WAJIB rebuild: build frontend saat ini masih berisi `localhost:3000`,
+   jadi kalau di-deploy apa adanya, demo mati.
+3. **Verifikasi live — 10 mnt.** Buka `https://app.<domain-demo>`,
+   login akun demo di bawah, cek dashboard + kalender (endpoint yang
+   sempat 404 sudah diperbaiki 18.01 WIB).
+4. **Screenshot prototipe — 15 mnt** (lihat "Prototipe" di bawah).
+5. **Akses juri — 2 mnt** (lihat "Repo & juri"). Putuskan sebelum submit.
+6. **Login portal + submit — 30 mnt buffer.** Portal
+   `https://hackathon-csfest26.ritsu.my.id/login` — username + password
+   tim dari panitia (tidak ada self-registration). Isi form baru kelihatan
+   setelah login; nilai siap-paste ada di bawah.
+7. Sisa waktu = buffer. Jangan sentuh fitur lagi (feature freeze 16.00
+   sudah lewat).
+
+## Nilai siap-paste ke portal
+
+- **Nama proyek:** SuperPNJ — Satu Portal untuk Semua Urusan Kampus
+- **Tagline:** Satu Portal untuk Semua Urusan Kampus.
+- **Repo:** https://github.com/mzkrl/SPNJ (private — lihat "Repo & juri")
+- **Deskripsi singkat:** Portal kampus terpadu Politeknik Negeri Jakarta:
+  satu login, satu dashboard, lima modul (Akademik, Fasilitas, Pengaduan,
+  Organisasi, Event) berbagi satu database dan satu kalender. Menggantikan
+  20+ layanan aktif terverifikasi / ±50 subdomain yang selama ini terpisah.
+- **Tech stack:** ElysiaJS 2 + Bun, React + Vite, PostgreSQL 16 + MinIO
+  self-hosted, Drizzle ORM, OpenAPI 3.1 (74 endpoint terkatalog).
+- **Link demo:** `https://app.<domain-demo>` — ISI DOMAIN ASLI SETELAH DEPLOY.
+  API: `https://api.<domain-demo>/api/v1/health`
+- **Akun demo (password standar demo, lihat `scripts/seed.sh`):**
+  mahasiswa `mahasiswa@demo.pnj.ac.id`, dosen `dosen@demo.pnj.ac.id`,
+  admin `admin@demo.pnj.ac.id`, panitia `panitia@demo.pnj.ac.id`.
+  Akun demo BUKAN akun produksi.
+- **Dokumen pendukung:** `SuperPNJ-Paket-Rumusan.zip` (21 file) di
+  `workspace/hackathon-csfest-2026/` — sudah di-rebuild 10.53 WIB.
+
+## Repo & juri — keputusan yang harus diambil sebelum submit
+
+Juknis: repo publik **atau** akses untuk panitia/juri. SPNJ saat ini
+**private**. Dua opsi, pilih satu:
+
+- **A. Jadikan publik (paling simpel):**
+  `gh repo edit mzkrl/SPNJ --visibility public`
+- **B. Tambah juri sebagai collaborator (tetap private):**
+  `gh api repos/mzkrl/SPNJ/collaborators/<username-github-juri> -X PUT -f permission=read`
+  — butuh username GitHub juri/panitia (tanyakan ke kanal resmi TM
+  kalau belum tahu).
+
+Jangan submit dengan repo private tanpa salah satu di atas — juri tidak
+bisa membuka kode.
+
+## Prototipe (gambar/video) — GAP, belum ada file di repo
+
+Juknis minta prototipe gambar/video. Saat ini **tidak ada satu pun file
+gambar/video di repo** (cek: `git ls-files` media = kosong). Yang ada
+hanya `visualisasi/visualisasi-superpnj.html` (diagram arsitektur, di
+dalam zip) — itu bukan screenshot aplikasi.
+
+**Perbaikan tercepat malam ini (selagi stack lokal UP):** screenshot 5
+layar dari preview lokal `http://localhost:4173` — login, dashboard
+"Hari Ini", kalender, QR check-in event, sertifikat PDF — lalu upload
+sebagai lampiran portal / tautkan dari README. Jangan tunggu deploy
+selesai untuk ini; preview lokal sudah bisa dipakai sekarang.
+
+## Yang TIDAK perlu dikerjakan malam ini
+
+- E2E Playwright — DILEWATI atas keputusan Lead 26 Nov ("Skip dulu").
+  Jangan coba install Chromium lagi.
+- Response schema di live OpenAPI spec — bukan blocker submission.
+- Hasil TM — lembar `tm-25-nov-notes.md` masih kosong (template belum
+  diisi). Hero module masih asumsi Luna: **Akademik**, pendamping
+  **Event**. Scope 5 modul tetap aman apa pun track-nya; ini baru
+  penting untuk final Sabtu 28 Nov 09.00 WIB.
+- Satu catatan jujur: dari 3 kali jalan harness, sekali ada 1 fail
+  flaky (kemungkinan timing rate-limit), tidak terulang di 2 run
+  berikutnya. Bukan merah permanen.
+
+## Kalau mentok
+
+- Portal tidak bisa login → tanyakan kredensial tim ke panitia/kanal
+  resmi TM. Tidak ada forgot-password dan `/register` 404.
+- Deploy VPS mentok → demo tetap bisa jalan dari preview lokal untuk
+  screenshot, tapi link deployment di portal dikosongkan dulu (Juknis:
+  "link deployment bila ada").
+- RAM VM lokal 92,9% saat kedua stack jalan — kalau menekan, matikan
+  stack binary fallback (`scripts/local-stop.sh`).

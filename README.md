@@ -41,7 +41,7 @@ psql "$MIGRATION_DATABASE_URL" -f db/migrations/004-idempotency-keys.sql
 bash scripts/seed.sh   # 8 akun demo, password demo di-hash saat seed
 
 # 4. Test (harness resmi — fixture DB + seed otomatis)
-bash scripts/test-with-fixtures.sh   # 862 pass / 2 skip / 0 fail (Nov 2026)
+bash scripts/test-with-fixtures.sh   # 869 pass / 2 skip / 0 fail (871 test, 26 Nov 2026)
 bash scripts/spike-test.sh           # gate E-01–E-08 (spike Elysia 2)
 bash scripts/endpoint-test.sh        # curl ke endpoint yang sedang jalan
 

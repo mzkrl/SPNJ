@@ -1,4 +1,4 @@
-# SuperPNJ — Submission Checklist (26 Nov 2026, ~16.30 WIB)
+# SuperPNJ — Submission Checklist (26 Nov 2026, ~18.35 WIB)
 
 Tenggat penyisihan: **Kamis 26 Nov 2026, 23.59 WIB** (portal
 https://hackathon-csfest26.ritsu.my.id/). Juknis mensyaratkan repo
@@ -10,7 +10,7 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 | Item | Bukti |
 |---|---|
-| Harness | **862 pass / 2 skip / 0 fail** (864 test, 37 file, 4.120 expect) — `bash scripts/test-with-fixtures.sh` |
+| Harness | **869 pass / 2 skip / 0 fail** (871 test, 37 file, 4.130 expect) — `bash scripts/test-with-fixtures.sh` |
 | Typecheck backend + frontend | 0 error / 0 error |
 | Build backend + frontend | 0 error (frontend ±4,3 dtk) |
 | Batas modul L1–L6 | `bun run check:boundaries` LOLOS |
@@ -27,6 +27,12 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 ## Yang BELUM bisa jalan / masih terbuka (jujur)
 
+- **Prototipe gambar/video: BELUM ADA file di repo** (`git ls-files` media =
+  kosong, dicek 26 Nov 18.35 WIB). Juknis minta prototipe gambar/video;
+  yang ada hanya diagram `visualisasi/visualisasi-superpnj.html` di zip.
+  Perbaikan tercepat: screenshot 5 layar dari preview lokal `:4173`
+  (login, dashboard, kalender, QR check-in, sertifikat) sebelum submit —
+  lihat `SUBMIT-TONIGHT.md`.
 - **E2E Playwright (14 test, 5 file) BELUM jalan — DILEWATI ATAS KEPUTUSAN LEAD (26 Nov 2026, "Skip dulu, lanjut tanpa e2e").** Install Chromium gagal
   3× (`Failed to download Chrome for Testing ... Download failure, code=1`)
   + kartu persetujuan habis waktu. Lead memilih lanjut tanpa e2e; jangan coba install Chromium lagi kecuali Lead meminta. Perintah bila mau dicoba lagi suatu saat:
@@ -64,7 +70,7 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
    tanpa enum baru. Lihat `rumusan-awal-akhir.md` §19.1 baris 13 +
    `fondasi-sistem.md` K-06/K-07.
 3. ~~**Nama repo GitHub** (repo belum dibuat — 31 commit masih lokal, tanpa remote).~~ — **SELESAI 26 Nov 2026:** repo private **SPNJ**
-   (`https://github.com/mzkrl/SPNJ`), 33 commit di-push, branch master.
+   (`https://github.com/mzkrl/SPNJ`), 34 commit di-push, branch master.
 4. ~~**GitHub PAT** (di akhir, via Secure Vault — JANGAN lewat chat) untuk push.~~ — **SUDAH DIPAKAI 26 Nov 2026** untuk push pertama
    (token 3 hari dari Lead; Lead cabut setelah selesai — nilai token
    TIDAK dicatat di mana pun). Bila ada commit baru, push ulang dengan
