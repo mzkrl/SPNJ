@@ -326,8 +326,8 @@ describe('default-deny — auditRoutes (P0-02)', () => {
 //     service; cakupan 403-nya diuji contract test tiap modul.
 //   - cek peran di HANDLER (audit-log) + derive session (auth logout/me/
 //     switch-role): penegakan ada, auditor tidak melihatnya.
-//   - complaint: service masih STUB (Sprint 1); yang berlaku baru derive
-//     401 — otorisasi peran menyusul saat service dibangun.
+//   - complaint: otorisasi peran + scope di SERVICE (service.ts, Sprint 1)
+//     — sama seperti academic/facility/organization di atas.
 // Daftar di bawah eksplisit per route (bukan prefix) supaya route BARU tanpa
 // guard tetap gagal — jangan ganti dengan prefix blanket.
 describe('default-deny — app nyata (sprint0)', () => {
@@ -382,8 +382,9 @@ describe('default-deny — app nyata (sprint0)', () => {
       'POST /api/v1/fasilitas/:id/maintenance',
       'PATCH /api/v1/peminjaman/:id/batal',
       'GET /api/v1/fasilitas/:id/riwayat',
-      // Stub Sprint 1: modules/complaint (derive 401 berlaku; otorisasi
-      // peran menyusul saat service dibangun).
+      // Modul C selesai (Sprint 1): otorisasi peran + scope di service
+      // (service.ts), auditor statis tidak melihatnya — sama seperti
+      // service-layer akademik/fasilitas/organisasi di atas.
       'GET /api/v1/laporan/',
       'POST /api/v1/laporan/',
       'GET /api/v1/laporan/analitik',
@@ -391,6 +392,13 @@ describe('default-deny — app nyata (sprint0)', () => {
       'GET /api/v1/laporan/:id',
       'POST /api/v1/laporan/:id/updates',
       'GET /api/v1/laporan/:id/lampiran',
+      // Handler-level: core/notifications.ts (C09–C11) — HANYA baris milik
+      // user.id sendiri (WHERE user_id = user.id); dipasang di app.ts
+      // Sprint 1 (sebelumnya plugin tidak pernah .use(), lonceng mati).
+      'GET /api/v1/notifications',
+      'GET /api/v1/notifications/unread-count',
+      'PATCH /api/v1/notifications/:id/read',
+      'POST /api/v1/notifications/read-all',
       // Service-layer: modules/organization/service.ts (actor + ownership).
       'GET /api/v1/organisasi',
       'GET /api/v1/organisasi/:id',

@@ -34,10 +34,16 @@
 //       TEST_DEMO_PASSWORD (fallback bila semua akun demo memakai 1 password)
 //       TEST_PETUGAS_ID (UUID baris `staf` yang AKUNNYA = TEST_PENGELOLA_*;
 //                        wajib berpasangan di seed, kalau tidak test petugas gagal)
-//   - Helper `authHeaders()` login SUNGGUHAN via POST /api/v1/auth/login dan
-//     memakai cookie `__Host-sid` dari `set-cookie`. Bila login gagal (route
-//     belum ada / akun belum di-seed / env kosong), test GAGAL dengan pesan
-//     `MENUNGGU IMPLEMENTASI/FIXTURE` — bukan lolos diam-diam, bukan skip.
+//   - Helper `authHeaders()` memakai cookie fixture harness
+//     (SUPERPNJ_TEST_COOKIE_*), SAMA seperti test event/organisasi/akademik.
+//     JANGAN login sungguhan via POST /api/v1/auth/login di sini: login
+//     memakai rotasi atomik A-05 (createSession DELETE semua sesi user itu),
+//     sehingga login sebagai mahasiswa/admin_jurusan/dosen/pengelola akan
+//     MENCABUT cookie fixture yang dipakai file-file test lain yang jalan
+//     paralel — suite penuh merah 401 (54 fail, 26 Nov 2026). Satu-satunya
+//     login sungguhan yang aman adalah sebagai akun yang TIDAK punya cookie
+//     fixture (security.test.ts skenario 2 — di-skip bila DEMO_PASSWORD
+//     tidak diisi, dengan alasan yang sama).
 //   - Test alur (flow) membuat datanya SENDIRI via C102 — tidak bergantung
 //     pada isi seed, kecuali `TEST_PETUGAS_ID` dan akun-akun di atas.
 //
@@ -106,7 +112,6 @@ const STATUS = (id: string) => `${BASE}/${id}/status`
 const UPDATES = (id: string) => `${BASE}/${id}/updates`
 /** D-5: path unduh belum ada di OpenAPI §2.4 — ubah di sini bila berbeda. */
 const LAMPIRAN = (id: string) => `${BASE}/${id}/lampiran`
-const LOGIN = '/api/v1/auth/login'
 const ME = '/api/v1/auth/me'
 /** D-6: nama field file multipart — ubah di sini bila implementasi memakai nama lain. */
 const FILE_FIELD = 'foto'
@@ -165,51 +170,35 @@ function expectErrorShape(body: any, code?: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Auth — login SUNGGUHAN via C01; gagal = test gagal eksplisit (pending)
+// Auth — cookie fixture harness (SUPERPNJ_TEST_COOKIE_*); gagal = test gagal
+// eksplisit (pending). JANGAN login sungguhan di sini — lihat komentar di
+// atas (rotasi A-05 mencabut cookie fixture file test lain).
 // ---------------------------------------------------------------------------
 type Role = 'mahasiswa' | 'mahasiswa_2' | 'admin_jurusan' | 'pengelola_fasilitas' | 'dosen'
-const ROLE_ENV: Record<Role, { email: string; password: string }> = {
-  mahasiswa: { email: 'TEST_MAHASISWA_EMAIL', password: 'TEST_MAHASISWA_PASSWORD' },
-  mahasiswa_2: { email: 'TEST_MAHASISWA_2_EMAIL', password: 'TEST_MAHASISWA_2_PASSWORD' },
-  admin_jurusan: { email: 'TEST_ADMIN_JURUSAN_EMAIL', password: 'TEST_ADMIN_JURUSAN_PASSWORD' },
-  pengelola_fasilitas: { email: 'TEST_PENGELOLA_FASILITAS_EMAIL', password: 'TEST_PENGELOLA_FASILITAS_PASSWORD' },
-  dosen: { email: 'TEST_DOSEN_EMAIL', password: 'TEST_DOSEN_PASSWORD' },
+const ROLE_COOKIE: Record<Role, string> = {
+  mahasiswa: 'SUPERPNJ_TEST_COOKIE_MAHASISWA',
+  mahasiswa_2: 'SUPERPNJ_TEST_COOKIE_MAHASISWA_2',
+  admin_jurusan: 'SUPERPNJ_TEST_COOKIE_ADMIN_JURUSAN',
+  pengelola_fasilitas: 'SUPERPNJ_TEST_COOKIE_PENGELOLA',
+  dosen: 'SUPERPNJ_TEST_COOKIE_DOSEN',
 }
 const sessionCache = new Map<Role, Record<string, string>>()
 const loginFailed = new Set<Role>()
 const pendingAuth = (role: Role, detail: string) =>
   `MENUNGGU IMPLEMENTASI/FIXTURE [auth:${role}] — ${detail} ` +
-  `(butuh: route ${LOGIN} (C01) + akun demo di-seed + env ${ROLE_ENV[role].email})`
+  `(butuh: akun demo di-seed + env ${ROLE_COOKIE[role]} dari harness)`
 
 async function authHeaders(role: Role): Promise<Record<string, string>> {
   if (sessionCache.has(role)) return sessionCache.get(role)!
-  if (loginFailed.has(role)) throw new Error(pendingAuth(role, 'login sudah dicoba dan gagal sebelumnya'))
-  const email = Bun.env[ROLE_ENV[role].email]
-  const password = Bun.env[ROLE_ENV[role].password] ?? Bun.env.TEST_DEMO_PASSWORD
-  if (!email || !password) {
+  if (loginFailed.has(role)) throw new Error(pendingAuth(role, 'cookie fixture sudah dicoba dan kosong sebelumnya'))
+  const token = Bun.env[ROLE_COOKIE[role]]
+  if (!token) {
     loginFailed.add(role)
-    throw new Error(pendingAuth(role, `env ${ROLE_ENV[role].email} belum diisi`))
+    throw new Error(pendingAuth(role, `env ${ROLE_COOKIE[role]} belum diisi`))
   }
-  const { status, body, headers } = await call('POST', LOGIN, { json: { email, password } })
-  if (status !== 200) {
-    loginFailed.add(role)
-    throw new Error(pendingAuth(role, `login -> HTTP ${status} ${JSON.stringify(body)?.slice(0, 200)}`))
-  }
-  const setCookie = headers.get('set-cookie') ?? ''
-  const sid = setCookie.split(';')[0].trim()
-  const token = (body as any)?.data?.token as string | undefined
-  if (sid.startsWith('__Host-sid=')) {
-    const h = { Cookie: sid }
-    sessionCache.set(role, h)
-    return h
-  }
-  if (token) {
-    const h = { Cookie: `__Host-sid=${token}` }
-    sessionCache.set(role, h)
-    return h
-  }
-  loginFailed.add(role)
-  throw new Error(pendingAuth(role, 'login 200 tapi tidak ada cookie __Host-sid / token di respons'))
+  const h = { Cookie: `__Host-sid=${token}` }
+  sessionCache.set(role, h)
+  return h
 }
 
 /** ID user sendiri (untuk menegaskan scope "hanya miliknya" di C101). */
