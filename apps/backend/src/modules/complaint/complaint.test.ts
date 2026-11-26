@@ -1269,3 +1269,94 @@ describe('sniff() — magic bytes lampiran Modul C (unit, tanpa MinIO/DB)', () =
     expect(sniff(bytes(0x3c, 0x68, 0x74, 0x6d, 0x6c))).toBeNull() // '<html'
   })
 })
+
+// ===========================================================================
+// Tambahan Sprint 1 — idempotency-key, notifikasi, paginasi, analitik selesai
+// (perilaku beneran, bukan test angka: setiap test menguji satu perilaku
+// kontrak yang belum tercakup 75 test di atas).
+// ===========================================================================
+describe('Tambahan Sprint 1 — idempotency, notifikasi, paginasi, analitik', () => {
+  test('C102 + Idempotency-Key sama -> replay hasil pertama (id sama, tanpa laporan kedua)', async () => {
+    const h = await authHeaders('mahasiswa')
+    const key = `uji-${crypto.randomUUID()}`
+    const payload = laporanBaru({ deskripsi: 'Idempotency — kunci sama, satu laporan.' })
+    const r1 = await call('POST', BASE, { headers: { ...h, 'idempotency-key': key }, json: payload })
+    expect([200, 201]).toContain(r1.status)
+    const id1 = r1.body?.data?.id as string
+    expect(typeof id1).toBe('string')
+    const r2 = await call('POST', BASE, { headers: { ...h, 'idempotency-key': key }, json: payload })
+    expect([200, 201]).toContain(r2.status)
+    expect(r2.body?.data?.id).toBe(id1)
+  })
+
+  test('C102 + Idempotency-Key BERBEDA + isi sama persis dalam 60 detik -> 409 DUPLICATE (sidik-jari isi)', async () => {
+    const h = await authHeaders('mahasiswa')
+    const payload = laporanBaru({ deskripsi: 'Idempotency — kunci beda, isi sama.' })
+    const r1 = await call('POST', BASE, {
+      headers: { ...h, 'idempotency-key': `uji-${crypto.randomUUID()}` },
+      json: payload,
+    })
+    expect([200, 201]).toContain(r1.status)
+    const r2 = await call('POST', BASE, {
+      headers: { ...h, 'idempotency-key': `uji-${crypto.randomUUID()}` },
+      json: payload,
+    })
+    expect(r2.status).toBe(409)
+    expectErrorShape(r2.body, 'DUPLICATE')
+  })
+
+  test('C104 -> notifikasi ke pelapor (GET /api/v1/notifications berisi referensi laporan)', async () => {
+    const m = await authHeaders('mahasiswa')
+    const a = await authHeaders('admin_jurusan')
+    const { id } = await createLaporan(m, { deskripsi: 'Notifikasi — status berubah.' })
+    expect((await patchStatus(a, id, { status: 'diverifikasi', pesan: 'Verifikasi.' })).status).toBe(200)
+    const { status, body } = await call('GET', '/api/v1/notifications', { headers: m })
+    expect(status).toBe(200)
+    const items = (body?.data ?? []) as Array<Record<string, unknown>>
+    expect(items.some((n) => n.referensi_id === id)).toBe(true)
+  })
+
+  test('C101 per_page > 100 dipotong jadi 100 (OpenAPI §1.5) + page=2 mengembalikan halaman kedua', async () => {
+    const h = await authHeaders('mahasiswa')
+    await createLaporan(h, { deskripsi: 'Paginasi — laporan 1.' })
+    await createLaporan(h, { deskripsi: 'Paginasi — laporan 2.' })
+    const clamp = await call('GET', `${BASE}?per_page=500`, { headers: h })
+    expect(clamp.status).toBe(200)
+    expect(clamp.body?.meta?.per_page).toBe(100)
+    const page2 = await call('GET', `${BASE}?page=2&per_page=1`, { headers: h })
+    expect(page2.status).toBe(200)
+    expect(page2.body?.meta?.page).toBe(2)
+    expect((page2.body?.data as any[]).length).toBe(1)
+    expect(typeof (page2.body?.data as any[])[0]?.id).toBe('string')
+  })
+
+  test('C106 rata-rata penyelesaian terisi (number >= 0) setelah ada laporan selesai', async () => {
+    const petugasId = requirePetugasId()
+    const m = await authHeaders('mahasiswa')
+    const a = await authHeaders('admin_jurusan')
+    const { id } = await createLaporan(m, { deskripsi: 'Analitik selesai — alur penuh.' })
+    expect((await patchStatus(a, id, { status: 'diverifikasi', pesan: 'Verifikasi.' })).status).toBe(200)
+    expect((await patchStatus(a, id, { status: 'ditindaklanjuti', pesan: 'Ditugaskan.', petugas_id: petugasId })).status).toBe(200)
+    expect((await patchStatus(a, id, { status: 'selesai', pesan: 'Selesai diperbaiki.' })).status).toBe(200)
+    const { status, body } = await call('GET', ANALITIK, { headers: a })
+    expect(status).toBe(200)
+    expect(typeof body?.data?.rata_rata_waktu_penyelesaian_jam).toBe('number')
+    expect(body.data.rata_rata_waktu_penyelesaian_jam).toBeGreaterThanOrEqual(0)
+    const selesai = (body?.data?.per_status as any[]).find((x) => x.status === 'selesai')
+    expect(selesai?.jumlah).toBeGreaterThanOrEqual(1)
+  })
+
+  test('C103 detail menyertakan foto_url + eta null di awal + updated_at', async () => {
+    const h = await authHeaders('mahasiswa')
+    const fd = formLaporan(fileOf('foto.png', pngBytes(), 'image/png'), { deskripsi: 'Detail lengkap — foto + eta.' })
+    const created = await call('POST', BASE, { headers: h, form: fd })
+    expect([200, 201]).toContain(created.status)
+    const id = created.body.data.id as string
+    const { status, body } = await getDetail(h, id)
+    expect(status).toBe(200)
+    expect(typeof body?.data?.foto_url).toBe('string')
+    expect(body?.data?.eta).toBeNull()
+    expect(typeof body?.data?.updated_at).toBe('string')
+    expect(body?.data?.petugas_id).toBeNull()
+  })
+})

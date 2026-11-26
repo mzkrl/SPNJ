@@ -8,10 +8,12 @@
 // (jamak, OpenAPI §2.6). app.ts tidak berubah — ia tetap .use(eventModule).
 // service.ts milik agen lain; index.ts ini TIDAK menyentuh service.
 import { Elysia } from 'elysia'
+import { attendanceCheckinRoutes } from './attendance'
 import { certificateRoutes, eventRoutes, publicEventRoutes } from './routes'
 
 export const eventModule = new Elysia({ name: 'event' })
   .use(eventRoutes)
   .use(certificateRoutes)
   .use(publicEventRoutes)
+  .use(attendanceCheckinRoutes)
   .as('plugin')

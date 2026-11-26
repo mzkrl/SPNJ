@@ -19,6 +19,7 @@ import { health } from './core/health'
 import { auditLog } from './core/audit'
 import { seedAdmin } from './core/seed'
 import { authRoutes } from './core/auth/index'
+import { notificationsPlugin } from './core/notifications'
 import { academicModule } from './modules/academic'
 import { facilityModule } from './modules/facility'
 import { complaintModule } from './modules/complaint'
@@ -254,5 +255,12 @@ export const app = new Elysia()
   // parent sesudahnya, jadi tidak ada kebocoran. Login sendiri publik
   // (PUBLIC_ROUTES di atas) sehingga pra-cek onRequest melewatinya.
   .use(authRoutes)
+  // Notifikasi (C09–C11: daftar / unread-count / read-all) — DITEMUKAN
+  // HILANG 26 Nov 2026 (Sprint 1): baris `notifikasi` ditulis Core
+  // (dispatchDomainEvent) tapi TIDAK ADA endpoint HTTP yang membacanya,
+  // sehingga lonceng frontend tidak bisa memuat apa pun. Dipasang PALING
+  // AKHIR dengan alasan yang sama seperti authRoutes (tanpa route parent
+  // sesudahnya, derive auth plugin ini tidak bisa bocor ke mana-mana).
+  .use(notificationsPlugin)
 
 export type App = typeof app
