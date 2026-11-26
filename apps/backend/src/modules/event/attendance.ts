@@ -17,7 +17,7 @@ import { auth, type Role } from '../../core/auth'
 import { getSql } from '../../core/db'
 import { AppError, notFound } from '../../errors'
 import * as eventService from './service'
-import type { Actor } from './service'
+import type { Actor, PresensiOut } from './service'
 
 /** Kode manual 6 karakter, tanpa huruf ambigu 0/O/1/I/L (panduan §2i butir 7). */
 const KODE_MANUAL_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/
@@ -66,14 +66,7 @@ function requestIdOf(request: Request): string {
 }
 
 /** Bentuk presensi snake_case — SAMA dengan toSnakePresensi di routes.ts (E09). */
-function toSnakePresensi(p: {
-  id: string
-  registrasiId: string
-  eventId: string
-  mahasiswaId: string
-  metode: string
-  waktuScan: string
-}) {
+function toSnakePresensi(p: PresensiOut) {
   return {
     id: p.id,
     registrasi_id: p.registrasiId,
