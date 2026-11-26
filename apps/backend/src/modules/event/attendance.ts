@@ -86,45 +86,35 @@ function toSnakePresensi(p: {
 
 export const attendanceCheckinRoutes = new Elysia({ name: 'attendance-checkin' })
   .use(auth)
-  .guard({ schema: 'merge' }, (app) =>
-    app
-      .onBeforeHandle(({ activeRole, request, status }) => {
-        if (activeRole !== 'mahasiswa') {
-          // status() TIDAK lewat onError global — request_id top-level
-          // wajib dipasang manual (pola core/auth.ts).
-          return status(403, {
+  .post(
+    '/api/v1/attendance/checkin',
+    {
+      // Guard peran via macro `role` (core/auth.ts) — SAMA seperti E09:
+      // beforeHandle-nya ditandai __rbacGuard sehingga auditRoutes
+      // default-deny mengenalinya (guard onBeforeHandle sendiri TIDAK
+      // dikenali auditor). Bukan mahasiswa -> 403 FORBIDDEN.
+      role: ['mahasiswa'],
+      body: t.Object({
+        token_qr: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
+        kode_manual: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
+      }),
+      beforeHandle({ user, request, set, status }) {
+        const u = user as { id?: string } | undefined
+        const check = takeFromWindow(`checkin:${u?.id ?? clientIp(request)}`, 30, 60_000)
+        if (!check.allowed) {
+          set.headers['retry-after'] = String(check.retryAfterSec)
+          return status(429, {
             error: {
-              code: 'FORBIDDEN',
-              message: 'Hanya peserta (mahasiswa) yang boleh check-in lewat kode',
+              code: 'RATE_LIMITED',
+              message: 'Terlalu banyak check-in, coba lagi sebentar.',
+              request_id: requestIdOf(request),
             },
-            request_id: requestIdOf(request),
           })
         }
-      })
-      .post(
-        '/api/v1/attendance/checkin',
-        {
-          body: t.Object({
-            token_qr: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
-            kode_manual: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
-          }),
-          beforeHandle({ user, request, set, status }) {
-            const u = user as { id?: string } | undefined
-            const check = takeFromWindow(`checkin:${u?.id ?? clientIp(request)}`, 30, 60_000)
-            if (!check.allowed) {
-              set.headers['retry-after'] = String(check.retryAfterSec)
-              return status(429, {
-                error: {
-                  code: 'RATE_LIMITED',
-                  message: 'Terlalu banyak check-in, coba lagi sebentar.',
-                  request_id: requestIdOf(request),
-                },
-              })
-            }
-          },
-          detail: { summary: 'Check-in QR / kode manual (tanpa event id)', tags: ['Event'] },
-        },
-        async ({ user, activeRole, body }) => {
+      },
+      detail: { summary: 'Check-in QR / kode manual (tanpa event id)', tags: ['Event'] },
+    },
+    async ({ user, activeRole, body }) => {
           const tokenQr = body.token_qr?.trim() || undefined
           // Format kode manual dicek pada input ASLI (sebelum uppercase):
           // 'abcdef' (huruf kecil) adalah format salah -> 400 (cermin E09).
@@ -165,6 +155,5 @@ export const attendanceCheckinRoutes = new Elysia({ name: 'attendance-checkin' }
           })
           return { data: toSnakePresensi(result) }
         },
-      ),
-  )
+      )
   .as('plugin')
