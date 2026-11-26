@@ -83,10 +83,10 @@ CODE=$(curl -s -o /tmp/e2e-ev.json -w '%{http_code}' -H "$AUTH_HEADER" "$BASE_UR
 check "Event GET /api/v1/events" 200 "$CODE"
 CODE=$(curl -s -o /tmp/e2e-org.json -w '%{http_code}' -H "$AUTH_HEADER" "$BASE_URL/api/v1/organisasi")
 check "Organization GET /api/v1/organisasi" 200 "$CODE"
-echo "  (laporan: service masih STUB Sprint 1 — harap 500 INTERNAL_ERROR, bukan 200)"
+echo "  (laporan: service Modul C selesai Sprint 1 — harap 200 + envelope data)"
 CODE=$(curl -s -o /tmp/e2e-lap.json -w '%{http_code}' -H "$AUTH_HEADER" "$BASE_URL/api/v1/laporan")
-check "Complaint GET /api/v1/laporan (stub -> 500)" 500 "$CODE"
-body_has "body laporan berkode INTERNAL_ERROR" "$(cat /tmp/e2e-lap.json)" 'INTERNAL_ERROR'
+check "Complaint GET /api/v1/laporan" 200 "$CODE"
+body_has "body laporan berisi data" "$(cat /tmp/e2e-lap.json)" '"data"'
 
 echo "== (f) Role salah -> 403 =="
 CODE=$(curl -s -o /tmp/e2e-403.json -w '%{http_code}' -H "$AUTH_HEADER" "$BASE_URL/api/v1/audit-log")
@@ -111,6 +111,50 @@ CODE=$(curl -s -o /tmp/e2e-409.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/
   -d '{"fasilitas_id":"77777777-7777-4777-8777-777777777777","tanggal":"2026-11-28","jam_mulai":"13:30","jam_selesai":"14:30","keperluan":"Uji bentrok endpoint-test","jumlah_orang":5}')
 check "POST /api/v1/peminjaman tumpang tindih" 409 "$CODE"
 body_has "body 409 menyebut konflik" "$(cat /tmp/e2e-409.json)" 'CONFLICT'
+
+echo "== (j) Check-in QR tanpa event id (alias E09, Sprint 1) =="
+# Alur: login panitia -> buat event BERLANGSUNG (jendela -1j..+2j, dijepit
+# satu hari kalender WIB seperti windowSatuHari di test) -> publish ->
+# daftar sebagai mahasiswa -> ambil token QR sebagai panitia -> check-in
+# via /api/v1/attendance/checkin sebagai mahasiswa -> 200, lalu ulangi -> 409.
+PANITIA_EMAIL="${PANITIA_EMAIL:-panitia@demo.pnj.ac.id}"
+PANITIA_PASSWORD="${PANITIA_PASSWORD:-Demo1234!}"
+PANITIA_HEADERS=$(curl -s -D - -o /tmp/e2e-login-panitia.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$PANITIA_EMAIL\",\"password\":\"$PANITIA_PASSWORD\"}")
+PANITIA_CODE=$(printf '%s' "$PANITIA_HEADERS" | tail -n 1)
+check "POST /api/v1/auth/login (panitia)" 200 "$PANITIA_CODE"
+PANITIA_TOKEN=$(printf '%s' "$PANITIA_HEADERS" | grep -i '^set-cookie:' | grep -o '__Host-sid=[^;]*' | cut -d= -f2 | head -n 1)
+PANITIA_HEADER="Cookie: __Host-sid=$PANITIA_TOKEN"
+TODAY=$(TZ=Asia/Jakarta date +%F)
+START_D=$(TZ=Asia/Jakarta date -d '-1 hour' +%F); JM=$(TZ=Asia/Jakarta date -d '-1 hour' +%H:%M)
+END_D=$(TZ=Asia/Jakarta date -d '+2 hours' +%F); JS=$(TZ=Asia/Jakarta date -d '+2 hours' +%H:%M)
+[ "$START_D" = "$TODAY" ] || JM="00:00"
+[ "$END_D" = "$TODAY" ] || JS="23:59"
+CODE=$(curl -s -o /tmp/e2e-ev-create.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/events" \
+  -H "$PANITIA_HEADER" -H 'Content-Type: application/json' \
+  -d "{\"judul\":\"Event Uji Check-in $(date +%s)\",\"deskripsi\":\"Event untuk endpoint-test check-in\",\"tanggal\":\"$TODAY\",\"jam_mulai\":\"$JM\",\"jam_selesai\":\"$JS\",\"kuota\":10}")
+check "POST /api/v1/events (panitia, berlangsung)" 201 "$CODE"
+EVENT_ID=$(grep -o '"id":"[^"]*"' /tmp/e2e-ev-create.json | head -n 1 | cut -d'"' -f4)
+if [ -n "$EVENT_ID" ]; then pass "event id terbaca: $EVENT_ID"; else fail "event id TIDAK terbaca dari respons"; fi
+CODE=$(curl -s -o /tmp/e2e-ev-pub.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/events/$EVENT_ID/publish" -H "$PANITIA_HEADER")
+check "POST /api/v1/events/:id/publish" 200 "$CODE"
+CODE=$(curl -s -o /tmp/e2e-ev-reg.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/events/$EVENT_ID/registrasi" -H "$AUTH_HEADER")
+check "POST /api/v1/events/:id/registrasi (mahasiswa)" 201 "$CODE"
+CODE=$(curl -s -o /tmp/e2e-qr.json -w '%{http_code}' -H "$PANITIA_HEADER" "$BASE_URL/api/v1/events/$EVENT_ID/qr-token")
+check "GET /api/v1/events/:id/qr-token (panitia)" 200 "$CODE"
+QR_TOKEN=$(grep -o '"token":"[^"]*"' /tmp/e2e-qr.json | head -n 1 | cut -d'"' -f4)
+if [ -n "$QR_TOKEN" ]; then pass "token QR terbaca"; else fail "token QR TIDAK terbaca dari respons"; fi
+CODE=$(curl -s -o /tmp/e2e-checkin.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/attendance/checkin" \
+  -H "$AUTH_HEADER" -H 'Content-Type: application/json' \
+  -d "{\"token_qr\":\"$QR_TOKEN\"}")
+check "POST /api/v1/attendance/checkin (token_qr valid)" 200 "$CODE"
+body_has "body check-in bermetode qr_scan" "$(cat /tmp/e2e-checkin.json)" 'qr_scan'
+CODE=$(curl -s -o /tmp/e2e-checkin2.json -w '%{http_code}' -X POST "$BASE_URL/api/v1/attendance/checkin" \
+  -H "$AUTH_HEADER" -H 'Content-Type: application/json' \
+  -d "{\"token_qr\":\"$QR_TOKEN\"}")
+check "POST /api/v1/attendance/checkin kedua (duplikat)" 409 "$CODE"
+body_has "body check-in kedua berkode DUPLICATE" "$(cat /tmp/e2e-checkin2.json)" 'DUPLICATE'
 
 echo "== Endpoint test selesai: $([ "$FAIL" = 0 ] && echo 'SEMUA CHECK LOLOS' || echo 'ADA CHECK GAGAL') =="
 exit "$FAIL"
