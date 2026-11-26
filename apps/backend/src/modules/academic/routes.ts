@@ -41,8 +41,10 @@
 //   Catatan: app.ts memetakan ValidationError -> 400 VALIDATION_ERROR
 //   (OpenAPI §1.4 + panduan §4.2; diluruskan rekonsiliasi 25 Nov 2026 —
 //   sebelumnya 422). INVALID_TRANSITION tetap 422.
-//   Routes ini TIDAK mendeklarasikan `response` schema: bentuk respons sukses
-//   adalah { data } / { data, meta } per §1.4, dan service yang mengembalikannya.
+//   Routes MENDEKLARASIKAN `response` schema (Tugas F2, 26 Nov 2026):
+//   bentuk respons sukses adalah { data } / { data, meta } per §1.4, dan
+//   skemanya tinggal di lib/response-schemas.ts (disalin dari interface
+//   service + mapper snake_case adapter di service.ts — bukan karangan).
 //
 // KONTRAK SERVICE YANG DIASUMSIKAN (service.ts belum ada saat file ini ditulis
 // — agen service WAJIB mengikuti signature ini; koordinator menyelaraskan):
@@ -86,6 +88,21 @@ import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { AppError } from '../../errors'
 import { academicService, type AcademicContext } from './service'
+import {
+  DataEnvelope,
+  JadwalDiubah,
+  JadwalDibuat,
+  JadwalPola,
+  KelasDetail,
+  MataKuliah,
+  PagedEnvelope,
+  Pengumuman,
+  PengumumanDibuat,
+  Tugas,
+  TugasDiubah,
+  TugasDibuat,
+  TugasStatus,
+} from '../../lib/response-schemas'
 
 // ---------------------------------------------------------------------------
 // Skema bersama (TypeBox) — dipakai ulang di tiap endpoint.
@@ -290,7 +307,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // diampu; admin: jurusannya — scope di service.
       .get(
         '/jadwal-kuliah',
-        { query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), hari: t.Optional(Hari), dari: t.Optional(Tanggal), sampai: t.Optional(Tanggal) }) },
+        { query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), hari: t.Optional(Hari), dari: t.Optional(Tanggal), sampai: t.Optional(Tanggal) }), response: { 200: PagedEnvelope(JadwalPola) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listJadwal(toCtx(user, activeRole), {
             kelas_id: query.kelas_id,
@@ -306,7 +323,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // mencakup pemanggil — filter di service.
       .get(
         '/pengumuman',
-        { query: t.Object({ ...PaginationQuery, sasaran_type: t.Optional(SasaranType), sasaran_id: t.Optional(t.String({ minLength: 1 })), prioritas: t.Optional(Prioritas) }) },
+        { query: t.Object({ ...PaginationQuery, sasaran_type: t.Optional(SasaranType), sasaran_id: t.Optional(t.String({ minLength: 1 })), prioritas: t.Optional(Prioritas) }), response: { 200: PagedEnvelope(Pengumuman) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listPengumuman(toCtx(user, activeRole), {
             sasaran_type: query.sasaran_type,
@@ -334,7 +351,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // bentrok -> 409 CONFLICT_DETECTED + alternatives[], baris TIDAK disimpan.
       .post(
         '/jadwal-kuliah',
-        { body: JadwalCreateBody },
+        { body: JadwalCreateBody, response: { 201: DataEnvelope(JadwalDibuat) } },
         async ({ body, user, activeRole, status }) => {
           const created = await academicService.createJadwal(toCtx(user, activeRole), body)
           return status(201, { data: created })
@@ -359,7 +376,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // Service: cek bentrok slot baru, tulis audit, notifikasi ke kelas itu.
       .patch(
         '/jadwal-kuliah/:id',
-        { params: IdParam, body: JadwalUpdateBody },
+        { params: IdParam, body: JadwalUpdateBody, response: { 200: DataEnvelope(JadwalDiubah) } },
         async ({ params, body, user, activeRole }) => {
           const updated = await academicService.updateJadwal(
             toCtx(user, activeRole),
@@ -372,7 +389,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // A11 — GET /kelas/{kelasId} (UC-08). Dosen wali kelas itu — dicek service.
       .get(
         '/kelas/:kelasId',
-        { params: t.Object({ kelasId: t.String({ minLength: 1 }) }) },
+        { params: t.Object({ kelasId: t.String({ minLength: 1 }) }), response: { 200: DataEnvelope(KelasDetail) } },
         async ({ params, user, activeRole }) => {
           const kelas = await academicService.getKelas(
             toCtx(user, activeRole),
@@ -398,7 +415,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // A04 — GET /mata-kuliah (UC-08). Mahasiswa: yang diambil; dosen: yang diampu.
       .get(
         '/mata-kuliah',
-        { query: t.Object({ ...PaginationQuery, prodi: t.Optional(t.String({ minLength: 1 })), semester: t.Optional(t.Numeric({ minimum: 1 })) }) },
+        { query: t.Object({ ...PaginationQuery, prodi: t.Optional(t.String({ minLength: 1 })), semester: t.Optional(t.Numeric({ minimum: 1 })) }), response: { 200: PagedEnvelope(MataKuliah) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listMataKuliah(toCtx(user, activeRole), {
             prodi: query.prodi,
@@ -413,7 +430,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // yang dihitung sistem — bukan status yang dipilih manual.
       .get(
         '/tugas',
-        { query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), status: t.Optional(t.Union([t.Literal('belum'), t.Literal('selesai'), t.Literal('terlambat')])), mendesak: t.Optional(t.Union([t.Literal('true'), t.Literal('false')])), sort: t.Optional(t.Union([t.Literal('deadline'), t.Literal('-deadline'), t.Literal('created_at')])) }) },
+        { query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), status: t.Optional(t.Union([t.Literal('belum'), t.Literal('selesai'), t.Literal('terlambat')])), mendesak: t.Optional(t.Union([t.Literal('true'), t.Literal('false')])), sort: t.Optional(t.Union([t.Literal('deadline'), t.Literal('-deadline'), t.Literal('created_at')])) }), response: { 200: PagedEnvelope(Tugas) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listTugas(toCtx(user, activeRole), {
             kelas_id: query.kelas_id,
@@ -443,7 +460,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // untuk tiap mahasiswa sasaran + notifikasi tugas baru.
       .post(
         '/tugas',
-        { body: TugasCreateBody },
+        { body: TugasCreateBody, response: { 201: DataEnvelope(TugasDibuat) } },
         async ({ body, user, activeRole, status }) => {
           const created = await academicService.createTugas(toCtx(user, activeRole), body)
           return status(201, { data: created })
@@ -453,7 +470,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // deadline memicu notifikasi ulang (service).
       .patch(
         '/tugas/:id',
-        { params: IdParam, body: TugasUpdateBody },
+        { params: IdParam, body: TugasUpdateBody, response: { 200: DataEnvelope(TugasDiubah) } },
         async ({ params, body, user, activeRole }) => {
           const updated = await academicService.updateTugas(
             toCtx(user, activeRole),
@@ -482,7 +499,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // konsisten dengan fondasi §1.3.2: selesai tidak kembali ke belum).
       .patch(
         '/tugas/:id/status',
-        { params: IdParam, body: TugasStatusBody },
+        { params: IdParam, body: TugasStatusBody, response: { 200: DataEnvelope(TugasStatus) } },
         async ({ params, body, user, activeRole }) => {
           const updated = await academicService.setTugasStatus(
             toCtx(user, activeRole),
@@ -512,7 +529,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       })
       .post(
         '/pengumuman',
-        { body: PengumumanCreateBody },
+        { body: PengumumanCreateBody, response: { 201: DataEnvelope(PengumumanDibuat) } },
         async ({ body, user, activeRole, status }) => {
           const created = await academicService.createPengumuman(
             toCtx(user, activeRole),

@@ -2,7 +2,7 @@
 // Route kontrak (ASUMSI — lihat helpers.ts ROUTES): tiap modul punya route
 // sendiri, halaman ter-render (punya H1 + konten), tidak blank, tidak 404.
 // Modul: A Akademik, B Fasilitas, C Pengaduan, D Organisasi, E Event.
-// Plus route Core P0: /dashboard, /kalender, /notifikasi.
+// Plus route Core P0: /dashboard, /calendar, /notifikasi.
 // CATATAN: test ini TIDAK login — bila implementasi meng-guard semua route
 // (redirect ke /login saat belum login), itu perilaku yang BENAR; test
 // menerimanya sebagai "route ada + guard jalan" dan mencatatnya.

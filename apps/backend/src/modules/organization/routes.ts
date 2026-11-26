@@ -94,6 +94,18 @@ import { getSql } from '../../core/db'
 import { AppError, forbidden, notFound } from '../../errors'
 import * as orgService from './service'
 import type { Actor } from './service'
+import {
+  AnggotaOrganisasi,
+  AnggotaUpdateResponse,
+  DataEnvelope,
+  Dokumentasi,
+  OrganizationDetail,
+  OrganizationSummary,
+  PagedEnvelope,
+  ProkerDetail,
+  ProkerSummary,
+  TugasProker,
+} from '../../lib/response-schemas'
 
 // ---------------------------------------------------------------------------
 // Enum — mirror persis database-schema.sql §1 / fondasi §1.3.6.
@@ -321,6 +333,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         ...PaginationQuery,
       }),
       detail: { tags: ['Organisasi'], summary: 'D01 — Direktori organisasi' },
+      response: { 200: PagedEnvelope(OrganizationSummary) },
     },
     async ({ user, activeRole, query }) => {
       const { page, per_page } = pagination(query)
@@ -337,6 +350,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
     {
       params: t.Object({ id: t.String() }),
       detail: { tags: ['Organisasi'], summary: 'D02 — Detail organisasi' },
+      response: { 200: DataEnvelope(OrganizationDetail) },
     },
     async ({ user, activeRole, params }) => {
       const result = await orgService.getOrganization(getSql(), toActor(user, activeRole), params.id)
@@ -353,6 +367,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           query: t.Object({ ...PaginationQuery }),
           detail: { tags: ['Organisasi'], summary: 'D03 — Anggota organisasi' },
+          response: { 200: PagedEnvelope(AnggotaOrganisasi) },
         },
         async ({ user, activeRole, params, query }) => {
           const { page, per_page } = pagination(query)
@@ -369,6 +384,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
             ...PaginationQuery,
           }),
           detail: { tags: ['Organisasi'], summary: 'D06 — Daftar proker + progres' },
+          response: { 200: PagedEnvelope(ProkerSummary) },
         },
         async ({ user, activeRole, query }) => {
           const { page, per_page } = pagination(query)
@@ -385,6 +401,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         {
           params: t.Object({ id: t.String() }),
           detail: { tags: ['Organisasi'], summary: 'D08 — Detail proker' },
+          response: { 200: DataEnvelope(ProkerDetail) },
         },
         async ({ user, activeRole, params }) => {
           const result = await orgService.getProker(getSql(), toActor(user, activeRole), params.id)
@@ -402,6 +419,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: AnggotaCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D04 — Tambah anggota' },
+          response: { 201: DataEnvelope(AnggotaOrganisasi) },
         },
         async ({ user, activeRole, params, body, set }) => {
           const result = await orgService.addMember(getSql(), toActor(user, activeRole), params.id, {
@@ -418,6 +436,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String(), anggotaId: t.String() }),
           body: AnggotaUpdateBody,
           detail: { tags: ['Organisasi'], summary: 'D05 — Ubah jabatan / nonaktifkan anggota' },
+          response: { 200: AnggotaUpdateResponse },
         },
         async ({ user, activeRole, params, body }) => {
           const result = await orgService.updateMember(
@@ -435,6 +454,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         {
           body: ProkerCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D07 — Buat proker' },
+          response: { 201: DataEnvelope(ProkerSummary) },
         },
         async ({ user, activeRole, body, set }) => {
           const result = await orgService.createProker(getSql(), toActor(user, activeRole), {
@@ -454,6 +474,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: ProkerUpdateBody,
           detail: { tags: ['Organisasi'], summary: 'D09 — Ubah proker / ubah status' },
+          response: { 200: DataEnvelope(ProkerSummary) },
         },
         async ({ user, activeRole, params, body }) => {
           const result = await orgService.updateProker(getSql(), toActor(user, activeRole), params.id, {
@@ -471,6 +492,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: TugasProkerCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D10 — Pecah proker jadi tugas' },
+          response: { 201: DataEnvelope(TugasProker) },
         },
         async ({ user, activeRole, params, body, set }) => {
           const result = await orgService.createTugasProker(getSql(), toActor(user, activeRole), params.id, {
@@ -487,6 +509,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: ProposalAjukanBody,
           detail: { tags: ['Organisasi'], summary: 'D12 — Ajukan proposal' },
+          response: { 200: DataEnvelope(ProkerSummary) },
         },
         async ({ user, activeRole, params, body }) => {
           const result = await orgService.submitProposal(getSql(), toActor(user, activeRole), params.id, {
@@ -500,6 +523,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: DokumentasiCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D14 — Unggah arsip dokumentasi/LPJ' },
+          response: { 201: DataEnvelope(Dokumentasi) },
         },
         async ({ user, activeRole, params, body, set }) => {
           const result = await orgService.createDokumentasi(getSql(), toActor(user, activeRole), params.id, {
@@ -520,6 +544,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         params: t.Object({ id: t.String() }),
         body: TugasProkerUpdateBody,
         detail: { tags: ['Organisasi'], summary: 'D11 — Ubah status tugas proker' },
+        response: { 200: DataEnvelope(TugasProker) },
       },
       async ({ user, activeRole, params, body }) => {
         const result = await orgService.updateTugasProkerStatus(getSql(), toActor(user, activeRole), params.id, {
@@ -538,6 +563,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         params: t.Object({ id: t.String() }),
         body: ProposalKeputusanBody,
         detail: { tags: ['Organisasi'], summary: 'D13 — Keputusan proposal' },
+        response: { 200: DataEnvelope(ProkerSummary) },
       },
       async ({ user, activeRole, params, body }) => {
         const result = await orgService.decideProposal(getSql(), toActor(user, activeRole), params.id, {

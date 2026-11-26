@@ -225,10 +225,14 @@ export function conflictMessage(c: Conflict): string {
 }
 
 export function isExclusionViolation(e: unknown): boolean {
-  return (e as { code?: string })?.code === '23P01'
+  // 23P01 = exclusion violation; 40P01 = deadlock saat dua INSERT paralel
+  // berebut slot EXCLUDE yang sama — slot sedang diperebutkan, jadi keduanya
+  // berarti konflik (409), bukan 500.
+  const code = (e as { code?: string })?.code
+  return code === '23P01' || code === '40P01'
 }
 
-/** 23P01 (exclusion_violation) -> 409 CONFLICT_DETECTED; error lain diteruskan. */
+/** 23P01 (exclusion_violation) / 40P01 (deadlock pada EXCLUDE) -> 409 CONFLICT_DETECTED; error lain diteruskan. */
 export function toConflictError(e: unknown, message?: string, alternatives: AlternativeSlot[] = []): unknown {
   if (isExclusionViolation(e)) {
     return new CalendarConflictError(message ?? 'Ruangan sudah dipakai pada slot waktu tersebut', alternatives)

@@ -57,7 +57,7 @@ import { writeAudit } from '../../core/audit'
 import { deleteFromMinio, s3 } from '../../core/upload'
 import { env } from '../../env'
 import type { Role } from '../../core/auth'
-import { AppError, mapPgError, notFound } from '../../errors'
+import { AppError, mapPgError, notFound, roomConflict } from '../../errors'
 import { emitDomainEvents, type DomainEvent } from './internal/events'
 import { generateQrToken, generateVerificationCode, normalizeCode } from './internal/codes'
 import { buildCertificatePdf } from './internal/pdf'
@@ -577,7 +577,17 @@ function roomConflictError(label: string, alternatives: ConflictAlternative[]): 
   return err
 }
 
-/** INSERT baris reservasi (status 'disetujui') — penentu bentrok via EXCLUDE; 23P01 -> 409. */
+/** INSERT baris reservasi (status 'disetujui') — penentu bentrok via EXCLUDE; 23P01 -> 409.
+ *
+ * Deadlock 40P01 (F5, 26 Nov 2026): dua publish/update paralel berebut slot
+ * yang sama deadlock di GiST EXCLUDE. INSERT ini berjalan DI DALAM transaksi
+ * pemanggil (publishEvent/updateEvent) yang sudah dibatalkan Postgres saat
+ * 40P01 — statement tidak bisa diulang di sini. Retry di level transaksi
+ * pemanggil juga DITOLAK: `pendingEvents.push(...)` terjadi di dalam callback
+ * tx, jadi retry akan menduplikasi domain event yang diterbitkan setelah
+ * commit. Slot sedang diperebutkan penulis lain -> 409, sama seperti 23P01
+ * (pesan standar roomConflict; alternatives sudah diberikan pre-check
+ * checkRoomConflict sebelum INSERT ini). */
 async function insertRoomReservation(
   tx: Tx,
   input: { ruanganId: string; tanggal: string; jamMulai: string; jamSelesai: string; eventId: string },
@@ -590,6 +600,7 @@ async function insertRoomReservation(
               ${eventDateTime(input.tanggal, input.jamSelesai).toISOString()},
               'disetujui', ${input.eventId})`
   } catch (e) {
+    if ((e as { code?: string })?.code === '40P01') throw roomConflict()
     throw mapPgError(e)
   }
 }

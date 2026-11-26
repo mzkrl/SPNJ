@@ -721,56 +721,82 @@ export const facilityService: FacilityService = {
     let createdId = ''
     let createdAt = ''
     try {
-      const result = await sql.begin(async (tx) => {
-        const inserted = (await tx`
-          INSERT INTO peminjaman (fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_selesai, keperluan, jumlah_orang, status)
-          VALUES (${input.fasilitas_id}, ${mahasiswaId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
-                  ${input.keperluan}, ${input.jumlah_orang}, 'menunggu')
-          RETURNING id, created_at`) as Array<{ id: string; created_at: Date }>
-        const row = inserted[0]
-        if (!row) throw new Error('INSERT peminjaman tidak mengembalikan baris')
-        // Reservasi ruangan DALAM transaksi yang sama — 23P01 me-rollback
-        // peminjaman juga (tidak ada baris peminjaman tanpa reservasi).
-        await tx`
-          INSERT INTO room_reservations (room_id, start_at, end_at, status, peminjaman_id)
-          VALUES (${input.fasilitas_id}, ${at(input.tanggal, input.jam_mulai)}, ${at(input.tanggal, input.jam_selesai)},
-                  'menunggu', ${row.id})`
-        await writeAudit(asAuditTx(tx), {
-          actor: auth.userId,
-          role: auth.activeRole,
-          action: 'ROOM_BOOKED',
-          entity: 'peminjaman',
-          entityId: row.id,
-          meta: {
-            fasilitas_id: input.fasilitas_id,
-            tanggal: input.tanggal,
-            jam_mulai: input.jam_mulai,
-            jam_selesai: input.jam_selesai,
-            jumlah_orang: input.jumlah_orang,
-            keperluan: input.keperluan,
-          },
-        })
-        const info = await resolvePeminjamInfo(tx, mahasiswaId)
-        await dispatchDomainEvent(asTx(tx), {
-          type: 'PeminjamanDiajukan',
-          peminjamanId: row.id,
-          fasilitasNama: fac.nama,
-          tanggal: input.tanggal,
-          jamMulai: input.jam_mulai,
-          jamSelesai: input.jam_selesai,
-          peminjamNama: info.nama,
-          kelasNama: info.kelasNama,
-          actorId: auth.userId,
-        })
-        return { id: row.id, createdAt: iso(row.created_at) ?? '' }
-      })
+      // Deadlock 40P01 (F5, 26 Nov 2026): dua pengajuan paralel ke slot yang
+      // sama bisa deadlock di GiST EXCLUDE — pola yang sama seperti F1 di
+      // core/reservations.ts. Seluruh isi transaksi (peminjaman + reservasi
+      // + audit + domain event) berada DALAM tx, jadi percobaan yang
+      // deadlock tidak menyimpan apa pun dan aman diulang; idempotencyKey
+      // baru dicatat SETELAH commit (idemPut di bawah), jadi retry tidak
+      // mengacaukan idempotency. Setelah backoff singkat pemenang sudah
+      // commit dan percobaan ulang mendapat 23P01 -> 409 yang benar.
+      let result: { id: string; createdAt: string } | null = null
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          result = await sql.begin(async (tx) => {
+            const inserted = (await tx`
+              INSERT INTO peminjaman (fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_selesai, keperluan, jumlah_orang, status)
+              VALUES (${input.fasilitas_id}, ${mahasiswaId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
+                      ${input.keperluan}, ${input.jumlah_orang}, 'menunggu')
+              RETURNING id, created_at`) as Array<{ id: string; created_at: Date }>
+            const row = inserted[0]
+            if (!row) throw new Error('INSERT peminjaman tidak mengembalikan baris')
+            // Reservasi ruangan DALAM transaksi yang sama — 23P01 me-rollback
+            // peminjaman juga (tidak ada baris peminjaman tanpa reservasi).
+            await tx`
+              INSERT INTO room_reservations (room_id, start_at, end_at, status, peminjaman_id)
+              VALUES (${input.fasilitas_id}, ${at(input.tanggal, input.jam_mulai)}, ${at(input.tanggal, input.jam_selesai)},
+                      'menunggu', ${row.id})`
+            await writeAudit(asAuditTx(tx), {
+              actor: auth.userId,
+              role: auth.activeRole,
+              action: 'ROOM_BOOKED',
+              entity: 'peminjaman',
+              entityId: row.id,
+              meta: {
+                fasilitas_id: input.fasilitas_id,
+                tanggal: input.tanggal,
+                jam_mulai: input.jam_mulai,
+                jam_selesai: input.jam_selesai,
+                jumlah_orang: input.jumlah_orang,
+                keperluan: input.keperluan,
+              },
+            })
+            const info = await resolvePeminjamInfo(tx, mahasiswaId)
+            await dispatchDomainEvent(asTx(tx), {
+              type: 'PeminjamanDiajukan',
+              peminjamanId: row.id,
+              fasilitasNama: fac.nama,
+              tanggal: input.tanggal,
+              jamMulai: input.jam_mulai,
+              jamSelesai: input.jam_selesai,
+              peminjamNama: info.nama,
+              kelasNama: info.kelasNama,
+              actorId: auth.userId,
+            })
+            return { id: row.id, createdAt: iso(row.created_at) ?? '' }
+          })
+          break
+        } catch (inner) {
+          if ((inner as { code?: string })?.code === '40P01' && attempt < 2) {
+            await new Promise((r) => setTimeout(r, 25 * (attempt + 1)))
+            continue
+          }
+          throw inner
+        }
+      }
+      if (!result) throw new Error('createPeminjaman: percobaan transaksi habis tanpa hasil')
       createdId = result.id
       createdAt = result.createdAt
     } catch (e) {
       // EXCLUDE menang atas pre-check (race dua pengajuan bersamaan): tx sudah
       // rollback, baris peminjaman TIDAK tersimpan — lempar 409 + alternatives.
+      // 40P01 yang tersisa setelah 3x percobaan: slot sedang diperebutkan
+      // penulis lain -> 409 yang sama (bukan 500).
       const mapped = mapPgError(e)
       if (mapped instanceof AppError && mapped.code === 'CONFLICT_DETECTED') {
+        await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
+      }
+      if ((e as { code?: string })?.code === '40P01') {
         await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
       }
       throw mapped

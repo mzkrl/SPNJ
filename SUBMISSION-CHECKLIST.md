@@ -10,7 +10,7 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 | Item | Bukti |
 |---|---|
-| Harness | **869 pass / 2 skip / 0 fail** (871 test, 37 file, 4.130 expect) — `bash scripts/test-with-fixtures.sh` |
+| Harness | **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect) — `bash scripts/test-with-fixtures.sh` |
 | Typecheck backend + frontend | 0 error / 0 error |
 | Build backend + frontend | 0 error (frontend ±4,3 dtk) |
 | Batas modul L1–L6 | `bun run check:boundaries` LOLOS |
@@ -27,20 +27,17 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 ## Yang BELUM bisa jalan / masih terbuka (jujur)
 
-- **Prototipe gambar/video: BELUM ADA file di repo** (`git ls-files` media =
-  kosong, dicek 26 Nov 18.35 WIB). Juknis minta prototipe gambar/video;
-  yang ada hanya diagram `visualisasi/visualisasi-superpnj.html` di zip.
-  Perbaikan tercepat: screenshot 5 layar dari preview lokal `:4173`
-  (login, dashboard, kalender, QR check-in, sertifikat) sebelum submit —
-  lihat `SUBMIT-TONIGHT.md`.
+- **Prototipe gambar: SELESAI** — 5 screenshot PNG di `docs/prototype/` (1440×900, total 388 KB, 26 Nov 19.13 WIB, dari aplikasi jalan + data seed nyata): login, dashboard, kalender, QR check-in (`K7M4P9`), sertifikat valid. Video demo belum dibuat (hanya stills).
 - **E2E Playwright (14 test, 5 file) BELUM jalan — DILEWATI ATAS KEPUTUSAN LEAD (26 Nov 2026, "Skip dulu, lanjut tanpa e2e").** Install Chromium gagal
   3× (`Failed to download Chrome for Testing ... Download failure, code=1`)
   + kartu persetujuan habis waktu. Lead memilih lanjut tanpa e2e; jangan coba install Chromium lagi kecuali Lead meminta. Perintah bila mau dicoba lagi suatu saat:
   `cd apps/frontend && VITE_API_URL=http://localhost:3000 PLAYWRIGHT_BASE_URL=http://localhost:5173 PLAYWRIGHT_PORT=5173 E2E_DEMO_EMAIL=mahasiswa@demo.pnj.ac.id E2E_DEMO_PASSWORD=Demo1234! bun x playwright test`
   Walkthrough HARUS lawan Vite dev server **:5173** (bukan preview :4173) —
   CSRF/CORS backend hanya mengizinkan origin `http://localhost:5173`.
-  Script walkthrough + screenshot (`scripts/walkthrough-local.ts`) belum
-  dibuat — itu langkah berikut setelah Chromium ada.
+  Update 26 Nov 19.35 WIB: Google Chrome 158 kini terinstal di VM
+  (`/usr/bin/google-chrome-stable`, dipakai untuk screenshot prototipe) —
+  bila suatu saat e2e mau dicoba lagi, pakai executablePath ke Chrome itu
+  (bukan `playwright install chromium`). E2e tetap SKIP atas keputusan Lead.
 - **2 skip harness** — 2 skenario `security.test.ts` yang butuh kondisi live
   (didokumentasikan di test, bukan diturunkan standarnya).
 - **`/auth/me` di DB live**: `peran_dimiliki` mahasiswa demo hanya
@@ -70,7 +67,7 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
    tanpa enum baru. Lihat `rumusan-awal-akhir.md` §19.1 baris 13 +
    `fondasi-sistem.md` K-06/K-07.
 3. ~~**Nama repo GitHub** (repo belum dibuat — 31 commit masih lokal, tanpa remote).~~ — **SELESAI 26 Nov 2026:** repo private **SPNJ**
-   (`https://github.com/mzkrl/SPNJ`), 34 commit di-push, branch master.
+   (`https://github.com/mzkrl/SPNJ`), 40 commit di-push, branch master.
 4. ~~**GitHub PAT** (di akhir, via Secure Vault — JANGAN lewat chat) untuk push.~~ — **SUDAH DIPAKAI 26 Nov 2026** untuk push pertama
    (token 3 hari dari Lead; Lead cabut setelah selesai — nilai token
    TIDAK dicatat di mana pun). Bila ada commit baru, push ulang dengan

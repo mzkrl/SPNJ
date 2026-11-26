@@ -41,6 +41,12 @@ import { LoginBody, SwitchRoleBody } from '../auth'
 import { pgStore } from './session'
 import { SESSION_MAX_AGE_SECONDS, login, logout, me, resolveSession, switchRole } from './service'
 import type { AuditSink, AuthStore, Role } from './types'
+import {
+  LoginResponse,
+  LogoutResponse,
+  MeResponse,
+  SwitchRoleResponse,
+} from '../../lib/response-schemas'
 
 /** Sink audit produksi — lewat core/audit.ts (satu-satunya penulis audit_log).
  *  Best-effort: kegagalan dicatat ke log, tidak dilempar ke pemanggil. */
@@ -140,7 +146,7 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
     // C01 — login (publik). Rotasi session + cookie __Host-sid.
     .post(
       '/login',
-      { body: LoginBody },
+      { body: LoginBody, response: { 200: LoginResponse } },
       async ({ body, cookie, request, set }) => {
         try {
           const result = await login(store, audit, {
@@ -172,7 +178,7 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
       },
     )
     // C02 — logout (A-06): cabut session di DB + bersihkan cookie.
-    .post('/logout', async ({ cookie }) => {
+    .post('/logout', { response: { 200: LogoutResponse } }, async ({ cookie }) => {
       const token = cookie[SESSION_COOKIE]?.value as string | undefined
       await logout(store, token)
       cookie[SESSION_COOKIE].set({
@@ -193,11 +199,11 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
           return { session: await resolveSession(store, token) }
         })
         // C04 — profil + peran aktif + daftar peran yang dimiliki.
-        .get('/me', ({ session }) => me(session))
+        .get('/me', { response: { 200: MeResponse } }, ({ session }) => me(session))
         // C05 — ganti peran aktif (hanya ke peran yang dimiliki).
         .post(
           '/switch-role',
-          { body: SwitchRoleBody },
+          { body: SwitchRoleBody, response: { 200: SwitchRoleResponse } },
           async ({ body, request, session }) => {
             const res = await switchRole(store, audit, session, body.role as Role, clientIp(request))
             return { role_aktif: res.activeRole, roles: res.roles }

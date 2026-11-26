@@ -81,6 +81,7 @@ import { Elysia, t } from 'elysia'
 import { auth, type Role } from './auth'
 import { getSql } from './db'
 import { forbidden } from '../errors'
+import { AuditRow, PagedEnvelope } from '../lib/response-schemas'
 
 /**
  * Tx transaksi — fungsi template-literal postgres.js. Di runtime, `write`
@@ -461,6 +462,7 @@ export const auditLog = new Elysia({ name: 'audit-log' })
           page: t.Optional(t.Numeric({ minimum: 1 })),
           per_page: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
         }),
+        response: { 200: PagedEnvelope(AuditRow) },
       },
       async ({ query, activeRole }) => {
         if (activeRole !== 'super_admin' && activeRole !== 'admin_jurusan') {

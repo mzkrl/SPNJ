@@ -66,11 +66,10 @@
 //    menjadi /api/v1/facility/fasilitas (404 di semua klien). Plugin di
 //    index.ts memakai prefix '/api/v1' (terverifikasi: prefix induk
 //    berlaku ke routes dari .use()).
-// 2. TIDAK ADA `response:` schema TypeBox di route — hanya body/params/
-//    query/headers (sesuai instruksi tugas). Alasan: service.ts belum ada
-//    sehingga bentuk respons runtime belum bisa diuji; schema respons
-//    yang salah justru mengubah respons benar menjadi 500. Service WAJIB
-//    mengembalikan DTO JSON polos (created_at string ISO, bukan Date).
+// 2. `response:` schema TypeBox ADA (Tugas F2, 26 Nov 2026 —
+//    lib/response-schemas.ts, disalin dari DTO di file ini + service).
+//    Service WAJIB mengembalikan DTO JSON polos (created_at string ISO,
+//    bukan Date) — kecuali baris audit_log mentah (t.Date di skema).
 // 3. Validasi TypeBox yang gagal dijawab Elysia dengan 400 VALIDATION_ERROR
 //    (onError global app.ts; OpenAPI §1.4 — diluruskan rekonsiliasi
 //    25 Nov 2026, sebelumnya 422). Pemetaan itu milik Core (app.ts), bukan
@@ -101,6 +100,14 @@ import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { AppError, notFound, type ErrorCode } from '../../errors'
 import { facilityService } from './service'
+import {
+  Availability,
+  DataEnvelope,
+  Fasilitas,
+  Maintenance,
+  PagedEnvelope,
+  Peminjaman,
+} from '../../lib/response-schemas'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (diasumsikan — mirror OpenAPI §3 components)
@@ -348,6 +355,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
+          response: { 200: PagedEnvelope(Fasilitas) },
         },
         async ({ user, activeRole, query }) => {
           const { page, perPage } = pagination(query)
@@ -363,6 +371,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
         {
           detail: { tags: ['Fasilitas'], summary: 'B02 — Detail satu fasilitas' },
           params: IdParam,
+          response: { 200: DataEnvelope(Fasilitas) },
         },
         async ({ user, activeRole, params }) => {
           const fasilitas = await facilityService.getFacility({ userId: user.id, activeRole }, params.id)
@@ -380,6 +389,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
             dari: t.Optional(TimeString),
             sampai: t.Optional(TimeString),
           }),
+          response: { 200: DataEnvelope(Availability) },
         },
         async ({ user, activeRole, params, query }) => {
           const dari = query.dari ?? '07:00'
@@ -416,6 +426,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
+          response: { 200: PagedEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, query }) => {
           const { page, perPage } = pagination(query)
@@ -438,6 +449,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
         {
           detail: { tags: ['Fasilitas'], summary: 'B06 — Detail peminjaman + riwayat status' },
           params: IdParam,
+          response: { 200: DataEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, params }) => {
           const peminjaman = await facilityService.getPeminjaman({ userId: user.id, activeRole }, params.id)
@@ -460,6 +472,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B05 — Ajukan peminjaman (gerbang bentrok)' },
           headers: t.Object({ 'idempotency-key': t.Optional(t.String({ format: 'uuid' })) }),
           body: PeminjamanCreateBody,
+          response: { 201: DataEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, body, headers, set }) => {
           assertJamOrder(body.jam_mulai, body.jam_selesai)
@@ -495,6 +508,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B07 — Pengelola setujui / tolak peminjaman' },
           params: IdParam,
           body: KeputusanBody,
+          response: { 200: DataEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, params, body }) => {
           if (body.keputusan === 'ditolak' && !body.catatan_pengelola?.trim()) {
@@ -516,6 +530,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
         {
           detail: { tags: ['Fasilitas'], summary: 'B08 — Serah terima (disetujui → dipakai)' },
           params: IdParam,
+          response: { 200: DataEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, params }) => {
           const updated = await facilityService.handoverPeminjaman({ userId: user.id, activeRole }, params.id)
@@ -529,6 +544,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B09 — Pengembalian + kondisi alat (dipakai → selesai)' },
           params: IdParam,
           body: KembalikanBody,
+          response: { 200: DataEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, params, body }) => {
           const updated = await facilityService.returnPeminjaman(
@@ -546,6 +562,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B11 — Buat slot jadwal maintenance' },
           params: IdParam,
           body: MaintenanceBody,
+          response: { 201: DataEnvelope(Maintenance) },
         },
         async ({ user, activeRole, params, body, set }) => {
           assertJamOrder(body.jam_mulai, body.jam_selesai)
@@ -574,6 +591,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B10 — Peminjam batalkan (menunggu/disetujui → batal)' },
           params: IdParam,
           body: BatalBody,
+          response: { 200: DataEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, params, body }) => {
           const updated = await facilityService.cancelPeminjaman(
@@ -604,6 +622,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
+          response: { 200: PagedEnvelope(Peminjaman) },
         },
         async ({ user, activeRole, params, query }) => {
           const { page, perPage } = pagination(query)

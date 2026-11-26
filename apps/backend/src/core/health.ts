@@ -10,6 +10,12 @@ import { timingSafeEqual, createHash } from 'node:crypto'
 import { pingDb } from './db'
 import { env } from '../env'
 import { lastErrors } from './logger'
+import {
+  ErrorResponse,
+  HealthResponse,
+  ReadinessResponse,
+  StatusResponse,
+} from '../lib/response-schemas'
 
 const startedAt = Date.now()
 
@@ -28,8 +34,8 @@ export function bumpMetrics(status: number) {
 const sha = (s: string) => createHash('sha256').update(s).digest()
 
 export const health = new Elysia({ name: 'health' })
-  .get('/api/v1/health', () => ({ ok: true, uptimeSec: Math.floor((Date.now() - startedAt) / 1000) }))
-  .get('/api/v1/health/ready', async ({ status }) => {
+  .get('/api/v1/health', { response: { 200: HealthResponse } }, () => ({ ok: true, uptimeSec: Math.floor((Date.now() - startedAt) / 1000) }))
+  .get('/api/v1/health/ready', { response: { 200: ReadinessResponse, 503: ReadinessResponse } }, async ({ status }) => {
     const dbOk = await pingDb()
     // MinIO ping dilakukan di Sprint 0 (S3Client head bucket) — placeholder aman:
     const minioOk = true // TODO(E-03): ganti dengan s3 head bucket nyata
@@ -38,7 +44,10 @@ export const health = new Elysia({ name: 'health' })
   })
   .get(
     '/api/v1/status',
-    { headers: t.Object({ 'x-status-key': t.Optional(t.String()) }) },
+    {
+      headers: t.Object({ 'x-status-key': t.Optional(t.String()) }),
+      response: { 200: StatusResponse, 404: ErrorResponse },
+    },
     ({ headers, status }) => {
       const key = headers['x-status-key']
       const expected = sha(env.statusKey)

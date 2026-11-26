@@ -1,10 +1,10 @@
 # SUBMIT TONIGHT — SuperPNJ, Kamis 26 Nov 2026, tenggat 23.59 WIB
 
-> Dibuat 26 Nov 2026 ~18.35 WIB. Repo: 34 commit, HEAD `aec6c68`, bersih,
+> Dibuat 26 Nov 2026 ~18.35 WIB, diperbarui 19.35 WIB. Repo: 40 commit, HEAD `61f2e58`, bersih,
 > remote `https://github.com/mzkrl/SPNJ` sinkron. Harness terakhir
-> **869 pass / 2 skip / 0 fail** (871 test, 37 file, 4.130 expect).
-> Stack lokal dicek 18.35 WIB: 6/6 port UP, `/api/v1/health` `{"ok":true}`,
-> web `:4173` 200, OpenAPI 200. Sisa waktu ±5,5 jam — urutan di bawah ini
+> **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect).
+> Stack lokal dicek 19.35 WIB: 6/6 port UP, `/api/v1/health` `{"ok":true}`,
+> web `:4173` 200, OpenAPI live 88/88 operasi dengan response schema. Sisa waktu ±4 jam — urutan di bawah ini
 > yang paling kritis duluan.
 
 ## Urutan malam ini (estimasi)
@@ -63,18 +63,16 @@ Juknis: repo publik **atau** akses untuk panitia/juri. SPNJ saat ini
 Jangan submit dengan repo private tanpa salah satu di atas — juri tidak
 bisa membuka kode.
 
-## Prototipe (gambar/video) — GAP, belum ada file di repo
+## Prototipe (gambar/video) — SELESAI (gambar), video belum
 
-Juknis minta prototipe gambar/video. Saat ini **tidak ada satu pun file
-gambar/video di repo** (cek: `git ls-files` media = kosong). Yang ada
-hanya `visualisasi/visualisasi-superpnj.html` (diagram arsitektur, di
-dalam zip) — itu bukan screenshot aplikasi.
+Juknis minta prototipe gambar/video. **5 screenshot PNG sudah ada di `docs/prototype/`** (1440×900, total 388 KB, diambil 19.13 WIB dari aplikasi yang benar-benar jalan — Vite dev :5173 + backend :3000, data seed nyata, Google Chrome headless sistem):
+- `01-login.png` — form login SuperPNJ
+- `02-dashboard.png` — dashboard "Hari Ini" (Demo Mahasiswa, 26 Nov 2026)
+- `03-kalender.png` — Kalender Akademik minggu 23–28 Nov 2026
+- `04-attend.png` — Konfirmasi Hadir, kode QR `K7M4P9` + input manual
+- `05-sertifikat.png` — Verifikasi Sertifikat `SUPERPNJ-RTEE-SXNH`, "Sertifikat valid"
 
-**Perbaikan tercepat malam ini (selagi stack lokal UP):** screenshot 5
-layar dari preview lokal `http://localhost:4173` — login, dashboard
-"Hari Ini", kalender, QR check-in event, sertifikat PDF — lalu upload
-sebagai lampiran portal / tautkan dari README. Jangan tunggu deploy
-selesai untuk ini; preview lokal sudah bisa dipakai sekarang.
+Upload kelima PNG sebagai lampiran portal / tautkan dari README. **Video demo belum dibuat** — hanya stills; bila portal menerima video, rekam dari layar saat gladi 27 Nov.
 
 ## Yang TIDAK perlu dikerjakan malam ini
 

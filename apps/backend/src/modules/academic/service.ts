@@ -226,6 +226,14 @@ function mapMutationError(e: unknown): unknown {
   const mapped = mapPgError(e) // 23P01 -> 409 CONFLICT_DETECTED
   if (mapped instanceof AppError) return mapped
   const code = (e as { code?: string })?.code
+  // Deadlock 40P01 (F5, 26 Nov 2026): dua mutasi paralel (buat/geser jadwal)
+  // berebut slot yang sama deadlock di GiST EXCLUDE — slot sedang diperebutkan
+  // penulis lain -> 409, sama seperti 23P01. Retry di level transaksi TIDAK
+  // dipakai di sini: tx buat-jadwal mematerialisasi 16 pertemuan + audit dan
+  // pemenangnya sudah commit saat pecundang diulang, jadi percobaan ulang
+  // hampir pasti berakhir 23P01 juga — pemetaan langsung ke 409 lebih jujur
+  // dan lebih murah daripada mengulang seluruh materialisasi.
+  if (code === '40P01') return roomConflict()
   if (code === '23503') return invalid('Referensi tidak ditemukan (kelas / mata kuliah / dosen / ruangan)')
   if (code === '23505') return conflict('Data sudah ada (duplikat)')
   if (code === '23514') return invalid('Nilai tidak memenuhi aturan data')

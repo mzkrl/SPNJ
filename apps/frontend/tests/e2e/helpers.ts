@@ -1,7 +1,7 @@
 // SuperPNJ — helper e2e bersama.
 // ASUMSI KONTRAK ROUTE (belum ada di panduan — konfirmasi ke tim Frontend bila
 // berubah; satu tempat untuk mengubahnya):
-//   /login, /dashboard, /kalender, /notifikasi, /verifikasi,
+//   /login, /dashboard, /calendar, /notifikasi, /verifikasi,
 //   /akademik, /fasilitas, /pengaduan, /organisasi, /event,
 //   /attend?c=<kode> (presensi QR, design-system §6 E-04).
 // Panduan hanya menetapkan layar (design-system §6) dan alur (alur-pemakaian §7),
@@ -18,7 +18,7 @@ export const NOT_IMPLEMENTED_TEXT = 'Halaman tidak ditemukan.'
 export const ROUTES = {
   login: '/login',
   dashboard: '/dashboard',
-  kalender: '/kalender',
+  kalender: '/calendar',
   notifikasi: '/notifikasi',
   verifikasi: '/verifikasi',
   akademik: '/akademik',

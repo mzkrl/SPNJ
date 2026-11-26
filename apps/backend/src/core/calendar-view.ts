@@ -36,6 +36,13 @@ import { Elysia, t } from 'elysia'
 import { auth, type Role } from './auth'
 import { getSql } from './db'
 import { AppError } from '../errors'
+import {
+  CalendarResponse,
+  ConflictsResponse,
+  Dashboard,
+  DataEnvelope,
+  SearchResponse,
+} from '../lib/response-schemas'
 
 /** Executor query berparameter — `sql.unsafe(text, values)` di produksi. */
 export type SqlExec = (text: string, values: unknown[]) => Promise<Array<Record<string, unknown>>>
@@ -669,6 +676,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
         fasilitas_id: t.Optional(t.String({ format: 'uuid' })),
         kelas_id: t.Optional(t.String({ format: 'uuid' })),
       }),
+      response: { 200: CalendarResponse },
     },
     async ({ query, user, activeRole }) => {
       const scope = await resolveScope(execDefault, user.id, activeRole)
@@ -693,6 +701,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
         jam_selesai: t.String({ pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }),
         exclude_peminjaman_id: t.Optional(t.String({ format: 'uuid' })),
       }),
+      response: { 200: ConflictsResponse },
     },
     async ({ query }) => {
       const result = await checkConflicts(execDefault, {
@@ -706,7 +715,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
     },
   )
   // C06 — dashboard hari ini.
-  .get('/api/v1/dashboard', async ({ user, activeRole }) => {
+  .get('/api/v1/dashboard', { response: { 200: DataEnvelope(Dashboard) } }, async ({ user, activeRole }) => {
     const scope = await resolveScope(execDefault, user.id, activeRole)
     const dashboard = await getDashboard(execDefault, scope)
     return { data: dashboard }
@@ -714,7 +723,10 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
   // C12 — pencarian global (dalam lingkup peran).
   .get(
     '/api/v1/search',
-    { query: t.Object({ q: t.String({ minLength: 2, maxLength: 100 }) }) },
+    {
+      query: t.Object({ q: t.String({ minLength: 2, maxLength: 100 }) }),
+      response: { 200: SearchResponse },
+    },
     async ({ query, user, activeRole }) => {
       const scope = await resolveScope(execDefault, user.id, activeRole)
       const results = await searchGlobal(execDefault, scope, query.q)

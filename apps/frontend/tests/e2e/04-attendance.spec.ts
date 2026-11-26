@@ -1,6 +1,8 @@
 // 04 — Presensi QR (design-system §6 E-04, pola §3.6; alur-pemakaian §7 menit 5.5–6.5).
-// Kontrak: /attend?c=<kode> menampilkan QR besar + penghitung hadir +
-// input kode manual + tombol "Konfirmasi Hadir".
+// Kontrak: /attend?c=<kode> menampilkan kode dari QR sebagai teks besar +
+// penghitung hadir + input kode manual + tombol "Konfirmasi Hadir".
+// (Gambar QR-nya sendiri ada di halaman detail event panitia — /attend hanya
+// menampilkan kode yang dipindai/diketik, bukan gambar QR.)
 // Scan token yang sama dua kali -> DUPLICATE (backend); sertifikat hanya untuk
 // status Hadir (bukan ranah test ini — dicatat untuk test modul E lanjutan).
 
@@ -10,12 +12,13 @@ import { ROUTES, backendUp, expectNotBlank, skipIfBackendDown, skipIfRouteMissin
 const DEMO_CODE = 'DEMO-ATTEND-CODE'
 
 test.describe('presensi QR — /attend?c=... (E-04)', () => {
-  test('halaman attend tampil: QR + penghitung hadir + input kode manual + tombol Konfirmasi Hadir', async ({ page }) => {
+  test('halaman attend tampil: kode dari QR + penghitung hadir + input kode manual + tombol Konfirmasi Hadir', async ({ page }) => {
     await skipIfRouteMissing(page, ROUTES.attend(DEMO_CODE), 'Presensi QR E-04')
     await expectNotBlank(page)
-    // QR besar: canvas/img/svg bermakna QR (role img dengan alt QR, atau canvas).
-    const qr = page.locator('canvas, img[alt*="QR" i], [data-testid="qr-code"]').first()
-    await expect(qr).toBeVisible()
+    // Kode dari QR ditampilkan sebagai teks besar (bukan gambar QR — gambar QR
+    // ada di halaman detail event panitia).
+    await expect(page.getByText('KODE DARI QR')).toBeVisible()
+    await expect(page.getByText(DEMO_CODE)).toBeVisible()
     await expect(page.getByText(/hadir/i).first()).toBeVisible() // penghitung hadir
     await expect(page.getByLabel(/kode/i)).toBeVisible() // input kode manual
     await expect(page.getByRole('button', { name: /konfirmasi hadir/i })).toBeVisible()

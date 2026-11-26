@@ -40,13 +40,23 @@
 // 4. UC-25 menyebut Pengelola Fasilitas boleh mengubah status laporan yang
 //    fasilitasnya ia kelola (ditindaklanjuti → selesai) — OpenAPI C104 hanya
 //    mencantumkan Admin Jurusan, jadi guard mengikuti OpenAPI.
-// 5. Tidak ada response schema TypeBox: bentuk balikan dimiliki service;
-//    validasi respons di sini berisiko menolak field sah service.
+// 5. Response schema TypeBox ADA (Tugas F2, 26 Nov 2026 — lib/response-schemas.ts,
+//    disalin dari tipe Laporan/LaporanDetail/LaporanAnalytics di file ini +
+//    service; validasi respons kini aktif, skema yang salah akan 500 —
+//    harness + endpoint-test adalah jaring pengamannya).
 
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { deleteFromMinio, sniff, streamFromMinio, uploadToMinio } from '../../core/upload'
 import { AppError } from '../../errors'
+import {
+  DataEnvelope,
+  Laporan,
+  LaporanAnalytics,
+  LaporanDetail,
+  LaporanUpdate,
+  PagedEnvelope,
+} from '../../lib/response-schemas'
 
 // ---------------------------------------------------------------------------
 // Tipe domain (mirror database-schema.sql: laporan, laporan_update)
@@ -374,7 +384,11 @@ export function createComplaintRoutes(service: ComplaintService) {
           })
           .get(
             '/',
-            { query: ListQuerySchema, detail: { tags: ['Pengaduan'], summary: 'C101 — Daftar laporan' } },
+            {
+              query: ListQuerySchema,
+              detail: { tags: ['Pengaduan'], summary: 'C101 — Daftar laporan' },
+              response: { 200: PagedEnvelope(Laporan) },
+            },
             async ({ user, activeRole, query }) => {
               const { page, perPage } = parsePagination(query)
               const { items, total } = await service.listReports({
@@ -406,7 +420,11 @@ export function createComplaintRoutes(service: ComplaintService) {
           })
           .post(
             '/',
-            { body: CreateBodySchema, detail: { tags: ['Pengaduan'], summary: 'C102 — Buat laporan' } },
+            {
+              body: CreateBodySchema,
+              detail: { tags: ['Pengaduan'], summary: 'C102 — Buat laporan' },
+              response: { 201: DataEnvelope(Laporan) },
+            },
             async ({ user, body, headers, status }) => {
               const lokasi = requireText(body.lokasi, 'lokasi')
               const deskripsi = requireText(body.deskripsi, 'deskripsi')
@@ -444,7 +462,10 @@ export function createComplaintRoutes(service: ComplaintService) {
           })
           .get(
             '/analitik',
-            { detail: { tags: ['Pengaduan'], summary: 'C106 — Analitik laporan' } },
+            {
+              detail: { tags: ['Pengaduan'], summary: 'C106 — Analitik laporan' },
+              response: { 200: DataEnvelope(LaporanAnalytics) },
+            },
             async ({ user, activeRole }) => {
               const analytics = await service.getAnalytics({ userId: user.id, activeRole })
               return { data: analytics }
@@ -456,6 +477,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               body: StatusBodySchema,
               detail: { tags: ['Pengaduan'], summary: 'C104 — Ubah status laporan' },
+              response: { 200: DataEnvelope(Laporan) },
             },
             async ({ user, activeRole, params, body }) => {
               const pesan = requireText(body.pesan, 'pesan')
@@ -502,6 +524,7 @@ export function createComplaintRoutes(service: ComplaintService) {
             {
               params: IdParamsSchema,
               detail: { tags: ['Pengaduan'], summary: 'C103 — Detail laporan + riwayat' },
+              response: { 200: DataEnvelope(LaporanDetail) },
             },
             async ({ user, activeRole, params }) => {
               // Ownership/scope (pelapor vs petugas yang ditugaskan) dicek
@@ -534,6 +557,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               body: UpdateBodySchema,
               detail: { tags: ['Pengaduan'], summary: 'C105 — Tambah update penanganan' },
+              response: { 201: DataEnvelope(LaporanUpdate) },
             },
             async ({ user, activeRole, params, body, status }) => {
               const pesan = requireText(body.pesan, 'pesan')
@@ -575,6 +599,10 @@ export function createComplaintRoutes(service: ComplaintService) {
             {
               params: IdParamsSchema,
               detail: { tags: ['Pengaduan'], summary: 'Unduh lampiran laporan' },
+              // File mentah dari MinIO (stream, bukan JSON) — Response
+              // mentah tidak divalidasi Elysia; t.File() mendokumentasikan
+              // unduhan biner di spec.
+              response: { 200: t.File() },
             },
             async ({ user, activeRole, params }) => {
               const lamp = await service.getLampiran({

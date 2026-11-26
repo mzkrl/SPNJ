@@ -32,6 +32,12 @@ import { auth, type Role } from './auth'
 import { writeAudit } from './audit'
 import { getSql } from './db'
 import { AppError, notFound } from '../errors'
+import {
+  DataEnvelope,
+  ErrorResponse,
+  NotificationRow,
+  PagedEnvelope,
+} from '../lib/response-schemas'
 
 /** Bentuk transaksi pemanggil — sama seperti `Tx` di core/audit.ts. */
 export type Tx = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>
@@ -686,6 +692,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
         page: t.Optional(t.String()),
         per_page: t.Optional(t.String()),
       }),
+      response: { 200: PagedEnvelope(NotificationRow) },
     },
     async ({ query, user }) => {
       const sql = getSql()
@@ -711,7 +718,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
   // C11 — jumlah belum dibaca (lencana lonceng). OpenAPI menomori C11 sebagai
   // POST read-all; endpoint ini (GET unread-count) adalah yang diminta tugas
   // dan dipakai lonceng — keduanya disediakan, lihat POST read-all di bawah.
-  .get('/api/v1/notifications/unread-count', async ({ user }) => {
+  .get('/api/v1/notifications/unread-count', { response: { 200: DataEnvelope(t.Object({ unread_count: t.Integer() })) } }, async ({ user }) => {
     const sql = getSql()
     const [row] = (await sql`
       SELECT count(*)::int AS unread_count FROM notifikasi
@@ -722,7 +729,10 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
   // (bukan 403 — tidak membedakan, demi privasi; panduan §2d).
   .patch(
     '/api/v1/notifications/:id/read',
-    { params: t.Object({ id: t.String() }) },
+    {
+      params: t.Object({ id: t.String() }),
+      response: { 200: DataEnvelope(NotificationRow), 404: ErrorResponse },
+    },
     async ({ params, user, status }) => {
       if (!UUID_RE.test(params.id)) return status(404, { error: { code: 'NOT_FOUND', message: 'Notifikasi tidak ditemukan' } })
       const sql = getSql()
@@ -737,7 +747,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
     },
   )
   // C11 (OpenAPI) — tandai SEMUA notifikasi saya sudah dibaca.
-  .post('/api/v1/notifications/read-all', async ({ user }) => {
+  .post('/api/v1/notifications/read-all', { response: { 200: DataEnvelope(t.Object({ updated: t.Integer() })) } }, async ({ user }) => {
     const sql = getSql()
     const rows = (await sql`
       UPDATE notifikasi SET sudah_dibaca = TRUE, dibaca_at = now(), updated_at = now()

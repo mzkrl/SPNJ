@@ -18,6 +18,11 @@ import { getSql } from '../../core/db'
 import { AppError, notFound } from '../../errors'
 import * as eventService from './service'
 import type { Actor, PresensiOut } from './service'
+import {
+  DataEnvelope,
+  ErrorResponse,
+  Presensi,
+} from '../../lib/response-schemas'
 
 /** Kode manual 6 karakter, tanpa huruf ambigu 0/O/1/I/L (panduan §2i butir 7). */
 const KODE_MANUAL_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/
@@ -91,6 +96,7 @@ export const attendanceCheckinRoutes = new Elysia({ name: 'attendance-checkin' }
         token_qr: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
         kode_manual: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
       }),
+      response: { 200: DataEnvelope(Presensi), 429: ErrorResponse },
       beforeHandle({ user, request, set, status }) {
         const u = user as { id?: string } | undefined
         const check = takeFromWindow(`checkin:${u?.id ?? clientIp(request)}`, 30, 60_000)

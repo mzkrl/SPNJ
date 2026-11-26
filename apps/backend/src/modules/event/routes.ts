@@ -97,6 +97,22 @@ import { getSql } from '../../core/db'
 import { idempotencyGet, idempotencyPut } from '../../core/idempotency'
 import { streamFromMinio } from '../../core/upload'
 import { AppError, forbidden, notFound } from '../../errors'
+import {
+  DataEnvelope,
+  ErrorResponse,
+  Event,
+  EventDetail,
+  EventRekap,
+  IssueResult,
+  PagedEnvelope,
+  Presensi,
+  PublicVerification,
+  QrToken,
+  Registrasi,
+  RegistrasiDibatalkan,
+  RegistrasiDibuat,
+  Sertifikat,
+} from '../../lib/response-schemas'
 import * as eventService from './service'
 import type {
   Actor,
@@ -440,6 +456,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: ALL_ROLES,
           query: ListEventsQuery,
           detail: { summary: 'Daftar event', tags: ['Event'] },
+          response: { 200: PagedEnvelope(Event) },
         },
         async ({ user, activeRole, query }) => {
           const actor = toActor(user, activeRole)
@@ -464,6 +481,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           body: EventCreateBody,
           detail: { summary: 'Panitia buat event', tags: ['Event'] },
+          response: { 201: DataEnvelope(Event) },
         },
         async ({ user, activeRole, body, set }) => {
           // Idempotency-Key diterima lalu diabaikan: service tidak punya store
@@ -489,6 +507,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: ALL_ROLES,
           params: IdParams,
           detail: { summary: 'Detail event', tags: ['Event'] },
+          response: { 200: DataEnvelope(EventDetail) },
         },
         async ({ user, activeRole, params }) => {
           const actor = toActor(user, activeRole)
@@ -505,6 +524,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           params: IdParams,
           body: EventUpdateBody,
           detail: { summary: 'Ubah event', tags: ['Event'] },
+          response: { 200: DataEnvelope(Event) },
         },
         async ({ user, activeRole, params, body }) => {
           const result = await eventService.updateEvent(toActor(user, activeRole), params.id, {
@@ -528,6 +548,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           params: IdParams,
           detail: { summary: 'Publikasikan event', tags: ['Event'] },
+          response: { 200: DataEnvelope(Event) },
         },
         async ({ user, activeRole, params }) => {
           const result = await eventService.publishEvent(toActor(user, activeRole), params.id)
@@ -541,6 +562,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: MAHASISWA_ROLES,
           params: IdParams,
           detail: { summary: 'Daftar event (kuota / waiting list otomatis)', tags: ['Event'] },
+          response: { 201: DataEnvelope(RegistrasiDibuat) },
         },
         async ({ user, activeRole, params, headers, set }) => {
           const actor = toActor(user, activeRole)
@@ -570,6 +592,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: MAHASISWA_ROLES,
           params: IdParams,
           detail: { summary: 'Batalkan pendaftaran saya', tags: ['Event'] },
+          response: { 200: DataEnvelope(RegistrasiDibatalkan) },
         },
         async ({ user, activeRole, params }) => {
           const actor = toActor(user, activeRole)
@@ -597,6 +620,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           params: IdParams,
           query: ListRegistrationsQuery,
           detail: { summary: 'Daftar pendaftar event', tags: ['Event'] },
+          response: { 200: PagedEnvelope(Registrasi) },
         },
         async ({ user, activeRole, params, query }) => {
           const all = await eventService.listRegistrations(toActor(user, activeRole), params.id)
@@ -614,6 +638,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PRESENSI_ROLES,
           params: IdParams,
           body: PresensiBody,
+          response: { 200: DataEnvelope(Presensi), 429: ErrorResponse },
           // Rate limit SEBELUM handler (mencegah scan ganda tak sengaja).
           beforeHandle({ user, request, set, status }) {
             const u = user as { id?: string } | undefined
@@ -693,6 +718,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           params: IdParams,
           detail: { summary: 'Ambil/buat token QR event', tags: ['Event'] },
+          response: { 200: DataEnvelope(QrToken) },
         },
         async ({ user, activeRole, params }) => {
           const result = await eventService.getOrCreateQrToken(toActor(user, activeRole), params.id)
@@ -706,6 +732,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           params: IdParams,
           detail: { summary: 'Terbitkan sertifikat untuk yang hadir', tags: ['Event'] },
+          response: { 200: DataEnvelope(IssueResult) },
         },
         async ({ user, activeRole, params }) => {
           // Idempotency-Key diabaikan (GAP — lihat header): aman karena
@@ -722,18 +749,25 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           params: IdParams,
           query: RekapQuery,
           detail: { summary: 'Rekap event (+ export CSV)', tags: ['Event'] },
+          // ?format=csv men-stream CSV (Response mentah, tanpa validasi);
+          // skema di sini untuk JSON default.
+          response: { 200: DataEnvelope(EventRekap) },
         },
         async ({ user, activeRole, params, query }) => {
           const actor = toActor(user, activeRole)
           const recap = await eventService.getEventRecap(actor, params.id)
           if (query.format === 'csv') {
+            // Response mentah dilewatkan Elysia tanpa validasi (probe 26 Nov).
+            // Cast hanya supaya typecheck lolos: Promise<Response | {data}>
+            // tidak bisa di-assign ke Promise<Response> | Promise<{data}>
+            // (invariansi Promise di TS) — nilai runtime tetap Response CSV.
             return new Response(eventService.buildRecapCsv(recap), {
               headers: {
                 'content-type': 'text/csv; charset=utf-8',
                 'content-disposition': `attachment; filename="rekap-${params.id}.csv"`,
                 'cache-control': 'private, no-store',
               },
-            })
+            }) as unknown as { data: unknown }
           }
           return { data: toSnakeRekap(recap) }
         }),
@@ -756,6 +790,7 @@ export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: 
           role: MAHASISWA_ROLES,
           query: PaginationQuery,
           detail: { summary: 'Sertifikat saya', tags: ['Event'] },
+          response: { 200: PagedEnvelope(Sertifikat) },
         },
         async ({ user, activeRole, query }) => {
           const actor = toActor(user, activeRole)
@@ -778,11 +813,16 @@ export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: 
           params: IdParams,
           query: UnduhQuery,
           detail: { summary: 'Unduh sertifikat (JSON, ?format=pdf untuk PDF)', tags: ['Event'] },
+          // ?format=pdf men-stream PDF (Response mentah, tanpa validasi);
+          // skema di sini untuk JSON default.
+          response: { 200: DataEnvelope(Sertifikat) },
         },
         async ({ user, activeRole, params, query }) => {
           const dl = await eventService.getCertificateDownload(toActor(user, activeRole), params.id)
           if (query.format === 'pdf') {
-            return streamFromMinio(dl.key, dl.mime, dl.filename)
+            // Lihat komentar cast di rekap di atas: Response mentah tanpa
+            // validasi; cast hanya untuk typecheck (invariansi Promise).
+            return streamFromMinio(dl.key, dl.mime, dl.filename) as unknown as { data: unknown }
           }
           return { data: toSnakeSertifikat(dl.sertifikat) }
         }),
@@ -819,6 +859,7 @@ export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/ap
         {
           query: ListPublicEventsQuery,
           detail: { summary: 'Daftar event publik (tanpa login)', tags: ['Publik'] },
+          response: { 200: PagedEnvelope(Event) },
         },
         async ({ query }) => {
           const page = query.page ?? 1
@@ -841,6 +882,7 @@ export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/ap
         {
           params: t.Object({ kode: t.String({ minLength: 1, maxLength: 50 }) }),
           detail: { summary: 'Verifikasi sertifikat (publik, tanpa login)', tags: ['Publik'] },
+          response: { 200: DataEnvelope(PublicVerification) },
         },
         async ({ params }) => {
           const v = await eventService.verifyCertificatePublic(params.kode.trim().toUpperCase())
