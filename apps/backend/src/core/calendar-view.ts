@@ -178,9 +178,9 @@ export function buildCalendarQuery(opts: CalendarQueryOpts): { text: string; val
       j.kelas_id AS kelas_id, k.nama AS kelas_nama, j.status::text AS status, j.id AS referensi_id
     FROM generate_series($1::date, $2::date, interval '1 day') AS d
     JOIN jadwal_kuliah j
-      ON j.hari = CASE extract(isodow FROM d)
+      ON j.hari = (CASE extract(isodow FROM d)
         WHEN 1 THEN 'Senin' WHEN 2 THEN 'Selasa' WHEN 3 THEN 'Rabu'
-        WHEN 4 THEN 'Kamis' WHEN 5 THEN 'Jumat' WHEN 6 THEN 'Sabtu' END
+        WHEN 4 THEN 'Kamis' WHEN 5 THEN 'Jumat' WHEN 6 THEN 'Sabtu' END)::hari_enum
     JOIN mata_kuliah mk ON mk.id = j.mata_kuliah_id
     JOIN kelas k ON k.id = j.kelas_id
     LEFT JOIN fasilitas f ON f.id = j.ruangan_id

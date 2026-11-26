@@ -1,9 +1,14 @@
-// SuperPNJ — core/calendar-view.test.ts — test kalender/dashboard/pencarian
-// TANPA DB live. Strategi: fake `SqlExec` yang merekam query + mengembalikan
-// baris canned per pola SQL. Ini menguji: UNION ALL 4 cabang + filter,
-// dashboard tepat satu query per sumber (bukan N+1), cek bentrok +
-// alternatives, pencarian global dalam lingkup peran, dan guard auth plugin.
-// Verifikasi live-DB adalah bagian spike Sprint 0 di VPS.
+// SuperPNJ — core/calendar-view.test.ts — test kalender/dashboard/pencarian.
+// Strategi: fake `SqlExec` yang merekam query + mengembalikan baris canned
+// per pola SQL (bagian utama file ini — TANPA DB live). Ini menguji:
+// UNION ALL 4 cabang + filter, dashboard tepat satu query per sumber
+// (bukan N+1), cek bentrok + alternatives, pencarian global dalam lingkup
+// peran, dan guard auth plugin.
+// Verifikasi live-DB adalah bagian spike Sprint 0 di VPS — KECUALI blok
+// "regression DB live" di bawah (ditambah 26 Nov 2026, audit OpenAPI):
+// GET /api/v1/calendar pernah 500 di DB nyata (`hari_enum = text`) karena
+// fake-exec tidak pernah menjalankan SQL-nya. Blok itu memakai app nyata +
+// cookie fixture harness (SUPERPNJ_TEST_COOKIE_*).
 
 import { describe, expect, test } from 'bun:test'
 import { Elysia } from 'elysia'
@@ -264,5 +269,56 @@ describe('plugin terpasang + guard auth (tanpa cookie -> 401)', () => {
   test('GET /api/v1/search tanpa sesi -> 401', async () => {
     const res = await testApp.handle(new Request('http://localhost/api/v1/search?q=lab'))
     expect(res.status).toBe(401)
+  })
+})
+
+describe('C06–C08 + C12 — regression DB live (audit OpenAPI, 26 Nov 2026)', () => {
+  // GET /api/v1/calendar pernah 500 di DB nyata:
+  // `operator does not exist: hari_enum = text` — CASE isodow di
+  // buildCalendarQuery tanpa cast `::hari_enum`. Fake-exec di atas tidak
+  // pernah menjalankan SQL-nya, jadi bug ini lolos. Blok ini menembak app
+  // nyata + DB test harness. Tanpa cookie fixture, test gagal eksplisit
+  // (bukan skip diam-diam) — pola yang sama seperti complaint.test.ts.
+  const cookie = () => {
+    const token = Bun.env.SUPERPNJ_TEST_COOKIE_MAHASISWA
+    if (!token) throw new Error('butuh env SUPERPNJ_TEST_COOKIE_MAHASISWA dari harness (scripts/test-with-fixtures.sh)')
+    return { Cookie: `__Host-sid=${token}` }
+  }
+
+  test('GET /api/v1/calendar (DB test) -> 200 + data array', async () => {
+    const { app } = await import('../app')
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/calendar?dari=2026-11-26&sampai=2026-11-28', {
+        headers: cookie(),
+      }),
+    )
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { data: unknown[] }
+    expect(Array.isArray(body.data)).toBe(true)
+  })
+
+  test('GET /api/v1/dashboard (DB test) -> 200 + data.tanggal', async () => {
+    const { app } = await import('../app')
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/dashboard', { headers: cookie() }),
+    )
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { data: { tanggal: string } }
+    expect(typeof body.data?.tanggal).toBe('string')
+  })
+
+  test('GET /api/v1/calendar/conflicts + /api/v1/search (DB test) -> 200', async () => {
+    const { app } = await import('../app')
+    const conflicts = await app.handle(
+      new Request(
+        'http://localhost/api/v1/calendar/conflicts?fasilitas_id=77777777-7777-4777-8777-777777777777&tanggal=2026-11-28&jam_mulai=10:00&jam_selesai=11:00',
+        { headers: cookie() },
+      ),
+    )
+    expect(conflicts.status).toBe(200)
+    const search = await app.handle(
+      new Request('http://localhost/api/v1/search?q=lab', { headers: cookie() }),
+    )
+    expect(search.status).toBe(200)
   })
 })

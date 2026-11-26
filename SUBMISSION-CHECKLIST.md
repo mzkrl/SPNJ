@@ -47,11 +47,28 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 1. **Hasil Technical Meeting 25 Nov 19.30** — track resmi = hero module,
    case study, aturan tambahan, channel resmi + kontak panitia,
    konfirmasi deadline + format submission, status registrasi tim.
-2. **K-06** (status flow generik vs enum per-modul) dan **K-07** (tahap
+   **Hero DEFAULT (asumsi Luna, 26 Nov 2026 — BUKAN hasil TM, diganti
+   begitu hasil TM datang): Modul A — Akademik, pendamping Modul E —
+   Event.** Alasan: Akademik paling lengkap (99/99 test) + bukti duplikasi
+   terkuat (presensi 4 sistem, cek nilai 3+ sistem + insiden phishing
+   marksheet) + cek bentrok EXCLUDE paling gampang didemo live; Event
+   pendamping karena QR check-in + sertifikat adalah momen demo live
+   paling visual.
+2. ~~**K-06** (status flow generik vs enum per-modul) dan **K-07** (tahap
    politeknik tetap `menunggu_jurusan`, UI menjelaskan Wakil Direktur III)
-   — masing-masing butuh jawaban satu baris.
-3. **Nama repo GitHub** (repo belum dibuat — 31 commit masih lokal, tanpa remote).
-4. **GitHub PAT** (di akhir, via Secure Vault — JANGAN lewat chat) untuk push.
+   — masing-masing butuh jawaban satu baris.~~ — **DIPUTUSKAN Luna atas
+   delegasi Lead, 26 Nov 2026 ("bikin langsung jadi"):** K-06 = enum
+   per-modul yang berlaku (§5.3 hanya ringkasan naratif; diverifikasi di
+   `packages/shared/src/enums.ts`); K-07 = tahap politeknik tetap
+   `menunggu_jurusan`, UI menjelaskan "menunggu Wakil Direktur III",
+   tanpa enum baru. Lihat `rumusan-awal-akhir.md` §19.1 baris 13 +
+   `fondasi-sistem.md` K-06/K-07.
+3. ~~**Nama repo GitHub** (repo belum dibuat — 31 commit masih lokal, tanpa remote).~~ — **SELESAI 26 Nov 2026:** repo private **SPNJ**
+   (`https://github.com/mzkrl/SPNJ`), 33 commit di-push, branch master.
+4. ~~**GitHub PAT** (di akhir, via Secure Vault — JANGAN lewat chat) untuk push.~~ — **SUDAH DIPAKAI 26 Nov 2026** untuk push pertama
+   (token 3 hari dari Lead; Lead cabut setelah selesai — nilai token
+   TIDAK dicatat di mana pun). Bila ada commit baru, push ulang dengan
+   token yang sama selama masih berlaku.
 5. **Domain demo persis** (dipegang Lead via Cloudflare) — dokumen + README
    masih memakai placeholder `<domain-demo>`; begitu ada, ganti di
    `.env` VPS (`APP_ORIGIN`, `VITE_API_URL`) + README + `00-INDEX-PAKET.md`.
