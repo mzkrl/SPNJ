@@ -17,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export DATABASE_URL="${DATABASE_URL:-postgres://superpnj_test:superpnj_test@127.0.0.1:5433/superpnj_test}"
+export DATABASE_URL="${DATABASE_URL:-postgres://superpnj_test:superpnj_test@127.0.0.1:5434/superpnj_test}"
 # URL owner test-DB (untuk TRUNCATE reset): diturunkan dari .env — ambil
 # MIGRATION_DATABASE_URL (owner, DB demo `superpnj`) lalu ganti nama DB-nya
 # menjadi `superpnj_test`. Bila .env tidak punya, harness memakai
@@ -48,7 +48,7 @@ if [ -f .env ]; then
   [ -n "$_minio_secret" ] && export MINIO_SECRET_KEY="$_minio_secret"
   unset _minio_endpoint _minio_bucket _minio_access _minio_secret
 fi
-export MINIO_ENDPOINT="${MINIO_ENDPOINT:-http://127.0.0.1:9000}"
+export MINIO_ENDPOINT="${MINIO_ENDPOINT:-http://127.0.0.1:9002}"
 export MINIO_BUCKET="${MINIO_BUCKET:-private-docs}"
 export MINIO_ACCESS_KEY="${MINIO_ACCESS_KEY:-minioadmin}"
 export MINIO_SECRET_KEY="${MINIO_SECRET_KEY:-minioadmin}"

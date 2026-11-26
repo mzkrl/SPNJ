@@ -266,6 +266,12 @@ bash scripts/spike-test.sh   # JALANKAN ULANG SETELAH §7 diperbaiki
      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO superpnj_test;
      REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_test;"
   ```
+  **UPDATE 26 Nov 2026:** stack dockerized jadi stack lokal UTAMA — perintah
+  di atas sekarang dijalankan terhadap **:5434** (ganti `-p 5433` → `-p 5434`
+  dan host superuser `postgres@127.0.0.1:5434`), dan harness
+  (`test-with-fixtures.sh` + `test-fixtures.ts`) sudah diubah default-nya
+  dari :5433 ke :5434. Prosedur :5433 di atas tetap berlaku untuk stack
+  binary (fallback) dengan port lama.
   Semua kredensial di atas DUMMY LOKAL. Verifikasi: 34 tabel +
   `bash scripts/test-with-fixtures.sh apps/backend/src/modules/organization/`
   harus 104 pass / 0 fail.

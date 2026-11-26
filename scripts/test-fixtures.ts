@@ -6,7 +6,7 @@
 //
 // CARA PAKAI (dari sprint0/):
 //   bash scripts/test-with-fixtures.sh [path test...]   # reset + seed + jalankan bun test
-//   DATABASE_URL=postgres://superpnj_test:superpnj_test@127.0.0.1:5433/superpnj_test \
+//   DATABASE_URL=postgres://superpnj_test:superpnj_test@127.0.0.1:5434/superpnj_test \
 //     bun scripts/test-fixtures.ts                     # hanya reset + cetak export
 //
 // KELUARAN: script ini mencetak HANYA baris `export NAMA=nilai` ke STDOUT
@@ -70,7 +70,7 @@ import { createSession } from '../apps/backend/src/core/auth.ts'
 
 const TEST_DB_URL =
   process.env.DATABASE_URL ??
-  'postgres://superpnj_test:superpnj_test@127.0.0.1:5433/superpnj_test'
+  'postgres://superpnj_test:superpnj_test@127.0.0.1:5434/superpnj_test'
 // Koneksi RESET memakai peran OWNER (bukan peran test): TRUNCATE audit_log
 // (+ laporan_update, presensi_event) tidak bisa dilakukan peran test —
 // (a) REVOKE DELETE/TRUNCATE untuk peran test, dan (b) trigger immutable

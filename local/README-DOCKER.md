@@ -143,7 +143,17 @@ OWNER_URL="postgres://superpnj_owner:local-owner-dummy-only@127.0.0.1:5434/super
 psql "$OWNER_URL" -f db/database-schema.sql
 psql "$OWNER_URL" -f db/migrations/002-reservations-sessions.sql
 psql "$OWNER_URL" -f db/migrations/003-login-throttle.sql
-# 3) Grant app + REVOKE audit_log (lihat README-LOCAL.md §2), lalu:
+# 3) Grant app + REVOKE audit_log (SQL persis — dijalankan sebagai owner;
+#    skema TIDAK memberi GRANT ke app, jadi tanpa langkah ini seed.sh dan
+#    backend gagal "permission denied for table users"):
+psql "$OWNER_URL" <<'SQL'
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO superpnj_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO superpnj_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE superpnj_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO superpnj_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE superpnj_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO superpnj_app;
+SQL
+# 4) Seed sebagai app (seed.sh memakai DATABASE_URL = role app):
 DATABASE_URL="postgres://superpnj_app:local-app-dummy-only@127.0.0.1:5434/superpnj" \
   bash scripts/seed.sh
 # Hasil: 38 relasi, EXCLUDE 1, 8 akun demo.
