@@ -12,8 +12,13 @@
 1. **Deploy VPS — 45–75 mnt** (paling lama, mulai duluan).
    Ikuti `sprint0/DEPLOY-VPS-RUNBOOK.md`. Jangan `docker compose down`
    (Postgres/MinIO VPS itu service bersama).
-2. **Cloudflare Pages — 15–30 mnt.** Build-time env
-   `VITE_API_URL=https://api.<domain-demo>`, subdomain `app.<domain-demo>`.
+2. **Cloudflare Pages + Vercel — 15–30 mnt.** Frontend di-deploy ke
+   **dua** tempat (keputusan Ichika 26 Nov). Keduanya Root Directory
+   `apps/frontend`, build `npm run build`, output `dist`, env build-time
+   `VITE_API_URL=https://api.<domain-demo>`. Config sudah di repo:
+   `apps/frontend/vercel.json` + `wrangler.toml` + runbook
+   `apps/frontend/DEPLOY-VERCEL-CF.md` — tinggal connect repo di
+   dashboard masing-masing. Subdomain `app.<domain-demo>` (CF Pages).
    WAJIB rebuild: build frontend saat ini masih berisi `localhost:3000`,
    jadi kalau di-deploy apa adanya, demo mati.
 3. **Verifikasi live — 10 mnt.** Buka `https://app.<domain-demo>`,

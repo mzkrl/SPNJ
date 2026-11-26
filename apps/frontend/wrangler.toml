@@ -1,0 +1,9 @@
+# Cloudflare Pages — SuperPNJ frontend (Vite SPA)
+# File ini dibaca dari Root Directory apps/frontend.
+# Build command + env var diisi di dashboard Pages, bukan di sini:
+#   Framework preset: Vite
+#   Build command: npm run build
+#   Build output directory: dist
+#   Env (Production): VITE_API_URL=https://api.<domain-demo>
+name = "superpnj"
+pages_build_output_dir = "dist"
