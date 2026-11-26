@@ -27,10 +27,9 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 ## Yang BELUM bisa jalan / masih terbuka (jujur)
 
-- **E2E Playwright (14 test, 5 file) BELUM jalan.** Install Chromium gagal
+- **E2E Playwright (14 test, 5 file) BELUM jalan — DILEWATI ATAS KEPUTUSAN LEAD (26 Nov 2026, "Skip dulu, lanjut tanpa e2e").** Install Chromium gagal
   3× (`Failed to download Chrome for Testing ... Download failure, code=1`)
-  + kartu persetujuan habis waktu. Perintah bila mau dicoba lagi (butuh
-  persetujuan Lead di layar):
+  + kartu persetujuan habis waktu. Lead memilih lanjut tanpa e2e; jangan coba install Chromium lagi kecuali Lead meminta. Perintah bila mau dicoba lagi suatu saat:
   `cd apps/frontend && VITE_API_URL=http://localhost:3000 PLAYWRIGHT_BASE_URL=http://localhost:5173 PLAYWRIGHT_PORT=5173 E2E_DEMO_EMAIL=mahasiswa@demo.pnj.ac.id E2E_DEMO_PASSWORD=Demo1234! bun x playwright test`
   Walkthrough HARUS lawan Vite dev server **:5173** (bukan preview :4173) —
   CSRF/CORS backend hanya mengizinkan origin `http://localhost:5173`.
