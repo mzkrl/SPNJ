@@ -1,9 +1,9 @@
 # SUBMIT TONIGHT — SuperPNJ, Kamis 26 Nov 2026, tenggat 23.59 WIB
 
 > Dibuat 26 Nov 2026 ~18.35 WIB, diperbarui 19.35 WIB. **Update 27 Nov 2026 (W1 — sinkronisasi angka saja, rencana malam submission tidak diubah):** repo 49 commit, HEAD `1277107`, remote `https://github.com/mzkrl/SPNJ` sinkron. **Update 27 Nov 2026 sore (koordinator, final):** W2 seed CCIT (IPK tetap 3,63) + W3 CodeRunner (Jalankan JS/Python client-side); backend VPS disinkronkan + seed.sh di-re-run (no-op, state terverifikasi); endpoint-test live SEMUA LOLOS; frontend Vercel + CF Pages menyajikan build baru. **Update 27 Nov 2026 malam (audit independen):** 54 commit, HEAD `0a9214e` — audit selesai (0 kritis terbuka; 1 kritis — tombol Jalankan di tampilan dosen — sudah diperbaiki di `7536955`; temuan CodeRunner #2/#3/#8/#19/#22 diperbaiki di `520ad70`); Lab 2 JavaScript live; Neon = 54 entri (50 tabel + 4 view); Vercel + CF Pages + backend sehat (health/ready OK, 1 blip minio transient 21.33 WIB lalu pulih sendiri). Harness terakhir
-> **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect — terverifikasi 26 Nov 19.35 WIB, sebelum modul F–I). **Update 27 Nov 2026 malam (CI hijau): harness 999 pass / 2 skip / 0 fail (1001 test, 45 file), GitHub Actions run 46027883831, HEAD `0b38a22`.** **Update 28 Nov 2026 ~02.00 WIB (Fase 1 selesai + deploy): harness 1169 pass / 2 skip / 0 fail (1171 test, 53 file), GitHub Actions hijau run 46054294338, HEAD `3e345dd`; OpenAPI live 128 paths; Neon 60 entri (56 tabel + 4 view); direktori 33/8/33; modul baru Surat/Beasiswa/Dokumen + Kunci API + log akses LIVE.** **Update 28 Nov 2026 ~02.45 WIB (Fase 2 putaran 1 — fixer dokumen): harness 1175 pass / 2 skip / 0 fail (1177 test, 53 file), GitHub Actions hijau run 46056379228, HEAD `1679385` (+6 test T1 baru).**
+> **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect — terverifikasi 26 Nov 19.35 WIB, sebelum modul F–I). **Update 27 Nov 2026 malam (CI hijau): harness 999 pass / 2 skip / 0 fail (1001 test, 45 file), GitHub Actions run 46027883831, HEAD `0b38a22`.** **Update 28 Nov 2026 ~02.00 WIB (Fase 1 selesai + deploy): harness 1169 pass / 2 skip / 0 fail (1171 test, 53 file), GitHub Actions hijau run 46054294338, HEAD `3e345dd`; OpenAPI live 128 paths; Neon 60 entri (56 tabel + 4 view); direktori 33/8/33; modul baru Surat/Beasiswa/Dokumen + Kunci API + log akses LIVE.** **Update 28 Nov 2026 ~02.45 WIB (Fase 2 putaran 1 — fixer dokumen): harness 1175 pass / 2 skip / 0 fail (1177 test, 53 file), GitHub Actions hijau run 46056379228, HEAD `1679385` (+6 test T1 baru).** **Update 28 Nov 2026 ~03.30 WIB (Fase 2 putaran 2 — fixer dokumen):** 88 commit, HEAD `6268ba2`; harness 1190 tes, 0 fail (CI run 46063718623, HEAD `6268ba2`); OpenAPI live 131 paths / 159 operasi; Neon 60 entri (56 tabel + 4 view); direktori 33/8/33; 12 modul LIVE.
 > Stack lokal dicek 19.35 WIB: 6/6 port UP, `/api/v1/health` `{"ok":true}`,
-> web `:4173` 200, OpenAPI live 128 paths. Modul F–I LIVE + Surat (6 endpoint), Beasiswa (6), Dokumen (5), Kunci API (3), Log Akses (1) (F: 11 endpoint perpustakaan, G: 14 endpoint akademia, H: 6 endpoint repository, I: 16 endpoint e-learning; Neon 60 entri (56 tabel + 4 view); direktori 33/8/33). Sisa waktu ±4 jam — urutan di bawah ini
+> web `:4173` 200, OpenAPI live 131 paths / 159 operasi. Modul F–I LIVE + Surat (6 endpoint), Beasiswa (6), Dokumen (5), Kunci API (3), Log Akses (1) (F: 11 endpoint perpustakaan, G: 14 endpoint akademia, H: 6 endpoint repository, I: 16 endpoint e-learning; Neon 60 entri (56 tabel + 4 view); direktori 33/8/33). Sisa waktu ±4 jam — urutan di bawah ini
 > yang paling kritis duluan.
 
 ## Urutan malam ini (estimasi)
@@ -42,7 +42,7 @@
   Organisasi, Event, Perpustakaan, Academia, Repository, E-Learning) berbagi satu database dan satu kalender. Menggantikan
   20+ layanan aktif terverifikasi / ±50 subdomain yang selama ini terpisah.
 - **Tech stack:** ElysiaJS 2 + Bun, React + Vite, PostgreSQL 16 + MinIO
-  self-hosted, Drizzle ORM, OpenAPI 3.1 (128 paths live).
+  self-hosted, Drizzle ORM, OpenAPI 3.1 (131 paths / 159 operasi live).
 - **Link demo:** `https://app.<domain-demo>` — ISI DOMAIN ASLI SETELAH DEPLOY.
   API: `https://api.<domain-demo>/api/v1/health`
 - **Akun demo (password standar demo, lihat `scripts/seed.sh`):**
@@ -50,7 +50,7 @@
   admin `admin@demo.pnj.ac.id`, panitia `panitia@demo.pnj.ac.id`.
   Akun demo BUKAN akun produksi.
 - **Dokumen pendukung:** `SuperPNJ-Paket-Rumusan.zip` (21 file) di
-  `workspace/hackathon-csfest-2026/` — sudah di-rebuild 27 Nov 2026 (W1, sinkronisasi v1.4).
+  `workspace/hackathon-csfest-2026/` — sudah di-rebuild 28 Nov 2026 ~03.30 WIB (Fase 2 putaran 2).
 
 ## Repo & juri — keputusan yang harus diambil sebelum submit
 
