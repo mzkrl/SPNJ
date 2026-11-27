@@ -117,7 +117,7 @@ export default function AjukanPeminjaman() {
   return (
     <PageShell
       title="Ajukan Peminjaman"
-      subtitle="Pengajuan tersimpan dengan status Menunggu setelah lolos cek bentrok server."
+      subtitle="Pengajuan tersimpan dengan status Menunggu setelah dicek tidak bentrok."
       actions={
         <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>
@@ -191,10 +191,14 @@ export default function AjukanPeminjaman() {
                   {conflict ? 'Slot bentrok — pengajuan tidak disimpan.' : 'Pengajuan gagal.'}
                 </p>
                 <p className="mt-1 text-slate-800">{submitError.message}</p>
-                <p className="mt-2 text-sm text-slate-600">
-                  Kode error: <code className="font-mono">{submitError.code}</code>
-                  {' · '}Kode: <code className="font-mono">{submitError.requestId}</code>
-                </p>
+                {submitError.requestId !== 'req_unknown' ? (
+                  <>
+                    <p className="mt-2 text-sm text-slate-600">
+                      Kode laporan: <code className="font-mono">{submitError.requestId}</code>
+                    </p>
+                    <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi helpdesk.</p>
+                  </>
+                ) : null}
                 {conflict && submitError.alternatives?.length ? (
                   <div className="mt-3">
                     <p className="text-sm font-medium">Slot kosong terdekat:</p>
@@ -252,7 +256,7 @@ export default function AjukanPeminjaman() {
                   }}
                 />
               ) : (
-                <p className="text-slate-600">Ketersediaan belum bisa dimuat — cek bentrok tetap dilakukan server saat pengajuan.</p>
+                <p className="text-slate-600">Ketersediaan belum bisa dimuat — bentrok tetap dicek saat pengajuan.</p>
               )}
             </div>
           </section>

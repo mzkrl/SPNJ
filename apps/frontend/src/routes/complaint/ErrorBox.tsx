@@ -13,16 +13,17 @@ export function toErrorText(err: unknown): { message: string; code?: string; req
 
 export function ErrorBox({ error, className }: { error: unknown; className?: string }) {
   if (!error) return null
-  const { message, code, requestId } = toErrorText(error)
+  const { message, requestId } = toErrorText(error)
   return (
     <div role="alert" className={`rounded-lg border border-red-200 bg-red-50 p-4 text-base text-red-800 ${className ?? ''}`}>
       <p className="font-medium">{message}</p>
-      {(code ?? requestId) && (
+      {requestId && requestId !== 'req_unknown' && (
         <p className="mt-1 text-sm">
-          {code ? `Kode: ${code}` : ''}
-          {code && requestId ? ' · ' : ''}
-          {requestId ? `request_id: ${requestId}` : ''}
+          Kode laporan: {requestId}
         </p>
+      )}
+      {requestId && requestId !== 'req_unknown' && (
+        <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi helpdesk.</p>
       )}
     </div>
   )

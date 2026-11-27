@@ -143,7 +143,7 @@ export default function UbahJadwalPage() {
     if (jamMulai && jamSelesai && jamSelesai <= jamMulai) {
       errs.jam_selesai = 'Jam selesai harus lebih lambat dari jam mulai.'
     }
-    if (!alasan.trim()) errs.alasan = 'Alasan wajib diisi — alasan dicatat di audit_log.'
+    if (!alasan.trim()) errs.alasan = 'Alasan wajib diisi.'
     setFormErrors(errs)
     return Object.keys(errs).length === 0
   }
@@ -210,7 +210,7 @@ export default function UbahJadwalPage() {
             Peran Anda tidak bisa mengubah jadwal.
           </p>
           <p className="mt-2 text-base text-slate-900">
-            Hanya dosen pengampu dan Admin Jurusan yang boleh mengubah jadwal (K-02).
+            Hanya dosen pengampu dan Admin Jurusan yang boleh mengubah jadwal.
             Bila Anda dosen pengampu kelas ini, pastikan peran aktif Anda adalah dosen.
           </p>
         </div>
@@ -233,7 +233,7 @@ export default function UbahJadwalPage() {
             {saved.mata_kuliah_nama ?? jadwal.mata_kuliah_nama ?? 'Mata kuliah'} — {saved.hari},{' '}
             {formatJamRange(saved.jam_mulai, saved.jam_selesai)} WIB di {saved.ruangan_nama ?? saved.ruangan_id}.
             Mahasiswa kelas {saved.kelas_nama ?? saved.kelas_id} diberi tahu lewat notifikasi,
-            dan perubahan beserta alasan tercatat di audit_log.
+            beserta alasan perubahannya.
           </p>
           <p className="mt-2 text-base text-slate-700">
             Tindak lanjut menjadi tanggung jawab Anda sebagai dosen: kelas pengganti,
@@ -350,8 +350,7 @@ export default function UbahJadwalPage() {
             <p className={fieldErrorCls}>{formErrors.ruangan_id}</p>
           ) : (
             <p className="mt-2 text-sm text-slate-700">
-              Daftar ruangan tersedia belum bisa dipilih di sini — modul Fasilitas
-              belum menyediakan daftarnya ke layar ini. Masukkan ID ruangan.
+              Daftar ruangan belum bisa dipilih di sini — masukkan ID ruangan.
             </p>
           )}
         </div>
@@ -372,7 +371,7 @@ export default function UbahJadwalPage() {
             <p className={fieldErrorCls}>{formErrors.alasan}</p>
           ) : (
             <p className="mt-2 text-sm text-slate-700">
-              Alasan dicatat di audit_log dan diteruskan ke mahasiswa kelas ini.
+              Alasan akan diteruskan ke mahasiswa kelas ini.
             </p>
           )}
         </div>
@@ -457,9 +456,8 @@ export default function UbahJadwalPage() {
           </Button>
         </div>
         <p className="text-sm text-slate-700">
-          Menyimpan akan memberi tahu semua mahasiswa kelas ini dan mencatat perubahan di
-          audit_log. Tidak ada pengganti yang dipaksakan — tindak lanjut menjadi tanggung
-          jawab dosen (K-02).
+          Menyimpan akan memberi tahu semua mahasiswa kelas ini. Tidak ada
+          pengganti yang dipaksakan — tindak lanjut menjadi tanggung jawab dosen.
         </p>
       </form>
     </main>
@@ -476,7 +474,7 @@ function ConflictAlternatives({
   if (!alternatives?.length) {
     return (
       <p className="mt-2 text-base text-slate-900">
-        Server tidak memberikan slot alternatif untuk bentrok ini.
+        Tidak ada slot alternatif untuk bentrok ini.
       </p>
     )
   }

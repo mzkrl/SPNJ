@@ -22,10 +22,14 @@ export function ErrorAlert({ error, onRetry }: { error: FacilityApiError; onRetr
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-slate-800">
       <p className="font-medium text-red-800">Gagal memuat data</p>
       <p className="mt-1">{error.message}</p>
-      <p className="mt-2 text-sm text-slate-600">
-        Kode error: <code className="font-mono">{error.code}</code>
-        {' · '}Kode: <code className="font-mono">{error.requestId}</code>
-      </p>
+      {error.requestId !== 'req_unknown' ? (
+        <>
+          <p className="mt-2 text-sm text-slate-600">
+            Kode laporan: <code className="font-mono">{error.requestId}</code>
+          </p>
+          <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi helpdesk.</p>
+        </>
+      ) : null}
       {onRetry ? (
         <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
           Coba lagi

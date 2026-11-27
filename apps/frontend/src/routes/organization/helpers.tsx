@@ -194,18 +194,19 @@ export function ProgressBar({ persen, selesai, total }: { persen: number; selesa
 /** Kotak error — SELALU menampilkan error_code + request_id (panduan §4.2). */
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const apiError = error instanceof ApiError ? error : null
-  const code = apiError?.code ?? 'INTERNAL_ERROR'
   const requestId = apiError?.requestId ?? 'req_unknown'
   const message = error instanceof Error ? error.message : 'Terjadi kesalahan.'
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
       <p className="font-medium text-red-800">Gagal memuat data: {message}</p>
-      <p className="mt-1 text-sm text-red-700">
-        Kode error: <code>{code}</code> • Kode permintaan: <code>{requestId}</code>
-      </p>
-      <p className="mt-1 text-sm text-red-700">
-        Bila masalah berlanjut, sampaikan kedua kode di atas ke admin demo.
-      </p>
+      {requestId !== 'req_unknown' ? (
+        <>
+          <p className="mt-1 text-sm text-red-700">Kode laporan: <code>{requestId}</code></p>
+          <p className="mt-1 text-sm text-red-700">
+            Sebutkan kode ini bila menghubungi helpdesk.
+          </p>
+        </>
+      ) : null}
       {onRetry ? (
         <button
           type="button"
@@ -322,8 +323,7 @@ export function K07Note({ jenis }: { jenis?: OrganisasiJenis | null }) {
   if (isTingkatJurusan(jenis)) return null
   return (
     <p className="mt-2 text-sm text-slate-600">
-      Untuk ormawa tingkat politeknik, tahap ini dijalankan oleh Wakil Direktur III. Di sistem, tahap ini
-      tetap bernama “menunggu jurusan” (K-07) — tidak ada tahap baru.
+      Untuk ormawa tingkat politeknik, tahap ini dijalankan oleh Wakil Direktur III.
     </p>
   )
 }

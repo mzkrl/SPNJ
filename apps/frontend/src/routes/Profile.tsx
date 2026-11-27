@@ -38,10 +38,7 @@ export default function Profile() {
 
       <section className="mt-8 rounded-xl border border-slate-200 p-4">
         <h3 className="font-semibold">Peran aktif</h3>
-        <p className="mt-1 text-slate-600">
-          Peran aktif menentukan menu dan data yang Anda lihat. Pergantian peran
-          dicatat di audit log.
-        </p>
+        <p className="mt-1 text-slate-600">Peran aktif Anda: {ROLE_LABELS[me.role_aktif]}</p>
         {owned.length > 1 ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {owned.map((role) => (

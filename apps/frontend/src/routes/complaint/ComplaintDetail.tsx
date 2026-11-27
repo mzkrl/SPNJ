@@ -87,15 +87,15 @@ export function ComplaintDetail() {
       setTriageError(null)
       setTriageFieldError(null)
       if (!pesan.trim()) {
-        setTriageFieldError('Pesan wajib diisi — setiap perubahan status wajib disertai satu update (P0-05).')
+        setTriageFieldError('Pesan wajib diisi — setiap perubahan status harus disertai pesan.')
         return
       }
       if (targetStatus === 'ditolak' && !alasan.trim()) {
-        setTriageFieldError('Alasan penolakan wajib diisi — penolakan tanpa alasan tidak bisa disimpan (C-03/EDGE-03).')
+        setTriageFieldError('Alasan penolakan wajib diisi.')
         return
       }
       if (targetStatus === 'ditindaklanjuti' && !petugasId.trim()) {
-        setTriageFieldError('Petugas wajib dipilih/diisi saat status menjadi Ditindaklanjuti (C-04).')
+        setTriageFieldError('Petugas wajib diisi saat status menjadi Ditindaklanjuti.')
         return
       }
       setTriageBusy(true)
@@ -248,7 +248,7 @@ export function ComplaintDetail() {
             {isHttpUrl(detail.foto_url) ? (
               <img src={detail.foto_url} alt="Foto laporan" className="mt-1 max-h-80 rounded-lg border border-slate-200 object-contain" />
             ) : (
-              <p className="mt-1 text-sm text-slate-500">Foto tersimpan sebagai {detail.foto_url} (backend belum menyediakan URL tampil).</p>
+              <p className="mt-1 text-sm text-slate-500">Foto tersimpan, tetapi belum bisa ditampilkan di sini.</p>
             )}
           </figure>
         )}
@@ -262,7 +262,7 @@ export function ComplaintDetail() {
                 className="mt-1 max-h-80 rounded-lg border border-slate-200 object-contain"
               />
             ) : (
-              <p className="mt-1 text-sm text-slate-500">Foto tersimpan sebagai {detail.foto_sesudah_url}.</p>
+              <p className="mt-1 text-sm text-slate-500">Foto tersimpan, tetapi belum bisa ditampilkan di sini.</p>
             )}
           </figure>
         )}
@@ -333,8 +333,7 @@ export function ComplaintDetail() {
               ))}
             </select>
             <p className="mt-1 text-sm text-slate-500">
-              Status hanya bisa maju: diajukan → diverifikasi → ditindaklanjuti → selesai (atau ditolak beralasan). Lompatan/mundur ditolak
-              server (422).
+              Status hanya bisa maju: diajukan → diverifikasi → ditindaklanjuti → selesai (atau ditolak beralasan).
             </p>
 
             {targetStatus === 'ditindaklanjuti' && (
@@ -348,11 +347,11 @@ export function ComplaintDetail() {
                     type="text"
                     value={petugasId}
                     onChange={(e) => setPetugasId(e.target.value)}
-                    placeholder="UUID petugas — mis. Andi (pengelola Lab 3)"
+                    placeholder="mis. Andi (pengelola Lab 3)"
                     className={inputCls}
                   />
                   <p className="mt-1 text-sm text-slate-500">
-                    Belum ada endpoint direktori petugas di katalog API — isi ID petugas dari seed/data yang kamu ketahui.
+                    Pemilihan petugas belum tersedia di sini — isi ID petugas yang ditugaskan.
                   </p>
                 </div>
                 <div className="mt-4">
@@ -420,7 +419,7 @@ export function ComplaintDetail() {
                 className={inputCls}
               />
               <p className="mt-1 text-sm text-slate-500">
-                Pesan ini tersimpan sebagai satu `laporan_update` bersama perubahan status — tanpa pesan, status tidak bisa berubah.
+                Tanpa pesan, status tidak bisa berubah.
               </p>
             </div>
 
@@ -436,7 +435,7 @@ export function ComplaintDetail() {
       {canTriage && !isTerminal && (
         <section aria-label="Tulis update" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold">Tulis Update (tanpa ubah status)</h2>
-          <p className="mt-1 text-base text-slate-600">Untuk kabar progres — mis. “Suku cadang AC sudah dipesan, ETA 2 hari” (C-06).</p>
+          <p className="mt-1 text-base text-slate-600">Untuk kabar progres — mis. “Suku cadang AC sudah dipesan, ETA 2 hari”.</p>
           <form onSubmit={handleUpdateSubmit} noValidate className="mt-4">
             <label htmlFor="update-pesan" className="block text-base font-medium">
               Pesan *
@@ -475,7 +474,7 @@ export function ComplaintDetail() {
 
       {isTerminal && (
         <p className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-base text-slate-600 shadow-sm">
-          Laporan ini sudah {STATUS_LABEL[detail.status].toLowerCase()} (terminal) — statusnya tidak bisa diubah lagi.
+          Laporan ini sudah {STATUS_LABEL[detail.status].toLowerCase()} — statusnya tidak bisa diubah lagi.
         </p>
       )}
     </main>

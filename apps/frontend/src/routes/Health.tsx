@@ -21,8 +21,14 @@ export default function Health() {
       {error ? (
         <p role="alert">
           Gagal terhubung ke backend: {error.message}
-          <br />
-          <span style={{ fontFamily: 'monospace' }}>Kode: {error.requestId}</span>
+          {error.requestId !== 'req_unknown' ? (
+            <>
+              <br />
+              <span>Kode laporan: {error.requestId}</span>
+              <br />
+              <span>Sebutkan kode ini bila menghubungi helpdesk.</span>
+            </>
+          ) : null}
         </p>
       ) : (
         <p>{status}</p>

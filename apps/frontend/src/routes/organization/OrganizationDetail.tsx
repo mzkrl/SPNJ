@@ -225,7 +225,7 @@ export default function OrganizationDetail() {
                 <form onSubmit={handleTambahAnggota} className="rounded-xl border border-slate-200 bg-white p-4">
                   <h3 className="font-semibold text-slate-900">Tambah anggota</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    Mahasiswa yang ditambahkan akan melihat organisasi ini di daftarnya (D-01 langkah 2).
+                    Mahasiswa yang ditambahkan akan melihat organisasi ini di daftarnya.
                   </p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <div>
@@ -236,11 +236,11 @@ export default function OrganizationDetail() {
                         id="mahasiswa-id"
                         value={mahasiswaId}
                         onChange={(e) => setMahasiswaId(e.target.value)}
-                        placeholder="UUID mahasiswa"
+                        placeholder="ID mahasiswa"
                         className="h-11 w-full rounded-lg border border-slate-300 px-3 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700"
                       />
                       <p className="mt-1 text-sm text-slate-500">
-                        Belum ada pemilih mahasiswa — minta endpoint direktori mahasiswa ke Lead.
+                        Pemilihan mahasiswa belum tersedia di sini — isi ID mahasiswa.
                       </p>
                     </div>
                     <div>
@@ -274,7 +274,7 @@ export default function OrganizationDetail() {
                 </form>
               ) : (
                 <p className="rounded-lg bg-slate-50 px-4 py-2 text-sm text-slate-600">
-                  Hanya pengurus organisasi ini yang bisa mengelola anggota (D-01). Anda membaca sebagai{' '}
+                  Hanya pengurus organisasi ini yang bisa mengelola anggota. Anda membaca sebagai{' '}
                   {me?.role_aktif ?? 'tamu'}.
                 </p>
               )}
@@ -324,7 +324,7 @@ export default function OrganizationDetail() {
                 </ul>
               )}
               <p className="mt-3 text-sm text-slate-500">
-                Anggota dinonaktifkan, bukan dihapus — riwayat proker yang merujuknya tetap ada (panduan §3.6).
+                Anggota dinonaktifkan, bukan dihapus — riwayat proker yang merujuknya tetap ada.
               </p>
             </section>
           ) : (
@@ -372,8 +372,7 @@ export default function OrganizationDetail() {
                 </ul>
               )}
               <p className="mt-3 text-sm text-slate-500">
-                Progres dihitung dari tugas yang selesai — bila backend belum mengirim angka progres, layar
-                menampilkan 0% sampai D08 menyediakan tugasnya.
+                Progres dihitung dari tugas yang selesai.
               </p>
             </section>
           )}
