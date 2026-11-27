@@ -505,6 +505,11 @@ describe('default-deny — app nyata (sprint0)', () => {
       'POST /api/v1/dokumen',
       'PATCH /api/v1/dokumen/:id',
       'DELETE /api/v1/dokumen/:id',
+      // Modul Access Logs (28 Nov 2026, migrasi 013) — guard .guard() +
+      // peran dicek di handler (PEMBACA = super_admin + admin_jurusan;
+      // 403 peran lain, 401 tanpa login). Penegakan DIBUKTIKAN
+      // access-logs.test.ts (18 pass — RBAC + filter endpoint admin).
+      'GET /api/v1/admin/access-logs',
       // Derive session: core/auth/index.ts (resolveSession 401; switch-role
       // dicek service terhadap peran yang dimiliki).
       'POST /api/v1/auth/logout',
