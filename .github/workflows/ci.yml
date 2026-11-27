@@ -3,13 +3,31 @@
 #   + §5 (Sprint 0). Skill: ci-cd-pipeline-generator (pola trigger/stage,
 #   pin action, permissions minimal, tanpa secret di workflow).
 # TANPA deploy otomatis: push/deploy ke VPS & Cloudflare Pages dilakukan
-# manual atas instruksi Lead (PAT GitHub diberikan di akhir). Tidak ada
-# job deploy, tidak ada secret/token/DSN di file ini.
-# Tahapan: typecheck -> test -> build (backend + frontend) ->
-# check:boundaries, PLUS job security terpisah (bun audit + gitleaks).
-# (Dikembalikan rekonsiliasi 25 Nov 2026, Keputusan 7 — penghapusan
-# build/security sebelumnya mengikuti spesifikasi sempit, bukan keputusan
-# produk.) TANPA service Postgres/MinIO di CI (tetap).
+# manual atas instruksi Lead. Tidak ada job deploy, tidak ada secret/token/
+# DSN di file ini — semua kredensial di bawah DUMMY untuk test saja.
+#
+# Service DI DALAM action (27 Nov 2026 — perintah Lead "test hijau semua"):
+#   - Postgres 16 (service): DB test `superpnj_test`, role `superpnj_owner`
+#     (migrasi + TRUNCATE reset) dan `superpnj_test` (runtime, tanpa
+#     UPDATE/DELETE/TRUNCATE di audit_log — sama seperti setup lokal di
+#     local/README-LOCAL.md §10).
+#   - MinIO (docker run — BUKAN service container): image minio/minio
+#     default-nya CMD ["minio"] tanpa subcommand (help + exit), dan service
+#     container GitHub TIDAK bisa meng-override command — jadi MinIO
+#     dijalankan lewat `docker run ... minio/minio server /data` di step.
+#     Bucket dibuat scripts/mk-minio-buckets.py (stdlib-only, tanpa mc).
+#
+# Gate RESMI (jangan pakai `bun run test` sebagai gate — ia MERAH BY DESIGN,
+# dummy DB tanpa fixture): typecheck -> check:boundaries ->
+# bash scripts/test-with-fixtures.sh (harness resmi: reset + seed test-DB
+# + `bun test ./apps/backend ./apps/frontend/src`) -> build backend +
+# frontend. Plus job security terpisah (bun audit + gitleaks).
+#
+# Perbaikan 27 Nov 2026: SHA oven-sh/setup-bun lama (4b9ee58b…) SUDAH TIDAK
+# ADA di upstream — semua run gagal di "Set up job" (action tidak bisa
+# di-resolve). SHA baru di bawah diverifikasi via `git ls-remote`
+# (setup-bun v2 = 0c5077e5…; checkout v4 = 11d5960a…; cache v4 + gitleaks
+# v2 sama seperti sebelumnya).
 
 name: CI
 
@@ -28,10 +46,28 @@ jobs:
   ci:
     name: typecheck + test + build + boundaries
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_dummy_postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+    env:
+      # Peran runtime (DATABASE_URL) + owner (MIGRATION_DATABASE_URL) —
+      # dipakai harness; step migrasi menimpa keduanya ke owner (lihat bawah).
+      DATABASE_URL: postgres://superpnj_test:ci_test_dummy@localhost:5432/superpnj_test
+      MIGRATION_DATABASE_URL: postgres://superpnj_owner:ci_owner_dummy@localhost:5432/superpnj_test
+      MINIO_ENDPOINT: http://localhost:9000
+      MINIO_BUCKET: private-docs
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
-      - uses: oven-sh/setup-bun@4b9ee58b22e0cf5a9a72063c2a8c1a7e2d3a2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
       - name: Cache Bun + node_modules
@@ -42,33 +78,91 @@ jobs:
             node_modules
             apps/*/node_modules
             packages/*/node_modules
-          # SHA v4 diverifikasi via `git ls-remote
-          # https://github.com/actions/cache.git refs/tags/v4`
-          # (25 Nov 2026) — TIDAK ditebak. Bila tag v4 bergerak, ambil
-          # ulang SHA-nya dengan perintah yang sama.
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: |
             bun-${{ runner.os }}-
       - name: Install (frozen lockfile)
         run: bun install --frozen-lockfile
+      - name: Install psql client
+        # migrate.sh + seed.sh memanggil `psql`; ubuntu-latest tidak
+        # menyediakannya secara default.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Jalankan MinIO (docker run)
+        # Lihat header: service container tidak bisa memberi command
+        # `server /data`, jadi MinIO dijalankan langsung di runner.
+        run: docker run -d --name superpnj-minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio server /data
+      - name: Tunggu Postgres + MinIO siap
+        run: |
+          for i in $(seq 1 30); do
+            pg_isready -h localhost -p 5432 -U postgres >/dev/null 2>&1 && break
+            sleep 2
+          done
+          pg_isready -h localhost -p 5432 -U postgres
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:9000/minio/health/live >/dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS http://localhost:9000/minio/health/live
+      - name: Siapkan DB test (role + DB + ekstensi)
+        # Sama seperti local/README-LOCAL.md §10 (port 5432, bukan 5434).
+        # Ekstensi dibuat sebagai superuser supaya CREATE EXTENSION di
+        # skema (IF NOT EXISTS) tidak bergantung pada status "trusted".
+        env:
+          PGPASSWORD: ci_dummy_postgres
+        run: |
+          psql -h localhost -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE superpnj_owner LOGIN PASSWORD 'ci_owner_dummy';" \
+            -c "CREATE ROLE superpnj_test LOGIN PASSWORD 'ci_test_dummy';" \
+            -c "CREATE DATABASE superpnj_test OWNER superpnj_owner;"
+          psql -h localhost -p 5432 -U postgres -d superpnj_test -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS citext;" \
+            -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+      - name: Migrasi + seed (skema kanonik + 002-008)
+        # migrate.sh butuh DATABASE_URL + MIGRATION_DATABASE_URL; di sini
+        # keduanya diarahkan ke OWNER supaya seed.sql (INSERT/UPDATE) jalan
+        # sebelum grant peran test diberikan di step berikut.
+        env:
+          DATABASE_URL: postgres://superpnj_owner:ci_owner_dummy@localhost:5432/superpnj_test
+          MIGRATION_DATABASE_URL: postgres://superpnj_owner:ci_owner_dummy@localhost:5432/superpnj_test
+        run: bash scripts/migrate.sh
+      - name: Grant peran test (batas audit_log)
+        # Peran runtime boleh semua CRUD KECUALI UPDATE/DELETE/TRUNCATE di
+        # audit_log (trigger immutable T-01 juga menolaknya untuk siapa pun).
+        # ALTER DEFAULT PRIVILEGES supaya tabel baru milik owner ikut ter-grant.
+        env:
+          PGPASSWORD: ci_owner_dummy
+        run: |
+          psql -h localhost -p 5432 -U superpnj_owner -d superpnj_test -v ON_ERROR_STOP=1 \
+            -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO superpnj_test;" \
+            -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO superpnj_test;" \
+            -c "REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_test;" \
+            -c "ALTER DEFAULT PRIVILEGES FOR ROLE superpnj_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO superpnj_test;" \
+            -c "ALTER DEFAULT PRIVILEGES FOR ROLE superpnj_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO superpnj_test;"
+      - name: Buat bucket MinIO
+        # public-assets + private-docs (+ superpnj) + roundtrip per bucket.
+        run: python3 scripts/mk-minio-buckets.py http://localhost:9000 minioadmin minioadmin
       - name: Typecheck
         run: bun run typecheck
-      - name: Test
-        run: bun run test
+      - name: Check module boundaries (L1–L6)
+        run: bun run check:boundaries
+      - name: Test (harness fixture — backend + frontend)
+        # Harness resmi: reset + seed test-DB superpnj_test, lalu
+        # `bun test ./apps/backend ./apps/frontend/src`. Env DATABASE_URL /
+        # MIGRATION_DATABASE_URL / MINIO_* sudah di-set di job env di atas
+        # (harness hanya mengisi default bila belum di-set).
+        run: bash scripts/test-with-fixtures.sh
       - name: Build backend
         run: bun run build:backend
       - name: Build frontend
         run: bun run build:frontend
-      - name: Check module boundaries (L1–L6)
-        run: bun run check:boundaries
 
   security:
     name: security (bun audit + gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
-      - uses: oven-sh/setup-bun@4b9ee58b22e0cf5a9a72063c2a8c1a7e2d3a2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
       - name: Install (frozen lockfile)
