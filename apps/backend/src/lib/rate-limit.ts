@@ -131,7 +131,19 @@ export interface RateLimitResult {
   attempts: number
 }
 
-/** Body error 429 bentuk OpenAPI §1.4 + header Retry-After. */
+/**
+ * Body error 429 bentuk OpenAPI §1.4 + header Retry-After.
+ *
+ * CATATAN (temuan putaran 3 N3/N6): helper ini TIDAK PUNYA caller produksi
+ * saat ini — respons 429 lockout login dibangun langsung di
+ * core/auth/index.ts via `status()`. Helper ini DIPERTAHANKAN (bukan
+ * dihapus) sebagai pembangun 429 bersama untuk respons rate-limit
+ * berikutnya + dicakup test (lib/rate-limit.test.ts 'terkunci -> 429').
+ * Bila suatu route memakainya, ingat: handler yang mengembalikan Response
+ * mentah tetap tercatat status aslinya di metrik/log karena requestContext
+ * (core/logger.ts) membaca `responseValue` dulu — jangan mengandalkan
+ * `set.status` untuk jalur ini.
+ */
 export function rateLimitedResponse(retryAfterSec: number): Response {
   const body = JSON.stringify({
     error: {

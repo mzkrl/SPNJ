@@ -347,7 +347,11 @@ describe('default-deny — app nyata (sprint0)', () => {
       // Bearer spnj_… -> 401 — penegakan ada di onRequest app.ts, auditor
       // statis tidak melihatnya (seperti audit-log di atas). BUKAN publik.
       // Route ini ikut terdaftar karena observabilityPlugin ter-wire di
-      // app.ts (Fase 2, putaran 2).
+      // app.ts (Fase 2, putaran 2). SEJAK putaran 3: derive `auth` JUGA
+      // dipasang di route ini (cookie/Bearer palsu -> 401 dari derive,
+      // bukan 202) — tapi auditor ini HANYA mendeteksi guard `can`/
+      // requirePerm (`__rbacGuard`), BUKAN derive, jadi entri ini tetap
+      // diperlukan di himpunan yang diketahui.
       'POST /api/v1/telemetry/client-error',
       // Service-layer: modules/academic/service.ts (actor + ownership).
       'GET /api/v1/academic/jadwal-kuliah',

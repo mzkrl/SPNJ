@@ -260,10 +260,46 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
         })
       // B7-06 — GET /api/v1/surat/{id}/unduh — PDF mentah (tanpa validasi
       // respons: Response diteruskan apa adanya oleh Elysia).
+      // `responses` ditulis manual di detail (temuan putaran 3 #12): tanpa
+      // opsi `response`, spek OpenAPI tidak punya entri responses sama
+      // sekali untuk operasi ini. Skema `response:` TIDAK dipakai — opsi
+      // itu akan me-render content `text/plain` untuk string biner (probe
+      // putaran 3), sementara `detail.responses` me-render persis
+      // `application/pdf` + binary (dan 404 envelope §1.4).
       .get(
         '/surat/:id/unduh',
         {
-          detail: { tags: ['Surat Keterangan'], summary: 'B7-06 — Unduh surat keterangan (PDF)' },
+          detail: {
+            tags: ['Surat Keterangan'],
+            summary: 'B7-06 — Unduh surat keterangan (PDF)',
+            responses: {
+              200: {
+                description: 'Berkas PDF surat keterangan',
+                content: {
+                  'application/pdf': { schema: { type: 'string', format: 'binary' } },
+                },
+              },
+              404: {
+                description: 'Surat tidak ditemukan / di luar lingkup pemanggil',
+                content: {
+                  'application/json': {
+                    schema: {
+                      type: 'object',
+                      properties: {
+                        error: {
+                          type: 'object',
+                          properties: { code: { type: 'string' }, message: { type: 'string' } },
+                          required: ['code', 'message'],
+                        },
+                        request_id: { type: 'string' },
+                      },
+                      required: ['error'],
+                    },
+                  },
+                },
+              },
+            },
+          },
           params: IdParam,
         },
         async ({ user, activeRole, params }) => {

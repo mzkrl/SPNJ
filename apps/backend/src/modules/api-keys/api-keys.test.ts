@@ -14,7 +14,8 @@
 //     ditolak di manajemen / cookie menang (1) + audit buat+cabut (1) +
 //     switch-role Bearer (1) + fallback cookie-bogus (1) +
 //     probe Bearer beasiswa (1) = 8
-//   MHS2 (e2e2): lintas-user (1) + Bearer dicabut (1) + probe Bearer (1) = 3
+//   MHS2 (e2e2): lintas-user (1) + Bearer dicabut (1) + probe Bearer (1) +
+//     probe Bearer surat+dokumen (1) = 4
 //   DOSEN (3333): maks-5 (7) = 7
 //   SUPERADMIN (1111): rate-limit (11 percobaan, 10 lolos + 1 ditolak) = 11
 //   ADMIN (a0a0a0a0): Bearer admin (1) = 1
@@ -462,7 +463,12 @@ describe('Batas — maks 5 aktif + maks 10/jam [standalone]', () => {
       // paralel, dan user baru = hitungan jam mulai dari 0 (4 sekuensial
       // + 2 paralel = 6 < 10, jadi yang diuji MURNI batas 5 aktif).
       const userId = uuid()
-      const email = 'paralel-apikeys@demo.pnj.ac.id'
+      // Email DIACAK per run (temuan putaran 3 N6): email tetap
+      // 'paralel-apikeys@demo.pnj.ac.id' membuat run ulang gagal UNIQUE
+      // bila cleanup DELETE FROM users run sebelumnya gagal diam-diam
+      // (audit_log.aktor_id FK RESTRICT — baris user tertinggal). userId
+      // sudah acak; email acak membuat baris sisa run lama tidak bentrok.
+      const email = `paralel-apikeys-${uuid().slice(0, 8)}@demo.pnj.ac.id`
       const password = 'Paralel-Apikeys-1'
       const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
       const sql = getSql() as unknown as SqlFn
@@ -729,6 +735,34 @@ describe('Bearer spnj_… di endpoint lain (butuh wiring koordinator)', () => {
         expect(Array.isArray((body as { data?: unknown }).data)).toBe(true)
       } finally {
         await cabutKunci(mhs, String(created.id))
+      }
+    },
+  )
+
+  test.skipIf(skipBearer)(
+    'regresi guard (Fase 2, putaran 3 B3): Bearer valid -> 200 di GET /api/v1/surat/me + GET /api/v1/dokumen',
+    async () => {
+      // SATU key MHS2 untuk dua probe (hemat kuota 10/jam): surat (modul
+      // B7, GET /surat/me mahasiswa saja) + dokumen (modul D, GET /dokumen
+      // semua peran login). Sebelum putaran 3 hanya beasiswa yang
+      // di-probe Bearer-nya; guard cookie-only yang bocor ke modul lain
+      // (seperti yang pernah terjadi di beasiswa) harus ketahuan di sini.
+      const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+      const created = await buatKunciOk(mhs2, 'Kunci Bearer surat+dokumen')
+      const key = String(created.key)
+      try {
+        const surat = await reqJson('/api/v1/surat/me', {
+          headers: { authorization: `Bearer ${key}` },
+        })
+        expect(surat.status).toBe(200)
+        expect(Array.isArray((surat.body as { data?: unknown }).data)).toBe(true)
+        const dokumen = await reqJson('/api/v1/dokumen', {
+          headers: { authorization: `Bearer ${key}` },
+        })
+        expect(dokumen.status).toBe(200)
+        expect(Array.isArray((dokumen.body as { data?: unknown }).data)).toBe(true)
+      } finally {
+        await cabutKunci(mhs2, String(created.id))
       }
     },
   )

@@ -132,10 +132,60 @@ export const forbidden = (perm?: string) =>
 export const roomConflict = () =>
   new AppError(409, 'CONFLICT_DETECTED', 'Ruangan sudah dipakai pada slot waktu tersebut')
 
-/** Map kode error Postgres -> AppError. 23P01 = exclusion_violation (EXCLUDE USING gist). 23505 = unique_violation. */
+/**
+ * Map kode error Postgres -> AppError (bentuk OpenAPI §1.4).
+ *
+ * - 23P01 exclusion_violation (EXCLUDE USING gist) -> 409 CONFLICT_DETECTED.
+ * - 23505 unique_violation -> 409 CONFLICT_DETECTED.
+ * - 23502 not_null_violation -> 400 VALIDATION_ERROR.
+ * - 23503 foreign_key_violation -> 400 VALIDATION_ERROR (rujukan tidak ada
+ *   / baris masih dipakai — penyebab umum di jalur API adalah referensi
+ *   yang dikirim klien tidak ada, sama seperti pemetaan spesifik
+ *   mapMutationError di modules/academic/service.ts yang didahulukan atas
+ *   pemetaan generik ini).
+ * - 23514 check_violation -> 400 VALIDATION_ERROR.
+ * - 22P02 invalid_text_representation (mis. UUID tidak valid) -> 400.
+ * - 40P01 deadlock_detected -> 409 CONFLICT_DETECTED (slot sedang
+ *   diperebutkan penulis lain; pemanggil yang butuh retry menanganinya
+ *   sendiri sebelum memanggil ini — lihat reservations.ts).
+ * - 42P01 undefined_table / 42703 undefined_column -> 500 INTERNAL_ERROR
+ *   GENERIK (bug server / migrasi hilang — pesan mentah Postgres TIDAK
+ *   PERNAH diteruskan: bisa memuat nama tabel/kolom internal).
+ *
+ * Fallback (temuan putaran 3 B1): error APAPUN yang membawa kode SQLSTATE
+ * Postgres (5 karakter `[0-9A-Z]{5}`) dan tidak terpetakan di atas -> 500
+ * INTERNAL_ERROR generik, BUKAN error aslinya — pesan mentah Postgres
+ * (nama constraint, detail kolom, nilai) tidak boleh bocor ke klien/log
+ * respons. AppError lolos utuh; error TANPA kode PG (Error biasa,
+ * TypeError, dsb.) diteruskan apa adanya (bukan error Postgres).
+ */
 export function mapPgError(e: unknown): unknown {
+  if (e instanceof AppError) return e
   const code = (e as { code?: string })?.code
-  if (code === '23P01') return roomConflict()
-  if (code === '23505') return new ConflictError('Data duplikat — sudah ada data dengan nilai yang sama')
-  return e
+  if (typeof code !== 'string') return e
+  switch (code) {
+    case '23P01':
+      return roomConflict()
+    case '23505':
+      return new ConflictError('Data duplikat — sudah ada data dengan nilai yang sama')
+    case '23502':
+      return new ValidationError('Field wajib tidak boleh kosong')
+    case '23503':
+      return new ValidationError('Data terkait tidak ditemukan atau masih dipakai')
+    case '23514':
+      return new ValidationError('Data melanggar aturan yang berlaku')
+    case '22P02':
+      return new ValidationError('Format tidak valid')
+    case '40P01':
+      return new ConflictError('Slot sedang diperebutkan — coba lagi')
+    case '42P01':
+    case '42703':
+      return new AppError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan di server')
+    default:
+      // Kode SQLSTATE lain yang tidak dikenal: tetap jangan bocorkan pesan
+      // mentah Postgres — 500 generik.
+      return /^[0-9A-Z]{5}$/.test(code)
+        ? new AppError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan di server')
+        : e
+  }
 }

@@ -26,8 +26,13 @@ export const DISK_WARN_PCT = 20
 export const DISK_CRITICAL_PCT = 10
 
 export interface DbPoolStats {
+  /** Semua koneksi peran+database ini (BUKAN persis pool proses ini —
+   *  lihat refreshRuntimeMetrics di core/health.ts: peran runtime hanya
+   *  dipakai backend ini, jadi praktis sama — tapi labelnya tidak
+   *  mengklaim persis; temuan putaran 3 N5). */
   total: number
   idle: number
+  /** Menunggu lock/IO — wait_event_type 'Activity' dikeluarkan (health.ts). */
   waiting: number
   /** Pool maks. aplikasi: 5 (panduan §2b butir 5 — menggantikan angka 20 di observabilitas §2.2 M3). */
   max: number
@@ -58,10 +63,27 @@ export interface MetricsSnapshot {
   rss_limit_mb: number
   disk_free_pct: number | null
   db_pool: DbPoolStats
+  /** Error rate JENDELA 5 menit (capped 300 entri — lihat N2 di bawah). */
   error_rate_5m_pct: number
+  /** Jumlah error 5xx dalam JENDELA 5 menit. */
   errors_5m: number
+  /** Jumlah request dalam JENDELA 5 menit. */
   requests_5m: number
+  /** Latensi p50/p95 per route dari sampel JENDELA (maks. 100/route). */
   slowest_routes_p95_ms: RouteLatency[]
+  /**
+   * DUA SEMANTIK BERBEDA — DOKUMENTASI (temuan putaran 3 N2; sengaja
+   * TIDAK disatukan jendelanya — mengubah bentuk respons H-1 berisiko):
+   * - `error_rate_5m_pct` / `errors_5m` / `requests_5m` /
+   *   `slowest_routes_p95_ms`: BERJENDELA 5 menit (METRICS_WINDOW_MS),
+   *   capped MAX_WINDOW_ENTRIES (300) entri — entri lama DIBUANG, jadi
+   *   angka ini adalah "5 menit terakhir", bukan sejak start.
+   * - `status_counts`: KUMULATIF sejak proses start (tidak pernah
+   *   di-prune / di-reset kecuali restart proses).
+   * - `recent_errors`: 50 error terakhir (MAX_RECENT_ERRORS), BUKAN
+   *   jendela waktu. Deskripsi yang sama ada di detail OpenAPI
+   *   GET /api/v1/admin/metrics (core/health.ts).
+   */
   status_counts: Record<string, number>
   recent_errors: RecentError[]
 }
@@ -229,7 +251,9 @@ export class MetricsStore {
 /** Singleton proses — SATU backend = SATU store (tidak ada cluster). */
 export const metrics = new MetricsStore()
 
-export const recordRequest = (input: RecordInput, nowMs?: number): void => metrics.record(input, nowMs)
+// `recordRequest` (re-export record() singleton) DIHAPUS putaran 3 N6:
+// tidak punya caller — pemanggil memakai `metrics`/`metricsStore.record`
+// langsung (core/logger.ts, app.ts). Jangan hidupkan lagi tanpa caller.
 export const getMetricsSnapshot = (nowMs?: number): MetricsSnapshot => metrics.snapshot(nowMs)
 export const getRecentErrors = (limit?: number): RecentError[] => metrics.getRecentErrors(limit)
 export const setDbPoolStats = (stats: Partial<DbPoolStats>): void => metrics.setDbPool(stats)

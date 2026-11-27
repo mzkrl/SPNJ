@@ -21,6 +21,8 @@ import {
   metricsStore,
   normalizeRoutePattern,
   observabilityPlugin,
+  telemetryPlugin,
+  templatePath,
 } from './core/logger'
 import { REQUEST_ID_HEADER, generateRequestId, getRequestId, setRequestId } from './core/request-id'
 import { bumpMetrics } from './core/health'
@@ -29,6 +31,7 @@ import { auditLog } from './core/audit'
 import { recordAccessLog, recordAccessLogDenied, resolveRoutePattern } from './core/access-log'
 import { accessLogsModule } from './modules/access-logs'
 import { seedAdmin } from './core/seed'
+import { auth } from './core/auth'
 import { authRoutes } from './core/auth/index'
 import { notificationsPlugin } from './core/notifications'
 import { calendarViewPlugin } from './core/calendar-view'
@@ -164,11 +167,15 @@ export const app = new Elysia()
   // supaya onError-nya sempat mencatat metrik error sebelum onError global
   // membentuk respons. Hook plugin berlaku untuk semua route modul yang
   // didaftarkan sesudah .use() ini (aturan kebocoran hook Elysia rc.4).
-  // Plugin juga mendaftarkan POST /api/v1/telemetry/client-error
-  // (pengumpul error frontend, §2.1.5) — route itu BUKAN publik: tanpa
-  // cookie/Bearer, pra-cek onRequest di bawah mengembalikan 401 (konsisten
-  // dengan default-deny; tambahkan ke PUBLIC_ROUTES + default-deny.test.ts
-  // bila suatu saat diputuskan publik).
+  // Plugin ini HANYA middleware (onRequest/onAfterHandle/onError) — route
+  // POST /api/v1/telemetry/client-error TIDAK lagi di sini: route yang
+  // hidup di plugin ini (`.use()` PALING AWAL, SEBELUM `.onError` global)
+  // tidak mendapat onError global, sehingga error derive (Bearer palsu)
+  // dan ValidationError skema body jatuh ke handler error DEFAULT Elysia
+  // (teks polos / RFC 9457, tanpa envelope §1.4) — dibuktikan probe
+  // putaran 3. Route itu hidup di telemetryPlugin (di-.use() SETELAH
+  // `.onError` global, di bawah). Pra-cek onRequest di bawah tetap
+  // mengembalikan 401 tanpa cookie/Bearer (konsisten dengan default-deny).
   .use(observabilityPlugin({ log: logger, metricsStore }))
   // --- onRequest: request-id + pra-cek auth ---
   // JANGAN return error/auth dari onRequest (bug #2037 -> 500) — yang
@@ -374,8 +381,21 @@ export const app = new Elysia()
     set.status = status
     // (bumpMetrics TIDAK di sini lagi — temuan putaran 2 #2: pindah ke
     // onAfterResponse supaya semua respons terhitung, tepat sekali.)
-    recordError(new URL(request.url).pathname, errCode, message)
-    log('error', 'request failed', { request_id: reqId, status, error_code: errCode, route: new URL(request.url).pathname })
+    // Path di-log dalam bentuk TEMPLATE (temuan putaran 3 #13): path mentah
+    // bisa memuat PII (ID / token / nilai yang diketik user) — templatePath
+    // mengubah segmen ID menjadi {id}. Berlaku untuk ring buffer lastErrors
+    // (/status) maupun baris log di bawah.
+    const templatedPath = templatePath(new URL(request.url).pathname)
+    recordError(templatedPath, errCode, message)
+    // Dedupe baris log error (temuan putaran 3 N7): onError plugin
+    // observabilitas SUDAH menulis 'Permintaan gagal' (dengan stack +
+    // error_name) untuk error ini dan menandai request `_errorLogged` —
+    // baris 'request failed' di sini dilewati bila penanda itu ada (tepat
+    // satu baris error per request gagal). Bila plugin tidak sempat jalan,
+    // baris ini tetap ditulis (fail-safe).
+    if ((request as unknown as { _errorLogged?: boolean })._errorLogged !== true) {
+      log('error', 'request failed', { request_id: reqId, status, error_code: errCode, route: templatedPath })
+    }
     // Bentuk error TUNGGAL OpenAPI §1.4 + observabilitas §2.3.2:
     // request_id adalah SAUDARA `error` (top-level), BUKAN di dalam `error`.
     // `details` DAN `alternatives` (bila AppError membawanya — 409
@@ -424,6 +444,14 @@ export const app = new Elysia()
     }),
   )
   .use(health)
+  // POST /api/v1/telemetry/client-error — pengumpul error frontend
+  // (§2.1.5). DIPASANG DI SINI (SETELAH `.onError` global) dengan sengaja,
+  // bukan di observabilityPlugin di atas (lihat komentar di sana): hanya
+  // route yang didaftarkan setelah `.onError` yang mendapat envelope
+  // §1.4 untuk error derive/validasi. Route BUKAN publik: derive `auth`
+  // (cookie sesi / Bearer spnj_… divalidasi ke DB — token palsu -> 401,
+  // temuan putaran 3 #1) + pra-cek onRequest (tanpa header -> 401).
+  .use(telemetryPlugin({ log: logger, auth }))
   // URUTAN .use() DI SINI MENGIKAT — JANGAN diacak tanpa menjalankan
   // app.test.ts + default-deny.test.ts. Aturan kebocoran hook Elysia rc.4
   // (dibuktikan empiris 25 Nov 2026): hook plugin yang .use() LANGSUNG di

@@ -48,10 +48,17 @@ const sha = (s: string) => createHash('sha256').update(s).digest()
  * jadi db_pool/disk_free selalu nol/null). Lazy refresh saat dibaca — bukan
  * tiap request (statfs + pg_stat_activity murah, tapi tidak perlu tiap
  * request) dan bukan timer (tidak ada proses latar yang perlu dijaga).
- * - db_pool: koneksi peran ini ke database ini (usename = current_user) =
- *   koneksi pool proses ini — peran runtime hanya dipakai backend ini
- *   (superpnj_app di produksi, superpnj_test di test). total = semua,
- *   idle = state 'idle', waiting = ada wait_event (menunggu lock/IO).
+ * - db_pool: koneksi peran ini ke database ini (usename = current_user).
+ *   BUKAN persis pool proses ini (temuan putaran 3 N5): total menghitung
+ *   SEMUA koneksi dengan peran + database yang sama — termasuk koneksi
+ *   psql/manual bila ada yang memakai peran itu. Praktiknya peran runtime
+ *   hanya dipakai backend ini (superpnj_app di produksi, superpnj_test di
+ *   test), jadi angkanya praktis = pool proses ini; label/komentar di sini
+ *   sengaja TIDAK mengklaim "pool proses ini" secara persis.
+ *   idle = state 'idle'; waiting = ada wait_event_type SELAIN 'Activity'
+ *   (menunggu lock/IO — 'Activity' dikeluarkan karena itu mencakup sesi
+ *   yang menunggu aktivitas latar seperti logical replication, bukan
+ *   menunggu lock/IO; sebelumnya `IS NOT NULL` ikut menghitungnya).
  * - disk_free_pct: statfs root (core/metrics.ts readDiskFreePct).
  * Best-effort: gagal -> nilai lama dipertahankan, snapshot tetap jalan.
  */
@@ -66,7 +73,7 @@ async function refreshRuntimeMetrics(): Promise<void> {
     const rows = (await sql`
       SELECT count(*)::int AS total,
              count(*) FILTER (WHERE state = 'idle')::int AS idle,
-             count(*) FILTER (WHERE wait_event_type IS NOT NULL)::int AS waiting
+             count(*) FILTER (WHERE wait_event_type IS NOT NULL AND wait_event_type <> 'Activity')::int AS waiting
       FROM pg_stat_activity
       WHERE usename = current_user AND datname = current_database()`) as Array<{
       total: number
@@ -169,6 +176,21 @@ export const health = new Elysia({ name: 'health' })
         detail: {
           tags: ['Admin'],
           summary: 'Metrik in-memory (Super Admin saja)',
+          // Dua sistem metrik berbeda semantik — DOKUMENTASI, bukan
+          // penyatuan (temuan putaran 3 N2; menyatukan jendela berisiko
+          // mengubah bentuk respons H-1):
+          // - BERJENDELA 5 menit (capped 300 entri, entri lama dibuang):
+          //   error_rate_5m_pct, errors_5m, requests_5m, slowest_routes_p95_ms.
+          // - KUMULATIF sejak proses start (tidak pernah di-reset kecuali
+          //   restart): status_counts. recent_errors = 50 error terakhir
+          //   (bukan jendela waktu). db_pool/disk_free_pct disegarkan saat
+          //   dibaca (lihat refreshRuntimeMetrics); db_pool.total menghitung
+          //   semua koneksi peran+DB ini, bukan persis pool proses ini.
+          description:
+            'Snapshot metrik in-memory. Perhatian semantik: error_rate_5m_pct / errors_5m / requests_5m / ' +
+            'slowest_routes_p95_ms adalah JENDELA 5 menit terakhir (maks. 300 entri, entri lama dibuang); ' +
+            'status_counts KUMULATIF sejak proses start; recent_errors = 50 error terakhir. ' +
+            'db_pool.total menghitung semua koneksi peran+database ini (bukan persis pool proses ini).',
           security: [{ cookieAuth: [] }, { bearerAuth: [] }],
         },
         role: ['super_admin'],

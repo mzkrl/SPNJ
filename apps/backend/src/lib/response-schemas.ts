@@ -251,6 +251,43 @@ export const ErrorResponse = t.Object({
   request_id: t.Optional(t.String()),
 })
 
+// ---------------------------------------------------------------------------
+// Telemetri — POST /api/v1/telemetry/client-error (Fase 2, putaran 3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Body laporan error frontend (§2.1.5). Semua field opsional DI SKEMA —
+ * validasi "message wajib" tetap di handler (parseClientErrorPayload ->
+ * 422 bila message kosong/absen), supaya 422 tetap terjangkau dan
+ * terdokumentasi; skema di sini hanya membatasi ukuran + tipe.
+ * maxLength = batas yang ditegakkan Elysia (400 bila lewat): message 500,
+ * stack 4000, route 200, url 500, user_agent 300. Handler tetap memotong
+ * defensif (parseClientErrorPayload) untuk pemakaian di luar route ini.
+ */
+export const ClientErrorBody = t.Object({
+  request_id: t.Optional(t.String({ maxLength: 100 })),
+  route: t.Optional(
+    t.String({ maxLength: 200, description: 'Route frontend tempat error terjadi' }),
+  ),
+  message: t.Optional(
+    t.String({
+      maxLength: 500,
+      description: 'Pesan error — wajib diisi (kosong/absen -> 422 VALIDATION_ERROR)',
+    }),
+  ),
+  stack: t.Optional(t.String({ maxLength: 4000 })),
+  user_agent: t.Optional(t.String({ maxLength: 300 })),
+  url: t.Optional(
+    t.String({ maxLength: 500, description: 'URL halaman — query string dibuang sebelum di-log' }),
+  ),
+})
+
+/** Respons sukses laporan error frontend: 202 + request_id (top-level). */
+export const ClientErrorAccepted = t.Object({
+  ok: t.Literal(true),
+  request_id: t.String(),
+})
+
 const NullableString = t.Union([t.String(), t.Null()])
 const NullableInteger = t.Union([t.Integer(), t.Null()])
 

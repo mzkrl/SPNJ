@@ -39,6 +39,8 @@
 
 import { Elysia } from 'elysia'
 import { AppError } from '../errors'
+import type { auth as authPluginType } from './auth'
+import { ClientErrorAccepted, ClientErrorBody, ErrorResponse } from '../lib/response-schemas'
 import {
   REQUEST_ID_HEADER,
   generateRequestId,
@@ -284,6 +286,8 @@ interface CtxLike {
   set: { status?: number | string; headers: Record<string, string> }
   route?: string
   path?: string
+  /** Nilai respons handler (Response mentah bila handler mengembalikannya). */
+  responseValue?: unknown
   user?: { id?: string; user_id?: string }
   roleAktif?: string
   role_aktif?: string
@@ -308,8 +312,19 @@ function requestContext(ctx: CtxLike): {
     typeof ctx.route === 'string' && ctx.route
       ? normalizeRoutePattern(ctx.route)
       : templatePath(pathname)
-  const rawStatus = ctx.set.status
-  const status = typeof rawStatus === 'number' ? rawStatus : rawStatus === undefined ? 200 : 200
+  // Status: Response mentah DULU (temuan putaran 3 N3) — handler yang
+  // mengembalikan `new Response(..., { status: 429 })` (mis. rateLimitedResponse)
+  // membiarkan `set.status` tetap undefined/200, jadi tanpa ini metrik + log
+  // akses mencatat 200 padahal respons sebenarnya 429. `set.status` hanya
+  // fallback untuk handler yang mengembalikan objek polos (Elysia mengisinya
+  // dari sana) — dan 200 bila keduanya kosong.
+  const rawResponse = ctx.responseValue
+  const status =
+    rawResponse instanceof Response
+      ? rawResponse.status
+      : typeof ctx.set.status === 'number'
+        ? ctx.set.status
+        : 200
   const userId = ctx.user?.id ?? ctx.user?.user_id ?? ctx.session?.userId ?? ctx.session?.user_id
   const roleAktif = ctx.roleAktif ?? ctx.role_aktif
   return { requestId, method, route, status, durationMs: Math.max(0, Date.now() - startedAt), userId, roleAktif }
@@ -401,12 +416,164 @@ export function isMetricsRecorded(request: Request): boolean {
   return (request as unknown as { _metricsRecorded?: boolean })._metricsRecorded === true
 }
 
+/** Opsi route POST /api/v1/telemetry/client-error (dipakai dua cabang di
+ *  telemetryPlugin: dengan derive auth bila plugin auth diinjeksikan,
+ *  tanpa derive bila tidak). `body` memakai skema (maxLength ditegakkan
+ *  Elysia -> 400); `message` sengaja opsional di skema supaya validasi
+ *  "message wajib" tetap di handler -> 422 (lihat ClientErrorBody). */
+const clientErrorRoute = {
+  detail: {
+    tags: ['Telemetri'],
+    summary: 'Laporkan error dari frontend (butuh login)',
+    description:
+      'Pengumpul error frontend (§2.1.5). BUTUH login: cookie sesi __Host-sid ATAU Bearer spnj_… ' +
+      '(derive auth — tanpa auth valid -> 401; cookie/Bearer palsu -> 401, bukan 202). ' +
+      'Rate limit 10/menit/IP — IP dibaca dari cf-connecting-ip dulu (backend ada di belakang ' +
+      'Cloudflare Tunnel; x-real-ip lalu x-forwarded-for sebagai fallback — header ini hanya ' +
+      'tepercaya karena satu-satunya ingress adalah Cloudflare -> Caddy -> backend). ' +
+      'Laporan HANYA di-log (warn, modul frontend) — tidak disimpan ke DB. `message` wajib diisi ' +
+      '(kosong/absen -> 422). Field di luar skema dibuang; pola secret (`spnj_…`, token, cookie) ' +
+      'di-redact; query string di `url` dibuang sebelum di-log.',
+  },
+  body: ClientErrorBody,
+  response: {
+    202: ClientErrorAccepted,
+    401: ErrorResponse,
+    422: ErrorResponse,
+    429: ErrorResponse,
+  },
+}
+
+export interface TelemetryPluginOptions {
+  log?: Logger
+  /**
+   * Plugin auth (core/auth.ts) — bila diberikan, POST /telemetry/client-error
+   * dipasangi derive `auth` (cookie sesi __Host-sid ATAU Bearer spnj_…,
+   * divalidasi ke DB — cookie/Bearer palsu -> 401). app.ts WAJIB
+   * meneruskannya. Sengaja diinjeksikan lewat opsi (bukan import statis):
+   * logger.ts dipakai test unit tanpa env (env.ts fail-fast bila
+   * DATABASE_URL hilang) — import statis core/auth.ts akan menarik
+   * core/db -> env dan merusak test itu. Type-only import di atas menjaga
+   * typecheck tanpa dependensi runtime.
+   * Tanpa `auth` (hanya harness test standalone observability.test.ts):
+   * route terdaftar tanpa derive — JANGAN pakai jalur ini di app nyata.
+   */
+  auth?: typeof authPluginType
+}
+
+/**
+ * Plugin route POST /api/v1/telemetry/client-error (§2.1.5) — pengumpul
+ * error frontend. DIPISAH dari observabilityPlugin (temuan putaran 3 #1,
+ * lanjutan): route yang hidup di observabilityPlugin (`.use()` PALING
+ * AWAL di app.ts, SEBELUM `.onError` global) TIDAK mendapat onError
+ * global — error yang dilempar derive (Bearer palsu -> AppError 401)
+ * maupun ValidationError skema body (400) jatuh ke handler error
+ * DEFAULT Elysia (teks polos / RFC 9457 + echo body, tanpa envelope
+ * §1.4 dan tanpa request_id) — dibuktikan probe putaran 3 (P1/P3 vs
+ * P2/P4). Plugin ini HARUS `.use()` di app.ts SETELAH `.onError`
+ * global (seperti semua modul) supaya rantai onError plugin (metrik +
+ * log) lalu onError global (envelope §1.4) keduanya jalan.
+ */
+export function telemetryPlugin(opts: TelemetryPluginOptions = {}) {
+  const log = opts.log ?? logger
+  const authPlugin = opts.auth
+
+  /**
+   * Handler POST /api/v1/telemetry/client-error — dipakai DUA cabang di
+   * bawah (dengan / tanpa derive auth). Tipe konteks sengaja longgar
+   * (index signature): handler ini harus bisa dipasang pada instance
+   * dengan derive auth (ctx membawa `user`) maupun tanpa derive — tipe
+   * longgar adalah supertype kedua konteks itu, jadi typecheck lolos di
+   * kedua cabang tanpa cast.
+   */
+  const handleClientError = async (ctx: {
+    request: Request
+    set: { status?: number | string; headers: Record<string, string | number | string[]> }
+    body: unknown
+    user?: { id?: string }
+    [key: string]: unknown
+  }) => {
+    const { request, set, body } = ctx
+    const requestId = getRequestId(request) ?? 'req_unknown'
+    const ip = clientIpOf(request)
+    if (!checkClientErrorRateLimit(ip)) {
+      set.status = 429
+      set.headers['retry-after'] = '60'
+      // 422/429 membawa request_id top-level seperti envelope lain (§2.3.2).
+      return {
+        error: { code: 'RATE_LIMITED', message: 'Terlalu banyak laporan, coba lagi nanti' },
+        request_id: requestId,
+      }
+    }
+    // Elysia sudah mem-parse body sesuai content-type (body di konteks);
+    // request.json() hanya fallback bila body belum ter-parse — JANGAN
+    // membaca body dua kali tanpa fallback (stream hanya bisa dibaca sekali).
+    const rawBody: unknown = body !== undefined ? body : await request.json().catch(() => null)
+    const parsed = parseClientErrorPayload(rawBody)
+    if (!parsed) {
+      set.status = 422
+      return {
+        error: { code: 'VALIDATION_ERROR', message: 'Laporan error tidak valid' },
+        request_id: requestId,
+      }
+    }
+    const finalRequestId = parsed.requestId ?? requestId
+    // Isi laporan DICATAT (temuan putaran 3 #2 — sebelumnya DIBUANG: baris
+    // log hanya memakai parsed.requestId sehingga endpoint tidak berfungsi
+    // sebagai alat diagnostik). Semua nilai sudah di-scrub + dipotong di
+    // parseClientErrorPayload (pola secret di-redact, URL tanpa query).
+    // Field `client_*` supaya tidak bentrok dengan field log standar
+    // (`route` = pola route API ini, `stack` = stack server).
+    log.warn('Error dari frontend', {
+      request_id: finalRequestId,
+      method: 'POST',
+      route: '/api/v1/telemetry/client-error',
+      status: 202,
+      duration_ms: 0,
+      module: 'frontend',
+      error_name: 'ClientError',
+      user_id: ctx.user?.id,
+      client_message: parsed.message,
+      client_stack: parsed.stack,
+      client_route: parsed.route,
+      client_url: parsed.url,
+    })
+    set.status = 202
+    return { ok: true as const, request_id: finalRequestId }
+  }
+
+  // POST /api/v1/telemetry/client-error (§2.1.5) — pengumpul error frontend.
+  // Rate limit ketat 10/menit/IP; tidak menerima isi form; tidak memblokir
+  // bila gagal (frontend diam saja — ini pengamat, bukan fitur).
+  // AUTH (temuan putaran 3 #1, prioritas utama): route ini BUKAN publik —
+  // derive `auth` dipasang di grup ini (scoped ke grup, pola yang sama
+  // seperti /api/v1/admin/metrics di core/health.ts) sehingga cookie sesi
+  // / Bearer spnj_… PALSU -> 401 dari derive (sebelumnya pra-cek onRequest
+  // app.ts hanya memeriksa KEBERADAAN header, jadi token palsu lolos 202).
+  // Rate limit tetap di handler (bukan di derive) supaya banjir laporan
+  // dari satu IP tetap ditahan walau auth-nya sah.
+  if (authPlugin) {
+    return new Elysia({ name: 'telemetry' })
+      .group('/api/v1/telemetry', (group) =>
+        group.use(authPlugin).post('/client-error', clientErrorRoute, handleClientError),
+      )
+      .as('plugin')
+  }
+  // Tanpa plugin auth — HANYA harness test standalone (observability.test.ts
+  // menguji handler + rate limit tanpa DB). JANGAN pakai jalur ini di app
+  // nyata: app.ts WAJIB meneruskan `auth` (test app-level di
+  // core/telemetry.test.ts menegaskan cookie/Bearer palsu -> 401).
+  return new Elysia({ name: 'telemetry' })
+    .post('/api/v1/telemetry/client-error', clientErrorRoute, handleClientError)
+    .as('plugin')
+}
+
 export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
   const log = opts.log ?? logger
   const store: MetricsStore = opts.metricsStore ?? metrics
   const notifier: DiscordNotifier = opts.notifier ?? discord
 
-  return new Elysia({ name: 'observability' })
+  const base = new Elysia({ name: 'observability' })
     // onRequest: request_id + waktu mulai. JANGAN return error/auth dari sini
     // (bug Elysia #2037 — onRequest hanya untuk header/penanda ringan).
     // ID yang SUDAH dipasang pemanggil (app.ts onRequest memakai modul yang
@@ -488,6 +655,11 @@ export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
         error_name: errName,
         stack: err instanceof Error ? err.stack : undefined,
       })
+      // Dedupe baris log error (temuan putaran 3 N7): onError global app.ts
+      // JUGA menulis satu baris 'request failed' untuk error yang sama —
+      // app.ts melewati barisnya bila penanda ini ada (dan tetap menulis
+      // bila plugin ini entah bagaimana tidak jalan — fail-safe).
+      ;(c.request as unknown as { _errorLogged?: boolean })._errorLogged = true
       if (status >= 500) {
         // Fire-and-forget: JANGAN await di jalur error (Discord lambat/mati
         // tidak boleh menahan respons). Dedup di dalam notifier.
@@ -504,39 +676,9 @@ export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
       }
       return undefined
     })
-    // POST /api/v1/telemetry/client-error (§2.1.5) — pengumpul error frontend.
-    // Rate limit ketat 10/menit/IP; tidak menerima isi form; tidak memblokir
-    // bila gagal (frontend diam saja — ini pengamat, bukan fitur).
-    .post('/api/v1/telemetry/client-error', async ({ request, set, body }) => {
-      const ip = clientIpOf(request)
-      if (!checkClientErrorRateLimit(ip)) {
-        set.status = 429
-        set.headers['retry-after'] = '60'
-        return { error: { code: 'RATE_LIMITED', message: 'Terlalu banyak laporan, coba lagi nanti' } }
-      }
-      // Elysia sudah mem-parse body sesuai content-type (body di konteks);
-      // request.json() hanya fallback bila body belum ter-parse — JANGAN
-      // membaca body dua kali tanpa fallback (stream hanya bisa dibaca sekali).
-      const rawBody: unknown = body !== undefined ? body : await request.json().catch(() => null)
-      const parsed = parseClientErrorPayload(rawBody)
-      if (!parsed) {
-        set.status = 422
-        return { error: { code: 'VALIDATION_ERROR', message: 'Laporan error tidak valid' } }
-      }
-      const requestId = parsed.requestId ?? getRequestId(request) ?? generateRequestId()
-      log.warn('Error dari frontend', {
-        request_id: requestId,
-        method: 'POST',
-        route: '/api/v1/telemetry/client-error',
-        status: 202,
-        duration_ms: 0,
-        module: 'frontend',
-        error_name: 'ClientError',
-      })
-      set.status = 202
-      return { ok: true, request_id: requestId }
-    })
     .as('plugin')
+
+  return base
 }
 
 // Re-export agar pemakai plugin tidak perlu impor tiga file sekaligus.

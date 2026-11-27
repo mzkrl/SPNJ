@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Elysia } from 'elysia'
 import { DiscordNotifier } from './discord'
-import { Logger, observabilityPlugin, resetClientErrorRateLimit } from './logger'
+import { Logger, observabilityPlugin, resetClientErrorRateLimit, telemetryPlugin } from './logger'
 import { MetricsStore } from './metrics'
 
 function buildHarness() {
@@ -20,18 +20,25 @@ function buildHarness() {
   const notifier = new DiscordNotifier({ webhookUrl: 'https://discord.example/webhook', fetchImpl })
   const app = new Elysia()
     .use(observabilityPlugin({ log, metricsStore: store, notifier }))
+    // onError aplikasi (meniru app.ts): membentuk respons OpenAPI §1.4.
+    // Didaftarkan SEBELUM .use(telemetryPlugin) — seperti app.ts (onError
+    // global sebelum modul): route plugin yang dipakai sesudah onError-lah
+    // yang mendapat envelope ini untuk error derive/validasi (temuan
+    // putaran 3 #1, lanjutan — probe P1/P3 vs P2/P4).
+    .onError(({ error, set }) => {
+      const status = (error as { status?: number })?.status ?? 500
+      set.status = status
+      return { error: { code: status === 500 ? 'INTERNAL_ERROR' : 'NOT_FOUND', message: 'Terjadi kesalahan' } }
+    })
+    // Route telemetry TANPA auth di harness ini (uji handler + rate limit
+    // tanpa DB — sama seperti sebelum pemisahan plugin putaran 3).
+    .use(telemetryPlugin({ log }))
     .get('/api/v1/peminjaman/:id/keputusan', ({ params }) => ({ ok: true, id: params.id }))
     .get('/api/v1/boom', () => {
       const err = new Error('Database mati') as Error & { status?: number }
       err.name = 'PgConnectionError'
       err.status = 500
       throw err
-    })
-    // onError aplikasi (meniru app.ts): membentuk respons OpenAPI §1.4.
-    .onError(({ error, set }) => {
-      const status = (error as { status?: number })?.status ?? 500
-      set.status = status
-      return { error: { code: status === 500 ? 'INTERNAL_ERROR' : 'NOT_FOUND', message: 'Terjadi kesalahan' } }
     })
   const parsed = () => lines.map((l) => JSON.parse(l) as Record<string, unknown>)
   return { app, lines, parsed, store, discordCalls, notifier }

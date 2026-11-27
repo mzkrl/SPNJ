@@ -100,7 +100,7 @@ describe('helper lama — tetap kompatibel', () => {
     expect(err.code).toBe('CONFLICT_DETECTED')
   })
 
-  test('mapPgError: 23P01 -> roomConflict, 23505 -> ConflictError, kode lain diteruskan apa adanya', () => {
+  test('mapPgError: 23P01/23505 -> 409, 23502/23503/23514/22P02 -> 400, 42P01/42703/kode tak dikenal -> 500 generik', () => {
     const pgErr = Object.assign(new Error('exclude'), { code: '23P01' })
     const mapped = mapPgError(pgErr)
     expect(mapped).toBeInstanceOf(AppError)
@@ -113,9 +113,35 @@ describe('helper lama — tetap kompatibel', () => {
     expect(mappedDup).toBeInstanceOf(AppError)
     expect((mappedDup as AppError).code).toBe('CONFLICT_DETECTED')
     expect((mappedDup as AppError).status).toBe(409)
-    // Kode yang memang tidak dipetakan tetap diteruskan apa adanya.
-    const other = Object.assign(new Error('other'), { code: '42601' })
-    expect(mapPgError(other)).toBe(other)
+    // 23502 / 23503 / 23514 / 22P02 -> 400 VALIDATION_ERROR (temuan putaran 3 B1).
+    for (const code of ['23502', '23503', '23514', '22P02']) {
+      const m = mapPgError(Object.assign(new Error(code), { code }))
+      expect(m).toBeInstanceOf(AppError)
+      expect((m as AppError).status).toBe(400)
+      expect((m as AppError).code).toBe('VALIDATION_ERROR')
+    }
+    // 40P01 deadlock -> 409.
+    const deadlock = mapPgError(Object.assign(new Error('deadlock'), { code: '40P01' }))
+    expect((deadlock as AppError).status).toBe(409)
+    // 42P01 (undefined_table) + 42703 (undefined_column) + kode SQLSTATE
+    // tak dikenal -> 500 INTERNAL_ERROR GENERIK: pesan mentah Postgres
+    // (nama tabel/kolom/constraint) TIDAK BOLEH bocor — ekspektasi lama
+    // "kode tak dikenal diteruskan apa adanya" sudah tidak berlaku
+    // (temuan putaran 3 B1: 42P01 lolos mentah -> 500 dengan pesan bocor).
+    for (const code of ['42P01', '42703', '42601']) {
+      const raw = `relation "tabel_rahasia" does not exist (${code})`
+      const m = mapPgError(Object.assign(new Error(raw), { code }))
+      expect(m).toBeInstanceOf(AppError)
+      expect((m as AppError).status).toBe(500)
+      expect((m as AppError).code).toBe('INTERNAL_ERROR')
+      expect((m as AppError).message).toBe('Terjadi kesalahan di server')
+      expect((m as AppError).message).not.toContain('tabel_rahasia')
+    }
+    // AppError lolos utuh; error TANPA kode PG diteruskan apa adanya.
+    const appErr = new AppError(404, 'NOT_FOUND', 'Tidak ada')
+    expect(mapPgError(appErr)).toBe(appErr)
+    const plain = new Error('bukan pg')
+    expect(mapPgError(plain)).toBe(plain)
   })
 
   test('isAppError false untuk error biasa', () => {

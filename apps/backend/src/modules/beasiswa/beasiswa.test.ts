@@ -245,6 +245,23 @@ describe('C2-03 — ajukan beasiswa', () => {
     expectErrorEnvelope(body, 'VALIDATION_ERROR')
   })
 
+  test.skipIf(skipBeasiswaDb)('ajukan beasiswa TANPA deadline (NULL) -> 201 (Fase 2, putaran 3 B2)', async () => {
+    // KEPUTUSAN (Fase 2, putaran 2): deadline NULL = beasiswa TANPA deadline
+    // — boleh diajukan kapan saja, bukan "sudah lewat". Test ini
+    // mendokumentasikan keputusan itu: tanpa perubahan perilaku, hanya
+    // penegasan bahwa NULL tidak ditolak.
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+    const sql = getSql() as unknown as SqlFn
+    const id = uuid()
+    await sql`INSERT INTO beasiswa (id, nama, pemberi, jenis, kuota, deadline, deskripsi, dibuka)
+      VALUES (${id}, 'Beasiswa Tanpa Deadline', 'Penguji', 'pemerintah', 5, NULL, 'Tanpa deadline.', true)`
+    beasiswaIds.push(id)
+    const { status, body } = await ajukan(mhs2, id)
+    expect(status).toBe(201)
+    expect(dataOf(body).status).toBe('diajukan')
+  })
+
   test.skipIf(skipBeasiswaDb)('ajukan beasiswa tidak ada -> 404', async () => {
     const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
     const { status, body } = await ajukan(mhs2, uuid())

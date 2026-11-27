@@ -202,6 +202,16 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
       return { ok: true }
     })
     // --- Route terlindung: derive session dari cookie (scoped). ---
+    // CATATAN (temuan putaran 3, observasi keamanan — KEPUTUSAN: biarkan
+    // apa adanya): derive di grup ini HANYA membaca cookie sesi
+    // `__Host-sid` (resolveSession) — Bearer spnj_… TIDAK BISA memanggil
+    // GET /api/v1/auth/me (401) maupun POST /auth/switch-role. Itu
+    // SENGAJA: /me + switch-role adalah introspeksi/manajemen SESI WEB
+    // (sesi yang bisa diganti perannya), sementara API key sengaja TIDAK
+    // bisa ganti peran (core/api-keys-auth.ts: peran key = users.role_aktif
+    // saat ini, dan key tidak berlaku untuk switch-role). JANGAN ubah
+    // permukaan auth ini H-1 — Bearer tetap berlaku di semua endpoint
+    // bisnis lain lewat derive core/auth.ts.
     .group('', (app) =>
       app
         .derive('plugin', async ({ cookie }) => {

@@ -220,11 +220,15 @@ function reqSemester(v: unknown): number | null {
   return n as number
 }
 
-/** Map error Postgres saat mutasi -> AppError. AppError sendiri lolos utuh. */
+/** Map error Postgres saat mutasi -> AppError. AppError sendiri lolos utuh.
+ * Pemetaan SPESIFIK modul ini didahulukan atas pemetaan generik mapPgError
+ * (temuan putaran 3 B1: mapPgError kini memetakan 23503/23505/23514/40P01/
+ * 22P02 secara generik — pesan + status spesifik di sini harus menang,
+ * mis. 23503 -> 400 'Referensi tidak ditemukan', 22P02 -> 400 'Format ID
+ * tidak valid'. Tanpa reorder ini, pemetaan generik akan menelan pesan
+ * spesifik tersebut). */
 function mapMutationError(e: unknown): unknown {
   if (e instanceof AppError) return e
-  const mapped = mapPgError(e) // 23P01 -> 409 CONFLICT_DETECTED
-  if (mapped instanceof AppError) return mapped
   const code = (e as { code?: string })?.code
   // Deadlock 40P01 (F5, 26 Nov 2026): dua mutasi paralel (buat/geser jadwal)
   // berebut slot yang sama deadlock di GiST EXCLUDE — slot sedang diperebutkan
@@ -238,7 +242,9 @@ function mapMutationError(e: unknown): unknown {
   if (code === '23505') return conflict('Data sudah ada (duplikat)')
   if (code === '23514') return invalid('Nilai tidak memenuhi aturan data')
   if (code === '22P02') return invalid('Format ID tidak valid')
-  return e
+  // Sisanya (23P01, 23502, 42P01, kode tak dikenal -> 500 generik tanpa
+  // bocor pesan Postgres): pemetaan generik mapPgError.
+  return mapPgError(e)
 }
 
 // ---------------------------------------------------------------------------
