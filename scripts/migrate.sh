@@ -5,7 +5,7 @@
 # 003 login-throttle -> 004 idempotency_keys -> 005 library -> 006 academia ->
 # 007 repository -> 008 elearning -> 009 api-keys -> 010 surat ->
 # 011 beasiswa -> 012 dokumen -> 013 api-access-logs ->
-# 014 audit-log nullable actor -> seed demo.
+# 014 audit-log nullable actor -> 015 audit-log no-truncate -> seed demo.
 # (Wiring Fase 1, 28 Nov 2026: penomoran dirapikan — sebelumnya 1/8…5/8 lalu
 # 6/9…9/9, tidak konsisten.)
 # MIGRATION_DATABASE_URL = role superpnj_owner (migrasi saja).
@@ -16,48 +16,51 @@ cd "$(dirname "$0")/.."
 : "${MIGRATION_DATABASE_URL:?Isi MIGRATION_DATABASE_URL di .env (role superpnj_owner)}"
 : "${DATABASE_URL:?Isi DATABASE_URL di .env (role superpnj_app)}"
 
-echo "== 1/15 skema kanonik (29 tabel) =="
+echo "== 1/16 skema kanonik (29 tabel) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/database-schema.sql
 
-echo "== 2/15 migrasi 002 (room_reservations + class_sessions + sessions) =="
+echo "== 2/16 migrasi 002 (room_reservations + class_sessions + sessions) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/002-reservations-sessions.sql
 
-echo "== 3/15 migrasi 003 (login-throttle) =="
+echo "== 3/16 migrasi 003 (login-throttle) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/003-login-throttle.sql
 
-echo "== 4/15 migrasi 004 (idempotency_keys) =="
+echo "== 4/16 migrasi 004 (idempotency_keys) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/004-idempotency-keys.sql
 
-echo "== 5/15 migrasi 005 (library: buku + peminjaman_buku + usulan_buku) =="
+echo "== 5/16 migrasi 005 (library: buku + peminjaman_buku + usulan_buku) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/005-library.sql
 
-echo "== 6/15 migrasi 006 (academia: presensi + nilai + edom + wisuda) =="
+echo "== 6/16 migrasi 006 (academia: presensi + nilai + edom + wisuda) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/006-academia.sql
 
-echo "== 7/15 migrasi 007 (repository: karya_ilmiah) =="
+echo "== 7/16 migrasi 007 (repository: karya_ilmiah) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/007-repository.sql
-echo "== 8/15 migrasi 008 (elearning: kursus + materi_kursus + kuis + soal_kuis + percobaan_kuis + lab + pengumpulan_lab) =="
+echo "== 8/16 migrasi 008 (elearning: kursus + materi_kursus + kuis + soal_kuis + percobaan_kuis + lab + pengumpulan_lab) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/008-elearning.sql
 
-echo "== 9/15 migrasi 009 (api-keys: api_keys) =="
+echo "== 9/16 migrasi 009 (api-keys: api_keys) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/009-api-keys.sql
 
-echo "== 10/15 migrasi 010 (surat: surat_keterangan) =="
+echo "== 10/16 migrasi 010 (surat: surat_keterangan) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/010-surat.sql
 
-echo "== 11/15 migrasi 011 (beasiswa: beasiswa + pengajuan_beasiswa) =="
+echo "== 11/16 migrasi 011 (beasiswa: beasiswa + pengajuan_beasiswa) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/011-beasiswa.sql
 
-echo "== 12/15 migrasi 012 (dokumen: dokumen) =="
+echo "== 12/16 migrasi 012 (dokumen: dokumen) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/012-dokumen.sql
 
-echo "== 13/15 migrasi 013 (api-access-logs: api_access_logs) =="
+echo "== 13/16 migrasi 013 (api-access-logs: api_access_logs) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/013-api-access-logs.sql
 
-echo "== 14/15 migrasi 014 (audit-log: aktor_id/entitas_id nullable + lepas FK) =="
+echo "== 14/16 migrasi 014 (audit-log: aktor_id/entitas_id nullable + lepas FK) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/014-audit-log-nullable-actor.sql
 
-echo "== 15/15 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
+echo "== 15/16 migrasi 015 (audit-log: blokir TRUNCATE + cabut hak mutasi peran app) =="
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/015-audit-log-no-truncate.sql
+
+echo "== 16/16 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
 ./scripts/seed.sh
 
 echo "== Verifikasi =="

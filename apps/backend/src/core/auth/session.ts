@@ -97,6 +97,35 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
       return { token, expiresAt }
     },
 
+    // Putaran 6 — login sukses atomik: rotasi sesi + reset hitungan gagal
+    // users + hapus catatan gagal identifier dalam SATU transaksi. Bila
+    // salah satu langkah gagal, TIDAK ADA yang commit — tidak ada sesi yatim
+    // yang tokennya tidak pernah sampai ke klien (service.ts butir 5).
+    async createSessionAndRecordSuccess(
+      input: CreateSessionInput,
+      email: string,
+    ): Promise<{ token: string; expiresAt: Date }> {
+      const token = randomSessionToken()
+      const tokenHash = sha256Hex(token)
+      const maxAge = input.maxAgeSeconds ?? SESSION_MAX_AGE_SECONDS
+      const expiresAt = new Date(Date.now() + maxAge * 1000)
+      await sql.begin(async (tx) => {
+        await tx`DELETE FROM sessions WHERE user_id = ${input.userId}`
+        await tx`
+          INSERT INTO sessions (user_id, token_hash, active_role, ip, device, expires_at)
+          VALUES (${input.userId}, ${tokenHash}, ${input.activeRole},
+                  ${input.ip}::inet, ${input.device}, ${expiresAt})
+        `
+        await tx`
+          UPDATE users
+          SET failed_login_attempts = 0, locked_until = NULL, last_login_at = now()
+          WHERE id = ${input.userId}
+        `
+        await tx`DELETE FROM login_attempts WHERE identifier = ${email}`
+      })
+      return { token, expiresAt }
+    },
+
     async findSessionByTokenHash(tokenHash: string): Promise<SessionContext | null> {
       const rows = (await sql`
         SELECT s.id AS session_id, s.user_id, s.active_role, s.expires_at,

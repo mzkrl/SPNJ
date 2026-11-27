@@ -13,8 +13,8 @@ import { sha256Hex } from '../crypto'
 import { getSql, pingDb } from '../db'
 import { createAuthPlugin, pgAuditSink } from './index'
 import { createPgStore } from './session'
-import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS } from './service'
-import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext, UserRow } from './types'
+import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS, login } from './service'
+import type { AuditSink, AuthStore, CreateSessionInput, OwnedRole, Role, SessionContext, UserRow } from './types'
 
 // ---------- Fake AuthStore (in-memory, semantik sama dengan Postgres) ----------
 
@@ -62,6 +62,34 @@ class FakeStore implements AuthStore {
       expiresAt,
       revokedAt: null,
     })
+    return { token, expiresAt }
+  }
+
+  async createSessionAndRecordSuccess(
+    input: { userId: string; activeRole: Role; ip: string | null; device: string | null; maxAgeSeconds?: number },
+    email: string,
+  ) {
+    // Putaran 6 — cermin pgStore: rotasi sesi + reset hitungan gagal + hapus
+    // catatan identifier, atomik (in-memory: satu langkah sinkron).
+    this.sessions = this.sessions.filter((s) => s.userId !== input.userId)
+    const token = crypto.randomUUID()
+    const expiresAt = new Date(Date.now() + (input.maxAgeSeconds ?? 86400) * 1000)
+    this.sessions.push({
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      tokenHash: sha256Hex(token),
+      activeRole: input.activeRole,
+      ip: input.ip,
+      device: input.device,
+      expiresAt,
+      revokedAt: null,
+    })
+    const u = this.users.find((x) => x.id === input.userId)
+    if (u) {
+      u.failedLoginAttempts = 0
+      u.lockedUntil = null
+    }
+    this.loginAttempts.delete(email.toLowerCase())
     return { token, expiresAt }
   }
 
@@ -416,6 +444,66 @@ describe('auth: rotasi session + logout (A-05, A-06)', () => {
     const res = await authedReq(app, 'POST', '/api/v1/auth/logout')
     expect(res.status).toBe(200)
   })
+
+  test('logout sesi valid -> 1 baris LOGOUT di audit (putaran 6)', async () => {
+    const { app, audit, user } = await buildApp()
+    const logged = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    const token = tokenOf(logged)
+    const out = await authedReq(app, 'POST', '/api/v1/auth/logout', token)
+    expect(out.status).toBe(200)
+    const logouts = audit.entries.filter((e) => e.action === 'LOGOUT')
+    expect(logouts).toHaveLength(1)
+    expect(logouts[0]?.actorId).toBe(user.id)
+  })
+
+  test('logout token tak dikenal -> tetap 200 tanpa baris LOGOUT (putaran 6)', async () => {
+    const { app, audit } = await buildApp()
+    const res = await authedReq(app, 'POST', '/api/v1/auth/logout', 'token-tidak-dikenal')
+    expect(res.status).toBe(200)
+    expect(audit.entries.filter((e) => e.action === 'LOGOUT')).toHaveLength(0)
+  })
+})
+
+describe('auth: login sukses atomik (putaran 6)', () => {
+  test('login sukses memakai createSessionAndRecordSuccess (bukan 3 panggilan lama)', async () => {
+    const { app, store } = await buildApp()
+    // 4× gagal dulu supaya ada hitungan yang harus direset saat sukses.
+    for (let i = 0; i < 4; i++) await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    expect(store.loginAttempts.get('mahasiswa@demo.pnj.ac.id')?.count).toBe(4)
+    let combinedCalls = 0
+    let legacyCalls = 0
+    const origCombined = store.createSessionAndRecordSuccess!.bind(store)
+    store.createSessionAndRecordSuccess = async (input: CreateSessionInput, email: string) => {
+      combinedCalls++
+      return origCombined(input, email)
+    }
+    const origSuccess = store.recordLoginSuccess.bind(store)
+    store.recordLoginSuccess = async (userId: string) => {
+      legacyCalls++
+      return origSuccess(userId)
+    }
+    const origClear = store.clearLoginFailuresByEmail.bind(store)
+    store.clearLoginFailuresByEmail = async (email: string) => {
+      legacyCalls++
+      return origClear(email)
+    }
+    const res = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'password-demo-123')
+    expect(res.status).toBe(200)
+    expect(combinedCalls).toBe(1)
+    expect(legacyCalls).toBe(0)
+    expect(store.loginAttempts.get('mahasiswa@demo.pnj.ac.id')).toBeUndefined()
+  })
+
+  test('bila langkah gabungan throw -> login gagal TANPA sesi yatim', async () => {
+    const { store, audit, user } = await buildApp()
+    store.createSessionAndRecordSuccess = async () => {
+      throw new Error('DB hiccup (simulasi)')
+    }
+    await expect(
+      login(store, audit, { email: user.email, password: 'password-demo-123', ip: null, device: null }),
+    ).rejects.toThrow('DB hiccup')
+    expect(store.sessions).toHaveLength(0)
+  })
 })
 
 describe('auth: me + switch-role (C04, C05)', () => {
@@ -681,6 +769,85 @@ describe('auth: store Postgres — lockout kedaluwarsa (DB nyata, putaran 5)', (
   )
 })
 
+describe('auth: desync dua counter lockout — HTTP DB-nyata (putaran 6)', () => {
+  test.skipIf(!dbAvailable)(
+    '5x gagal user dikenal -> kedua counter terkunci di 5; majukan HANYA kunci users 16 mnt -> gagal ke-6 tetap 429 dari kunci identifier, hitungan TIDAK berubah',
+    async () => {
+      const sql = getSql()
+      const userId = '15151515-1515-4151-8151-151515151515'
+      const email = 'r6-desync@demo.pnj.ac.id'
+      const password = 'Benar123!'
+      const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 })
+      const store = createPgStore(sql)
+      const app = new Elysia()
+        .onError(({ error, set }) => {
+          const status = error instanceof AppError ? error.status : 500
+          const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR'
+          set.status = status
+          return { error: { code, message: error instanceof Error ? error.message : 'Terjadi kesalahan' } }
+        })
+        .use(createAuthPlugin({ store, audit: pgAuditSink, appOrigin: '' }))
+      const login = (pw: string) =>
+        app.handle(
+          new Request('http://localhost/api/v1/auth/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.98' },
+            body: JSON.stringify({ email, password: pw }),
+          }),
+        )
+      const counters = async () => {
+        const [u] = (await sql`SELECT failed_login_attempts, locked_until FROM users WHERE id = ${userId}`) as Array<{
+          failed_login_attempts: number
+          locked_until: string | null
+        }>
+        const [a] = (await sql`SELECT failed_count, locked_until FROM login_attempts WHERE identifier = ${email}`) as Array<{
+          failed_count: number
+          locked_until: string | null
+        }>
+        return { users: u, byEmail: a }
+      }
+      try {
+        await sql`
+          INSERT INTO users (id, nama, email, password_hash, role_aktif)
+          VALUES (${userId}, 'Uji Desync R6', ${email}, ${hash}, 'mahasiswa')
+          ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash`
+        await sql`
+          INSERT INTO pengguna_peran (user_id, role, aktif)
+          VALUES (${userId}, 'mahasiswa', true)
+          ON CONFLICT DO NOTHING`
+        // Reproduksi scanner putaran 6: 5× gagal -> [401,401,401,401,429].
+        const statuses: number[] = []
+        for (let i = 0; i < 5; i++) statuses.push((await login('salah')).status)
+        expect(statuses).toEqual([401, 401, 401, 401, 429])
+        // KEDUA counter harus terkunci di 5 — SEBELUM perbaikan, counter
+        // identifier tertinggal di 4 dengan locked_until NULL (desync),
+        // dan asersi ini yang gagal (bukti test menangkap bug).
+        let c = await counters()
+        expect(c.users?.failed_login_attempts).toBe(5)
+        expect(c.users?.locked_until).not.toBeNull()
+        expect(c.byEmail?.failed_count).toBe(5)
+        expect(c.byEmail?.locked_until).not.toBeNull()
+        // Majukan HANYA kunci users 16 menit — kunci identifier TIDAK
+        // disentuh (test putaran 5 yang lama memajukan keduanya sehingga
+        // hijau palsu). Kunci identifier masih berlaku, jadi gagal ke-6
+        // TETAP 429 — tapi dari checkLoginLock di awal, BUKAN dari hitungan
+        // yang naik lagi: kedua hitungan harus TETAP 5.
+        await sql`UPDATE users SET locked_until = now() - interval '16 minutes' WHERE id = ${userId}`
+        expect((await login('salah')).status).toBe(429)
+        c = await counters()
+        expect(c.users?.failed_login_attempts).toBe(5)
+        expect(c.byEmail?.failed_count).toBe(5)
+        expect(c.byEmail?.locked_until).not.toBeNull()
+      } finally {
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+      }
+    },
+  )
+})
+
 describe('auth: sink audit pgAuditSink — LOGIN_FAILED + LOGIN_SUCCESS mendarat di audit_log (DB nyata, putaran 5)', () => {
   test.skipIf(!dbAvailable)(
     'login gagal (user dikenal + email tak dikenal) + login sukses -> 3 baris audit_log',
@@ -690,9 +857,11 @@ describe('auth: sink audit pgAuditSink — LOGIN_FAILED + LOGIN_SUCCESS mendarat
       const email = 'r5-audit@demo.pnj.ac.id'
       const password = 'Benar123!'
       const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 })
-      // IP khas TEST-NET-3 — tidak dipakai test lain — supaya baris audit
-      // LOGIN_FAILED email-tak-dikenal bisa diidentifikasi pasti.
-      const probeIp = '203.0.113.99'
+      // IP khas TEST-NET-3 — unik per run (putaran 6) supaya baris audit
+      // LOGIN_FAILED email-tak-dikenal bisa diidentifikasi pasti dan tidak
+      // menumpuk antar re-run (audit_log append-only; asersi exact-count
+      // lama `toBe(1)` gagal `Received: 4` pada run ulang).
+      const probeIp = `203.0.113.${150 + Math.floor(Math.random() * 90)}`
       const store = createPgStore(sql)
       const app = new Elysia()
         .onError(({ error, set }) => {
@@ -719,6 +888,19 @@ describe('auth: sink audit pgAuditSink — LOGIN_FAILED + LOGIN_SUCCESS mendarat
           INSERT INTO pengguna_peran (user_id, role, aktif)
           VALUES (${userId}, 'mahasiswa', true)
           ON CONFLICT DO NOTHING`
+        // Delta sebelum/sesudah (putaran 6): audit_log append-only dan
+        // harness berjalan bersamaan — exact-count rapuh terhadap baris
+        // dari run lain; yang dipin adalah TEPAT SATU baris baru dari
+        // percobaan di test ini.
+        const countUnknown = async () =>
+          (
+            (await sql`
+              SELECT COUNT(*)::int AS n FROM audit_log
+              WHERE aksi = 'LOGIN_FAILED' AND entitas = 'auth'
+                AND aktor_id IS NULL AND entitas_id IS NULL AND ip_address = ${probeIp}::inet
+            `) as Array<{ n: number }>
+          )[0]?.n ?? 0
+        const beforeUnknown = await countUnknown()
         expect((await login(email, 'salah')).status).toBe(401)
         expect((await login('r5-tidak-ada@demo.pnj.ac.id', 'salah')).status).toBe(401)
         expect((await login(email, password)).status).toBe(200)
@@ -729,13 +911,8 @@ describe('auth: sink audit pgAuditSink — LOGIN_FAILED + LOGIN_SUCCESS mendarat
         `) as Array<{ n: number }>
         expect(failedKnown?.n).toBeGreaterThanOrEqual(1)
         // LOGIN_FAILED email tak dikenal — aktor NULL (butuh migrasi 014);
-        // diidentifikasi pasti lewat IP probe yang khas.
-        const [failedUnknown] = (await sql`
-          SELECT COUNT(*)::int AS n FROM audit_log
-          WHERE aksi = 'LOGIN_FAILED' AND entitas = 'auth'
-            AND aktor_id IS NULL AND entitas_id IS NULL AND ip_address = ${probeIp}::inet
-        `) as Array<{ n: number }>
-        expect(failedUnknown?.n).toBe(1)
+        // diidentifikasi pasti lewat IP probe yang khas + delta.
+        expect((await countUnknown()) - beforeUnknown).toBe(1)
         // LOGIN_SUCCESS — terikat entitas_id = user ini.
         const [success] = (await sql`
           SELECT COUNT(*)::int AS n FROM audit_log

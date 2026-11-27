@@ -82,6 +82,17 @@ export interface AuthStore {
   /** Rotasi: HAPUS semua session lama user, lalu INSERT session baru.
    *  Mengembalikan token MENTAH (hanya sekali ini token terlihat). */
   createSession(input: CreateSessionInput): Promise<{ token: string; expiresAt: Date }>
+  /** Putaran 6 — gabungan atomik createSession + recordLoginSuccess +
+   *  clearLoginFailuresByEmail dalam SATU transaksi store (login sukses
+   *  tidak boleh meninggalkan sesi yatim bila reset hitungan gagal).
+   *  Opsional supaya store lama/fake lain tetap jalan lewat jalur tiga
+   *  panggilan di service.login(); pgStore + FakeStore auth.test.ts
+   *  mengimplementasikannya. `email` = identifier lowercase (sama seperti
+   *  clearLoginFailuresByEmail). */
+  createSessionAndRecordSuccess?(
+    input: CreateSessionInput,
+    email: string,
+  ): Promise<{ token: string; expiresAt: Date }>
   /** null bila token tidak ada / kedaluwarsa / dicabut / user nonaktif. */
   findSessionByTokenHash(tokenHash: string): Promise<SessionContext | null>
   /** true bila ada session yang dicabut. */

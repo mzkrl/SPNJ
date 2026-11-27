@@ -213,9 +213,9 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
         detail: { tags: ['Autentikasi'], summary: 'Logout (cabut sesi)' },
         response: { 200: LogoutResponse },
       },
-      async ({ cookie }) => {
+      async ({ cookie, request }) => {
       const token = cookie[SESSION_COOKIE]?.value as string | undefined
-      await logout(store, token)
+      await logout(store, audit, token, clientIp(request))
       cookie[SESSION_COOKIE].set({
         value: '',
         httpOnly: true,

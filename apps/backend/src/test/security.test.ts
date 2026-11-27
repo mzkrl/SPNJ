@@ -228,6 +228,28 @@ describe('4 — UPDATE audit_log -> ditolak (P0-09)', () => {
       expect(String((threw as Error)?.message ?? threw)).toMatch(/tidak boleh diubah|immutable|permission denied/i)
     },
   )
+
+  test.skipIf(!dbAvailable)(
+    'TRUNCATE audit_log sebagai peran aplikasi -> error (trigger BEFORE TRUNCATE + REVOKE, migrasi 015)',
+    async () => {
+      const sql = getSql()
+      // Transaksi + ROLLBACK eksplisit: bila TRUNCATE LOLOS (migrasi 015
+      // belum diterapkan), rollback mencegah audit_log benar-benar terhapus
+      // — dan `__rollback__` tidak cocok dengan regex di bawah sehingga
+      // test tetap MERAH (bukan hijau palsu).
+      let threw: unknown = null
+      try {
+        await sql.begin(async (tx) => {
+          await tx`TRUNCATE audit_log`
+          throw new Error('__rollback__')
+        })
+      } catch (e) {
+        threw = e
+      }
+      expect(threw).not.toBeNull()
+      expect(String((threw as Error)?.message ?? threw)).toMatch(/tidak boleh diubah|immutable|permission denied/i)
+    },
+  )
 })
 
 // ---------- 5. Seed reset tanpa key -> 404 (SEC-09; security.md §2a) ----------

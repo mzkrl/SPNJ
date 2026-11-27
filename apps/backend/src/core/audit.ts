@@ -49,27 +49,19 @@
 //      sudah bisa ditulis. Mirror Drizzle (db/schema.ts) ikut diperbarui.
 //  (b) (DITUTUP 25 Nov 2026, rekonsiliasi): kolom INSERT kini persis skema
 //      — `aktor_role`/`meta` dilipat ke `sesudah`, `modul` diisi dari entitas.
-//  (c) Trigger append-only SUDAH ADA di database-schema.sql
-//      (`trg_audit_log_immutable`, fungsi `tolak_ubah_audit`) — karena itu
-//      TIDAK diduplikasi ke migrasi 002 (sesuai instruksi tugas). NAMUN
-//      trigger itu HANYA `BEFORE UPDATE OR DELETE` — belum mencakup
-//      `TRUNCATE` (butuh trigger `FOR EACH STATEMENT` terpisah, karena
-//      TRUNCATE tidak punya baris) — dan TIDAK ADA `REVOKE UPDATE, DELETE,
-//      TRUNCATE ON audit_log FROM superpnj_app` / `GRANT SELECT, INSERT`
-//      di mana pun. Sampai pemilik skema menambahkan keduanya, lapis
-//      pertahanan tinggal satu (trigger). SQL yang dibutuhkan (untuk
-//      pemilik skema, JANGAN dijalankan dari aplikasi):
-//        CREATE OR REPLACE FUNCTION forbid_audit_mutation() RETURNS trigger
-//          AS $$ BEGIN RAISE EXCEPTION 'audit_log is append-only (tidak boleh
-//          diubah atau dihapus)'; RETURN NULL; END; $$ LANGUAGE plpgsql;
-//        -- Pesan HARUS mengandung 'tidak boleh diubah' / 'immutable':
-//        -- src/test/security.test.ts (P0-09) mencocokkan regex itu.
-//        CREATE TRIGGER audit_no_truncate BEFORE TRUNCATE ON audit_log
-//          FOR EACH STATEMENT EXECUTE FUNCTION forbid_audit_mutation();
-//        REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM superpnj_app;
-//        GRANT SELECT, INSERT ON audit_log TO superpnj_app;
-//      (Trigger UPDATE/DELETE yang sudah ada boleh diganti fungsinya ke
-//      `forbid_audit_mutation` supaya pesannya seragam, atau dibiarkan.)
+//  (c) (DITUTUP putaran 6 Fase 2, migrasi 015 — db/migrations/
+//      015-audit-log-no-truncate.sql): trigger `audit_no_truncate`
+//      (BEFORE TRUNCATE, fungsi public.forbid_audit_mutation) + REVOKE
+//      UPDATE, DELETE, TRUNCATE + GRANT SELECT, INSERT untuk superpnj_app
+//      (dan superpnj_test, peran aplikasi di test-DB) kini ADA.
+//      SATU penyimpangan dari SQL di bawah yang DITULIS di header migrasi:
+//      fungsi trigger mengecualikan PEMILIK TABEL — tanpa itu, harness test
+//      (TRUNCATE ... CASCADE termasuk audit_log sebagai owner di tiap run)
+//      patah (dibuktikan empiris: trigger literal menolak TRUNCATE owner).
+//      Peran aplikasi tetap diblokir trigger + REVOKE; trigger UPDATE/DELETE
+//      lama (trg_audit_log_immutable) tidak disentuh. SQL di bawah ini
+//      dipertahankan sebagai rujukan historis — JANGAN dijalankan dari
+//      aplikasi; migrasi 015 adalah sumber kebenarannya.
 //  (d) Seed reset TIDAK PERNAH me-truncate `audit_log` (panduan §2e
 //      butir 5; sudah ditegakkan di core/seed.ts) — audit dari demo
 //      sebelumnya tetap ada.

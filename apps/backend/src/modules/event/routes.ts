@@ -567,7 +567,38 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
             }
           }
           const mahasiswaId = await mahasiswaIdOf(actor.userId)
-          const result = await eventService.registerForEvent(actor, params.id, mahasiswaId)
+          // Putaran 6 — balapan klik-ganda paralel: dua request dengan key
+          // sama bisa sama-sama lolos idempotencyGet (miss), lalu yang kedua
+          // kena UNIQUE (event_id, mahasiswa_id) -> 409 DUPLICATE dari
+          // service. Bila pemenang sudah menyimpan hasil replay-nya,
+          // kembalikan hasil tersimpan itu (201 + id pertama), bukan 409 —
+          // kontrak replay P-API-07. Cek ulang BERKALI-KALI dengan jeda
+          // singkat: pemenang PUT tepat setelah registerForEvent kembali,
+          // dan satu kali cek langsung setelah 409 masih bisa mendahului
+          // PUT itu (jendela balapan PUT-vs-GET — satu cek saja membuat test
+          // paralel flaky). Bila setelah ~225 ms belum ada juga (pemenang
+          // belum sempat PUT), 409 tetap dilempar.
+          let result
+          try {
+            result = await eventService.registerForEvent(actor, params.id, mahasiswaId)
+          } catch (e) {
+            if (
+              idemKey &&
+              e instanceof AppError &&
+              e.status === 409 &&
+              e.code === 'DUPLICATE'
+            ) {
+              for (const delayMs of [0, 15, 30, 60, 120]) {
+                if (delayMs > 0) await Bun.sleep(delayMs)
+                const replay = await idempotencyGet('event-register', actor.userId, params.id, idemKey)
+                if (replay) {
+                  set.status = replay.status
+                  return replay.body as { data: unknown }
+                }
+              }
+            }
+            throw e
+          }
           set.status = 201
           const body = { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
           if (idemKey) await idempotencyPut('event-register', actor.userId, params.id, idemKey, { status: 201, body })

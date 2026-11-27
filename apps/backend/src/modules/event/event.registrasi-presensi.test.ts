@@ -277,6 +277,30 @@ describe('E06 POST /api/v1/events/{id}/registrasi (UC-35)', () => {
     expect((await registrantList(id)).length).toBe(1)
   })
 
+  test('Idempotency-Key sama, dua request PARALEL -> keduanya 201, id sama, satu baris (putaran 6)', async () => {
+    // Balapan check-then-act: keduanya bisa lolos idempotencyGet sebelum
+    // satu pun PUT; yang kalah kena UNIQUE -> 409 DUPLICATE dari service,
+    // lalu route mengecek ulang store replay dan mengembalikan 201 + id
+    // pertama. Jendela balapan bergantung timing — test ini memin kontrak
+    // (dua 201 + satu baris), bukan memaksa interleaving tertentu.
+    const id = await createPublished()
+    const key = crypto.randomUUID()
+    const [first, second] = await Promise.all([
+      call('POST', `/api/v1/events/${id}/registrasi`, {
+        role: 'mahasiswa',
+        headers: { 'Idempotency-Key': key },
+      }),
+      call('POST', `/api/v1/events/${id}/registrasi`, {
+        role: 'mahasiswa',
+        headers: { 'Idempotency-Key': key },
+      }),
+    ])
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    expect(dataOf(second.json)?.id).toBe(dataOf(first.json)?.id)
+    expect((await registrantList(id)).length).toBe(1)
+  })
+
   test('batal lalu daftar ulang -> 201 terdaftar, baris yang SAMA dipakai lagi (UC-35)', async () => {
     const id = await createPublished()
     const first = await register(id)

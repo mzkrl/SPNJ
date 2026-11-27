@@ -95,7 +95,15 @@ export async function login(
           ip: input.ip,
         })
         .catch(() => {})
-      if (res.justLocked) {
+      // Putaran 6 — DESYNC DUA COUNTER (temuan HIGH): recordLoginFailureByEmail
+      // WAJIB dipanggil SEBELUM cabang justLocked melempar 429. Sebelumnya
+      // throw di atas terjadi dulu, sehingga counter identifier tertinggal di
+      // 4 (tidak pernah terkunci) sementara baris users terkunci di 5 — setelah
+      // kunci users kedaluwarsa, 1× gagal lagi mengunci ulang lewat identifier
+      // (429 padahal seharusnya 401 + hitungan baru). Kini kedua counter
+      // selalu bergerak bersama: gagal ke-5 mengunci keduanya sekaligus.
+      const justLockedByEmail = await store.recordLoginFailureByEmail(email)
+      if (res.justLocked || justLockedByEmail) {
         throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
       }
     } else {
@@ -109,13 +117,13 @@ export async function login(
           ip: input.ip,
         })
         .catch(() => {})
-    }
-    // Catat kegagalan per identifier — BERLAKU JUGA untuk email yang tidak
-    // ada (satu-satunya jalan lockout bekerja tanpa baris users). Percobaan
-    // ke-5 -> 429 (bukan 401), percobaan ke-6 dicegat checkLoginLock di atas.
-    const justLockedByEmail = await store.recordLoginFailureByEmail(email)
-    if (justLockedByEmail) {
-      throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
+      // Catat kegagalan per identifier — BERLAKU JUGA untuk email yang tidak
+      // ada (satu-satunya jalan lockout bekerja tanpa baris users). Percobaan
+      // ke-5 -> 429 (bukan 401), percobaan ke-6 dicegat checkLoginLock di atas.
+      const justLockedByEmail = await store.recordLoginFailureByEmail(email)
+      if (justLockedByEmail) {
+        throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
+      }
     }
     // Pesan SAMA untuk email tidak ada / password salah / akun nonaktif.
     throw invalidCredentials()
@@ -123,17 +131,37 @@ export async function login(
 
   const roles = await store.listRoles(user.id)
   const activeRole = pickDefaultRole(user.roleAktif, roles)
-  const { token, expiresAt } = await store.createSession({
-    userId: user.id,
-    activeRole,
-    ip: input.ip,
-    device: input.device,
-    maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
-  })
-  await store.recordLoginSuccess(user.id)
-  // Login sukses mereset hitungan gagal per identifier juga (supaya 4× gagal
-  // lalu 1× benar tidak meninggalkan akun selangkah dari kunci).
-  await store.clearLoginFailuresByEmail(email)
+  // Putaran 6 — sesi + reset hitungan gagal dalam SATU transaksi store
+  // (createSessionAndRecordSuccess) bila store menyediakannya: sebelumnya
+  // createSession commit dulu lalu recordLoginSuccess / clearLoginFailures
+  // di luar transaksi — bila salah satunya throw, handler 500 padahal baris
+  // sesi valid sudah ada (token yatim, tidak pernah sampai ke klien).
+  // Store lama tanpa metode gabungan memakai jalur lama (tiga panggilan).
+  const { token, expiresAt } = store.createSessionAndRecordSuccess
+    ? await store.createSessionAndRecordSuccess(
+        {
+          userId: user.id,
+          activeRole,
+          ip: input.ip,
+          device: input.device,
+          maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+        },
+        email,
+      )
+    : await (async () => {
+        const s = await store.createSession({
+          userId: user.id,
+          activeRole,
+          ip: input.ip,
+          device: input.device,
+          maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+        })
+        await store.recordLoginSuccess(user.id)
+        // Login sukses mereset hitungan gagal per identifier juga (supaya 4× gagal
+        // lalu 1× benar tidak meninggalkan akun selangkah dari kunci).
+        await store.clearLoginFailuresByEmail(email)
+        return s
+      })()
   await audit
     .write('LOGIN_SUCCESS', {
       actorId: user.id,
@@ -153,11 +181,35 @@ export async function login(
   }
 }
 
-/** POST /api/v1/auth/logout — cabut session di DB (A-06). Idempotent:
- *  token tidak dikenal pun tetap "sukses" (cookie tetap dibersihkan handler). */
-export async function logout(store: AuthStore, token: string | undefined): Promise<boolean> {
+/** POST /api/v1/auth/logout — cabut session di DB (A-06) + audit LOGOUT.
+ *  Idempotent: token tidak dikenal pun tetap "sukses" (cookie tetap
+ *  dibersihkan handler) dan TIDAK menulis baris audit (tidak ada aktor yang
+ *  bisa dipertanggungjawabkan). Sesi di-resolve dulu best-effort supaya
+ *  baris LOGOUT membawa actorId/userId yang benar; audit best-effort
+ *  `.catch(()=>{})` seperti LOGIN_SUCCESS — kegagalan audit tidak
+ *  menggagalkan logout. */
+export async function logout(
+  store: AuthStore,
+  audit: AuditSink,
+  token: string | undefined,
+  ip: string | null,
+): Promise<boolean> {
   if (!token) return false
-  return store.revokeSessionByTokenHash(sha256Hex(token))
+  const tokenHash = sha256Hex(token)
+  const ctx = await store.findSessionByTokenHash(tokenHash).catch(() => null)
+  const revoked = await store.revokeSessionByTokenHash(tokenHash)
+  if (ctx) {
+    await audit
+      .write('LOGOUT', {
+        actorId: ctx.userId,
+        actorName: ctx.userNama,
+        actorRole: ctx.activeRole,
+        entityId: ctx.userId,
+        ip,
+      })
+      .catch(() => {})
+  }
+  return revoked
 }
 
 /** Resolve session dari token mentah cookie. Dipakai derive di index.ts.
