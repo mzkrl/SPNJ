@@ -26,11 +26,16 @@
 //   penugasan ditambahkan, persempit scopeWhere di sini (satu tempat).
 //   (RBAC FIX 28 Nov 2026: ormawa/panitia ditambahkan ke scope "miliknya",
 //   dosen ke "melihat semua" — matriks §3 `reservation.read` = semua peran.)
-// - Idempotency-Key (B05): store IN-MEMORY per proses (Map + TTL 24 jam).
-//   ASUMSI: tanpa tabel idempotensi di skema, kunci yang sama mengembalikan
-//   hasil pertama SELAMA proses hidup; restart backend menghapus store
-//   (P1: persist ke tabel `idempotency_keys`). TIDAK PERNAH membuat baris
-//   kedua untuk kunci yang sama dalam satu proses.
+// - Idempotency-Key (B05): klaim di TABEL `idempotency_keys` (scope
+//   `peminjaman`, resource `create`) — klaim INSERT ... ON CONFLICT DO
+//   NOTHING berjalan DI DALAM transaksi yang sama dengan INSERT peminjaman
+//   (pola C102, putaran 9 MEDIUM-1). Pola lama (Map in-memory per proses +
+//   idemPut SETELAH commit) membiarkan dua request paralel dengan key sama
+//   TAPI fasilitas/tanggal berbeda sama-sama INSERT sukses — EXCLUDE
+//   `room_reservations` tidak menangkap karena slot berbeda — dan restart
+//   backend menghapus store. Kini hanya SATU pemenang yang bisa INSERT;
+//   yang kalah mem-poll hasil pemenang lalu me-replay 201 + id pertama;
+//   bila poll habis, klaim ulang (maks. 3 percobaan).
 // - Waktu: semua jam dalam WIB (Asia/Jakarta). `room_reservations` memakai
 //   TIMESTAMPTZ `${tanggal}T${jam}:00+07:00`; label jam diformat lewat
 //   Intl.DateTimeFormat Asia/Jakarta (bukan toISOString/UTC).
@@ -46,11 +51,12 @@
 // - B11 maintenance: bentrok dengan reservasi aktif APA PUN (kuliah /
 //   peminjaman / event) -> 409 KERAS, jangan menimpa diam-diam; maintenance
 //   tidak masuk `room_reservations` (tabel sendiri), tapi dibaca B03 sebagai
-//   pemblokir kalender + dihitung di findAlternatives.
-// - TIDAK ADA audit untuk createMaintenance: AUDIT_ACTIONS / AUDIT_ENTITIES
-//   tidak punya aksi/entitas maintenance — menulis aksi bebas dilarang
-//   (audit.ts validate menolak). Bila aksi MAINTENANCE_* ditambahkan ke
-//   audit.ts, tambah audit di sini.
+//   pemblokir kalender + dihitung di findAlternatives. createMaintenance
+//   menulis audit MAINTENANCE_CREATED dalam tx yang sama (putaran 9,
+//   LOW-2) — jadwal maintenance adalah slot waktu (bukan perubahan status
+//   fasilitas: status fasilitas TIDAK diubah B11; yang mengubah status ke
+//   `maintenance` adalah B09 saat fasilitas rusak — tercakup audit
+//   ROOM_RETURNED dengan meta rusak).
 //
 // KETERGANTUNGAN: getSql (pool, maks 5) + sql.begin untuk transaksi;
 // write (core/audit.ts, kolom kanonik aktor_id/aksi/…) + dispatchDomainEvent
@@ -59,6 +65,11 @@
 
 import { getSql } from '../../core/db'
 import { write as writeAudit, type AuditTx } from '../../core/audit'
+import {
+  idempotencyClaimTx,
+  idempotencyFillTx,
+  idempotencyGet,
+} from '../../core/idempotency'
 import { dispatchDomainEvent, type Tx } from '../../core/notifications'
 import { AppError, mapPgError, notFound } from '../../errors'
 import type {
@@ -81,9 +92,6 @@ import type {
 /** Jam operasional kampus untuk ketersediaan/alternatives (routes GAP 5). */
 const JAM_MULAI_MIN = 7 * 60 // 07:00
 const JAM_SELESAI_MIN = 21 * 60 // 21:00
-
-/** TTL Idempotency-Key B05: 24 jam. */
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000
 
 const jamFmt = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Jakarta',
@@ -152,32 +160,32 @@ const asTx = (tx: unknown): Tx => tx as Tx
 const asAuditTx = (tx: unknown): AuditTx => tx as AuditTx
 
 // ---------------------------------------------------------------------------
-// Idempotency B05 — in-memory per proses (lihat header: restart menghapus).
+// Idempotency B05 — klaim di tabel `idempotency_keys` (scope `peminjaman`,
+// resource `create`, pola C102 — lihat header). Kunci TIDAK mengikat
+// fasilitas/tanggal: satu kunci = satu peminjaman, apa pun slot yang
+// diminta request kedua — replay mengembalikan hasil pertama.
 // ---------------------------------------------------------------------------
 
-interface IdemEntry {
-  peminjamanId: string
-  expiresAt: number
-}
+/**
+ * Sentinel klaim-kunci kalah (pola C102 complaint/service.ts): dilempar di
+ * dalam `sql.begin` supaya transaksi (klaim + INSERT peminjaman) ROLLBACK,
+ * lalu ditangkap pemanggil untuk mem-poll hasil pemenang. BUKAN AppError —
+ * tidak boleh sampai ke klien.
+ */
+const IDEMPOTENCY_CONFLICT = Symbol('idempotency-conflict')
 
-const idempotencyStore = new Map<string, IdemEntry>()
-
-function idemGet(userId: string, key: string): string | null {
-  const e = idempotencyStore.get(`${userId}:${key}`)
-  if (!e) return null
-  if (e.expiresAt < Date.now()) {
-    idempotencyStore.delete(`${userId}:${key}`)
-    return null
+/**
+ * Poll hasil replay pemenang klaim (pola C102 — jeda [0,15,30,60,120,240]):
+ * null = pemenang rollback (klaim ikut batal) atau pemenang belum selesai —
+ * pemanggil klaim ulang.
+ */
+async function pollPeminjamanReplay(userId: string, key: string): Promise<PeminjamanDTO | null> {
+  for (const delayMs of [0, 15, 30, 60, 120, 240]) {
+    if (delayMs > 0) await Bun.sleep(delayMs)
+    const hit = await idempotencyGet('peminjaman', userId, 'create', key)
+    if (hit) return hit.body as PeminjamanDTO
   }
-  return e.peminjamanId
-}
-
-function idemPut(userId: string, key: string, peminjamanId: string): void {
-  if (idempotencyStore.size > 1000) {
-    const now = Date.now()
-    for (const [k, v] of idempotencyStore) if (v.expiresAt < now) idempotencyStore.delete(k)
-  }
-  idempotencyStore.set(`${userId}:${key}`, { peminjamanId, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS })
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -697,13 +705,10 @@ export const facilityService: FacilityService = {
     if (auth.activeRole !== 'mahasiswa') {
       throw new AppError(403, 'FORBIDDEN', 'Hanya mahasiswa yang boleh mengajukan peminjaman')
     }
-    // Idempotency-Key sama -> hasil pertama (24 jam), bukan baris kedua.
+    // Idempotency-Key sama -> hasil pertama (24 jam, tabel DB), bukan baris kedua.
     if (input.idempotencyKey) {
-      const firstId = idemGet(auth.userId, input.idempotencyKey)
-      if (firstId) {
-        const first = await facilityService.getPeminjaman(auth, firstId)
-        if (first) return first
-      }
+      const hit = await idempotencyGet('peminjaman', auth.userId, 'create', input.idempotencyKey)
+      if (hit) return hit.body as PeminjamanDTO
     }
     const mahasiswaId = await resolveMahasiswaId(auth.userId)
     if (!mahasiswaId) throw notFound('Mahasiswa')
@@ -734,94 +739,146 @@ export const facilityService: FacilityService = {
       await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
     }
 
-    let createdId = ''
-    let createdAt = ''
-    try {
-      // Deadlock 40P01 (F5, 26 Nov 2026): dua pengajuan paralel ke slot yang
-      // sama bisa deadlock di GiST EXCLUDE — pola yang sama seperti F1 di
-      // core/reservations.ts. Seluruh isi transaksi (peminjaman + reservasi
-      // + audit + domain event) berada DALAM tx, jadi percobaan yang
-      // deadlock tidak menyimpan apa pun dan aman diulang; idempotencyKey
-      // baru dicatat SETELAH commit (idemPut di bawah), jadi retry tidak
-      // mengacaukan idempotency. Setelah backoff singkat pemenang sudah
-      // commit dan percobaan ulang mendapat 23P01 -> 409 yang benar.
-      let result: { id: string; createdAt: string } | null = null
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          result = await sql.begin(async (tx) => {
-            const inserted = (await tx`
-              INSERT INTO peminjaman (fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_selesai, keperluan, jumlah_orang, status)
-              VALUES (${input.fasilitas_id}, ${mahasiswaId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
-                      ${input.keperluan}, ${input.jumlah_orang}, 'menunggu')
-              RETURNING id, created_at`) as Array<{ id: string; created_at: Date }>
-            const row = inserted[0]
-            if (!row) throw new Error('INSERT peminjaman tidak mengembalikan baris')
-            // Reservasi ruangan DALAM transaksi yang sama — 23P01 me-rollback
-            // peminjaman juga (tidak ada baris peminjaman tanpa reservasi).
-            await tx`
-              INSERT INTO room_reservations (room_id, start_at, end_at, status, peminjaman_id)
-              VALUES (${input.fasilitas_id}, ${at(input.tanggal, input.jam_mulai)}, ${at(input.tanggal, input.jam_selesai)},
-                      'menunggu', ${row.id})`
-            await writeAudit(asAuditTx(tx), {
-              actor: auth.userId,
-              role: auth.activeRole,
-              action: 'ROOM_BOOKED',
-              entity: 'peminjaman',
-              entityId: row.id,
-              meta: {
-                fasilitas_id: input.fasilitas_id,
+    // Klaim kunci + INSERT peminjaman dalam SATU transaksi (putaran 9,
+    // MEDIUM-1 — pola C102): klaim INSERT ... ON CONFLICT DO NOTHING
+    // (core/idempotency.idempotencyClaimTx) berjalan di tx yang sama dengan
+    // INSERT peminjaman — hanya SATU pemenang yang bisa INSERT, MESKIPUN
+    // request kedua meminta fasilitas/tanggal BERBEDA (EXCLUDE tidak
+    // menangkap slot berbeda — itulah celah pola lama). Yang kalah
+    // membatalkan tx-nya (sentinel IDEMPOTENCY_CONFLICT -> rollback) lalu
+    // mem-poll idempotencyGet sampai hasil pemenang ter-commit dan
+    // mengembalikan hasil itu (201 + id pertama, kontrak replay P-API-07);
+    // bila poll habis tanpa hasil, pemenang rollback -> klaim ulang
+    // (maks. 3 percobaan). Hasil replay ditulis idempotencyFillTx di tx
+    // yang sama, jadi TIDAK ada lagi idemPut pasca-commit di jalur ini.
+    const key = input.idempotencyKey
+    for (let idemAttempt = 1; idemAttempt <= 3; idemAttempt++) {
+      try {
+        // Deadlock 40P01 (F5, 26 Nov 2026): dua pengajuan paralel ke slot yang
+        // sama bisa deadlock di GiST EXCLUDE — pola yang sama seperti F1 di
+        // core/reservations.ts. Seluruh isi transaksi (klaim + peminjaman +
+        // reservasi + audit + domain event) berada DALAM tx, jadi percobaan
+        // yang deadlock tidak menyimpan apa pun dan aman diulang; klaim ikut
+        // rollback bersama tx, jadi retry mengklaim ulang dari awal. Setelah
+        // backoff singkat pemenang sudah commit dan percobaan ulang mendapat
+        // 23P01 -> 409 yang benar.
+        let result: PeminjamanDTO | null = null
+        for (let attempt = 0; attempt < 3; attempt++) {
+          // Penanda klaim selesai — untuk membedakan 55P03 dari statement
+          // klaim (kalah klaim -> sentinel, poll + klaim ulang) vs dari
+          // INSERT reservasi (bentrok slot -> retry seperti 40P01).
+          const claimState = { done: false }
+          try {
+            result = await sql.begin(async (tx) => {
+              if (key) {
+                const claimed = await idempotencyClaimTx(tx, 'peminjaman', auth.userId, 'create', key)
+                if (!claimed) throw IDEMPOTENCY_CONFLICT
+                claimState.done = true
+              }
+              const inserted = (await tx`
+                INSERT INTO peminjaman (fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_selesai, keperluan, jumlah_orang, status)
+                VALUES (${input.fasilitas_id}, ${mahasiswaId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
+                        ${input.keperluan}, ${input.jumlah_orang}, 'menunggu')
+                RETURNING id, created_at`) as Array<{ id: string; created_at: Date }>
+              const row = inserted[0]
+              if (!row) throw new Error('INSERT peminjaman tidak mengembalikan baris')
+              // Reservasi ruangan DALAM transaksi yang sama — 23P01 me-rollback
+              // peminjaman juga (tidak ada baris peminjaman tanpa reservasi).
+              await tx`
+                INSERT INTO room_reservations (room_id, start_at, end_at, status, peminjaman_id)
+                VALUES (${input.fasilitas_id}, ${at(input.tanggal, input.jam_mulai)}, ${at(input.tanggal, input.jam_selesai)},
+                        'menunggu', ${row.id})`
+              await writeAudit(asAuditTx(tx), {
+                actor: auth.userId,
+                role: auth.activeRole,
+                action: 'ROOM_BOOKED',
+                entity: 'peminjaman',
+                entityId: row.id,
+                meta: {
+                  fasilitas_id: input.fasilitas_id,
+                  tanggal: input.tanggal,
+                  jam_mulai: input.jam_mulai,
+                  jam_selesai: input.jam_selesai,
+                  jumlah_orang: input.jumlah_orang,
+                  keperluan: input.keperluan,
+                },
+              })
+              const info = await resolvePeminjamInfo(tx, mahasiswaId)
+              await dispatchDomainEvent(asTx(tx), {
+                type: 'PeminjamanDiajukan',
+                peminjamanId: row.id,
+                fasilitasNama: fac.nama,
                 tanggal: input.tanggal,
-                jam_mulai: input.jam_mulai,
-                jam_selesai: input.jam_selesai,
-                jumlah_orang: input.jumlah_orang,
-                keperluan: input.keperluan,
-              },
+                jamMulai: input.jam_mulai,
+                jamSelesai: input.jam_selesai,
+                peminjamNama: info.nama,
+                kelasNama: info.kelasNama,
+                actorId: auth.userId,
+              })
+              // Baca balik baris dalam tx yang sama (bentuk DTO persis
+              // getPeminjaman) supaya hasil replay tersimpan atomik bersama
+              // INSERT — tidak ada re-read pasca-commit.
+              const reread = (await tx`
+                ${tx.unsafe(PEMINJAMAN_SELECT)}
+                WHERE p.id = ${row.id} LIMIT 1`) as unknown as PeminjamanRow[]
+              const dto = reread[0] ? toPeminjamanDTO(reread[0]) : null
+              if (!dto) throw new Error('Peminjaman baru tidak ditemukan setelah INSERT')
+              if (key) {
+                await idempotencyFillTx(tx, 'peminjaman', auth.userId, 'create', key, {
+                  status: 201,
+                  body: dto,
+                })
+              }
+              return dto
             })
-            const info = await resolvePeminjamInfo(tx, mahasiswaId)
-            await dispatchDomainEvent(asTx(tx), {
-              type: 'PeminjamanDiajukan',
-              peminjamanId: row.id,
-              fasilitasNama: fac.nama,
-              tanggal: input.tanggal,
-              jamMulai: input.jam_mulai,
-              jamSelesai: input.jam_selesai,
-              peminjamNama: info.nama,
-              kelasNama: info.kelasNama,
-              actorId: auth.userId,
-            })
-            return { id: row.id, createdAt: iso(row.created_at) ?? '' }
-          })
-          break
-        } catch (inner) {
-          if ((inner as { code?: string })?.code === '40P01' && attempt < 2) {
-            await new Promise((r) => setTimeout(r, 25 * (attempt + 1)))
-            continue
+            break
+          } catch (inner) {
+            if (inner === IDEMPOTENCY_CONFLICT) throw inner
+            // 55P03 dari statement klaim (klaim belum selesai): pemenang
+            // masih memegang kunci -> perlakukan seperti kalah klaim.
+            if ((inner as { code?: string })?.code === '55P03' && key && !claimState.done) {
+              throw IDEMPOTENCY_CONFLICT
+            }
+            if (
+              ((inner as { code?: string })?.code === '40P01' ||
+                (inner as { code?: string })?.code === '55P03') &&
+              attempt < 2
+            ) {
+              await new Promise((r) => setTimeout(r, 25 * (attempt + 1)))
+              continue
+            }
+            throw inner
           }
-          throw inner
         }
+        if (!result) throw new Error('createPeminjaman: percobaan transaksi habis tanpa hasil')
+        return result
+      } catch (e) {
+        if (e === IDEMPOTENCY_CONFLICT) {
+          const replay = await pollPeminjamanReplay(auth.userId, key!)
+          if (replay) return replay
+          continue // pemenang rollback — klaim ulang
+        }
+        // EXCLUDE menang atas pre-check (race dua pengajuan bersamaan): tx sudah
+        // rollback, baris peminjaman TIDAK tersimpan — lempar 409 + alternatives.
+        // 40P01/55P03 yang tersisa setelah 3x percobaan: slot sedang diperebutkan
+        // penulis lain -> 409 yang sama (bukan 500).
+        const mapped = mapPgError(e)
+        if (mapped instanceof AppError && mapped.code === 'CONFLICT_DETECTED') {
+          await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
+        }
+        if ((e as { code?: string })?.code === '40P01' || (e as { code?: string })?.code === '55P03') {
+          await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
+        }
+        throw mapped
       }
-      if (!result) throw new Error('createPeminjaman: percobaan transaksi habis tanpa hasil')
-      createdId = result.id
-      createdAt = result.createdAt
-    } catch (e) {
-      // EXCLUDE menang atas pre-check (race dua pengajuan bersamaan): tx sudah
-      // rollback, baris peminjaman TIDAK tersimpan — lempar 409 + alternatives.
-      // 40P01 yang tersisa setelah 3x percobaan: slot sedang diperebutkan
-      // penulis lain -> 409 yang sama (bukan 500).
-      const mapped = mapPgError(e)
-      if (mapped instanceof AppError && mapped.code === 'CONFLICT_DETECTED') {
-        await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
-      }
-      if ((e as { code?: string })?.code === '40P01') {
-        await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
-      }
-      throw mapped
     }
-    if (input.idempotencyKey) idemPut(auth.userId, input.idempotencyKey, createdId)
-    const created = await facilityService.getPeminjaman(auth, createdId)
-    if (!created) throw new Error('Peminjaman baru tidak ditemukan setelah commit')
-    // created_at dari RETURNING (lebih akurat dari re-read) — samakan.
-    return { ...created, created_at: createdAt || created.created_at }
+    // 3x kalah klaim tanpa replay: pemenang tidak kunjung commit/rollback —
+    // JUJUR sebagai 503 retryable (bukan 409 menyesatkan; pola LOW-3 C102).
+    throw new AppError(
+      503,
+      'UPSTREAM_UNAVAILABLE',
+      'Peminjaman belum bisa dipastikan — coba lagi sebentar.',
+    )
   },
 
   // --- B07 — pengelola setujui / tolak (hanya dari `menunggu`) ---
@@ -1087,19 +1144,46 @@ export const facilityService: FacilityService = {
       SELECT id, kode, nama, jenis, gedung, kapasitas, deskripsi, foto_url, status
       FROM fasilitas WHERE id = ${fasilitasId} LIMIT 1`
     if (!facRows[0]) return null
+    const fac = facRows[0]
     // Bentrok dengan reservasi aktif APA PUN (kuliah/peminjaman/event) -> 409
     // keras — maintenance tidak boleh menimpa jadwal yang sudah disetujui.
     const conflict = await findConflict(sql, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
     if (conflict) {
       await throwRoomConflict(sql, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
     }
-    const rows = await sql<Array<MaintenanceRow>>`
-      INSERT INTO jadwal_maintenance (fasilitas_id, tanggal, jam_mulai, jam_selesai, alasan, dibuat_oleh, status)
-      VALUES (${fasilitasId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
-              ${input.alasan}, ${auth.userId}, 'aktif')
-      RETURNING id, fasilitas_id, tanggal::text AS tanggal, jam_mulai::text AS jam_mulai,
-                jam_selesai::text AS jam_selesai, alasan, status, dibuat_oleh, created_at`
-    return rows[0] ? toMaintenanceDTO(rows[0]) : null
+    // Putaran 9, LOW-2: INSERT jadwal + audit MAINTENANCE_CREATED dalam SATU
+    // transaksi — sebelumnya baris maintenance dibuat tanpa jejak audit
+    // (satu-satunya mutasi Modul B tanpa audit). Entitas audit adalah baris
+    // jadwal_maintenance itu sendiri (bukan fasilitas: B11 tidak mengubah
+    // status fasilitas — slot maintenance bersifat sementara).
+    const created = await sql.begin(async (tx) => {
+      const rows = (await tx`
+        INSERT INTO jadwal_maintenance (fasilitas_id, tanggal, jam_mulai, jam_selesai, alasan, dibuat_oleh, status)
+        VALUES (${fasilitasId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
+                ${input.alasan}, ${auth.userId}, 'aktif')
+        RETURNING id, fasilitas_id, tanggal::text AS tanggal, jam_mulai::text AS jam_mulai,
+                  jam_selesai::text AS jam_selesai, alasan, status, dibuat_oleh, created_at`) as unknown as MaintenanceRow[]
+      const row = rows[0]
+      if (!row) throw new Error('INSERT jadwal_maintenance tidak mengembalikan baris')
+      await writeAudit(asAuditTx(tx), {
+        actor: auth.userId,
+        role: auth.activeRole,
+        action: 'MAINTENANCE_CREATED',
+        entity: 'jadwal_maintenance',
+        entityId: row.id,
+        meta: {
+          fasilitas_id: fasilitasId,
+          fasilitas_nama: fac.nama,
+          tanggal: input.tanggal,
+          jam_mulai: input.jam_mulai,
+          jam_selesai: input.jam_selesai,
+          alasan: input.alasan,
+        },
+        sebelum: { status_fasilitas: fac.status },
+      })
+      return row
+    })
+    return created ? toMaintenanceDTO(created) : null
   },
 
   // --- B12 — riwayat pemakaian fasilitas ---

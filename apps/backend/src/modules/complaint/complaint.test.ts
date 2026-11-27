@@ -1359,6 +1359,58 @@ describe('Tambahan Sprint 1 — idempotency, notifikasi, paginasi, analitik', ()
     expect(rows[0]?.n).toBe(1)
   })
 
+  test('C102 + kalah klaim 3x (pemenang stall, klaim tak kunjung commit) -> 503 UPSTREAM_UNAVAILABLE, bukan 409 menyesatkan (putaran 9, LOW-3)', async () => {
+    // Simulasi: pemenang fiktif mengklaim kunci dalam tx yang TIDAK commit
+    // (stall 12 detik) — pecundang 3x menabrak klaim itu (lock_timeout 2 dtk
+    // per percobaan + poll kosong) lalu kehabisan percobaan. Sebelum putaran
+    // 9 ini melempar 409 DUPLICATE "Laporan yang sama sedang diproses"
+    // padahal BELUM ADA laporan yang tercipta — menyesatkan dan membuat
+    // klien mengira duplikatnya ditolak. Kini JUJUR 503 retryable
+    // (UPSTREAM_UNAVAILABLE, kode tertutup §1.4 — tanpa kode baru), dan
+    // retry SETELAH pemenang rollback tetap berhasil (201, 1 baris).
+    const h = await authHeaders('mahasiswa')
+    const pelaporUserId = await myId(h)
+    const key = `uji-${crypto.randomUUID()}`
+    const deskripsi = `Kalah klaim 3x — pemenang stall (${key}).`
+    const payload = laporanBaru({ deskripsi })
+    const sql = getSql()
+    // Pemenang fiktif: klaim kunci dalam tx yang TIDAK commit (stall 12 dtk)
+    // lalu rollback (throw di dalam begin). `sql.begin` di-background (tidak
+    // di-await): tx memegang SATU koneksi pool selama stall, sementara
+    // request HTTP memakai koneksi pool lain (maks. 5).
+    const winner = sql
+      .begin(async (tx) => {
+        await tx`INSERT INTO idempotency_keys (scope, user_id, resource_id, idempotency_key, status, body, expires_at)
+          VALUES ('laporan', ${pelaporUserId}, 'create', ${key}, 201, ${'{}'}::jsonb, now() + interval '24 hours')`
+        await Bun.sleep(12_000)
+        throw new Error('stall-abort (rollback pemenang fiktif)')
+      })
+      .catch(() => {})
+    try {
+      const r = await call('POST', BASE, { headers: { ...h, 'idempotency-key': key }, json: payload })
+      expect(r.status).toBe(503)
+      expectErrorShape(r.body, 'UPSTREAM_UNAVAILABLE')
+      expect(String(r.body?.error?.message ?? '')).toMatch(/coba lagi/i)
+      // Tidak ada laporan yang tercipta di balik 503 itu.
+      const rows = (await sql`SELECT count(*)::int AS n FROM laporan WHERE deskripsi = ${deskripsi}`) as Array<{
+        n: number
+      }>
+      expect(rows[0]?.n).toBe(0)
+    } finally {
+      // Tunggu pemenang fiktif selesai (rollback), lalu kunci bebas lagi.
+      await winner
+      await sql`DELETE FROM idempotency_keys WHERE scope = 'laporan' AND idempotency_key = ${key}`.catch(() => {})
+    }
+    // Retry setelah pemenang rollback: klaim ulang berhasil -> 201, 1 baris.
+    const retry = await call('POST', BASE, { headers: { ...h, 'idempotency-key': key }, json: payload })
+    expect([200, 201]).toContain(retry.status)
+    expect(typeof retry.body?.data?.id).toBe('string')
+    const rows2 = (await sql`SELECT count(*)::int AS n FROM laporan WHERE deskripsi = ${deskripsi}`) as Array<{
+      n: number
+    }>
+    expect(rows2[0]?.n).toBe(1)
+  }, 30_000)
+
   test('C102 TANPA kunci, isi sama persis PARALEL -> ukur dedupe 60-detik (putaran 8, C102 — batas terukur)', async () => {
     // PENGUKURAN, bukan penegakan: dedupe sidik-jari isi adalah Map
     // in-memory check-then-act (service.ts) — dua request paralel

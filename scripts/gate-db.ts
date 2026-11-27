@@ -1,19 +1,25 @@
 // SuperPNJ — scripts/gate-db.ts — gate "Postgres harus hidup" untuk
-// `bun run test` (putaran 8, LOW-1). Dijalankan: `bun scripts/gate-db.ts`
-// (dipanggil script "test" package.json SEBELUM `bun test`). Keluar 0 bila
-// Postgres merespons di host:port DATABASE_URL yang akan dipakai `bun
-// test`; keluar 1 + pesan jelas bila tidak — supaya test DB tidak
-// diam-diam SKIP / gagal tanpa arti dan suite terlihat hijau palsu.
-// (Gate L-3 yang sama SUDAH ada di test-with-fixtures.sh sejak putaran 7;
-// jalur `bun run test` polos belum punya gate sampai putaran ini —
-// repro putaran 8: Postgres 5432 mati -> `bun run test` jalan 108 detik,
-// 640 pass / 325 skip / 283 fail, exit 1 TANPA pesan yang menjelaskan
-// bahwa penyebabnya adalah DB yang mati.)
+// `bun run test` (putaran 8, LOW-1; DIPERKERAS putaran 9, LOW-1).
+// Dijalankan: `bun scripts/gate-db.ts` (dipanggil script "test" package.json
+// SEBELUM `bun test`). Keluar 0 bila Postgres merespons di host:port
+// DATABASE_URL yang akan dipakai `bun test` DAN database/role/kredensial
+// itu sungguh bisa dipakai (`SELECT 1` berhasil); keluar 1 + pesan jelas
+// bila tidak — supaya test DB tidak diam-diam SKIP / gagal tanpa arti dan
+// suite terlihat hijau palsu.
+//
+// Putaran 9: gate LAMA hanya TCP-connect — Postgres hidup tapi database
+// `superpnj_test` tidak ada / role hilang / auth gagal tetap LOLOS, lalu
+// test gagal/skip tanpa pesan jelas. Kini gate membuka koneksi Postgres
+// SUNGGUHAN (postgres.js, `SELECT 1`, max 1 koneksi, connect_timeout 2 dtk
+// + batas keras 5 dtk) dengan DATABASE_URL yang sama seperti test, dan
+// membedakan: tidak merespons / database tidak ada (3D000) / auth atau
+// role ditolak (28P01/28000) / gagal lain. URL TIDAK PERNAH dicetak
+// (memuat password) — hanya host:port + label sumber seperti sebelumnya.
 //
 // DATABASE_URL yang dicek adalah yang AKAN DIPAKAI `bun test`, dengan
 // meniru ekspansi shell di script "test" package.json:
-//   `DATABASE_URL=${DATABASE_URL:-postgres://...@localhost:${SUPERPNJ_TEST_PGPORT:-5432}/superpnj_test}`
-//   - env DATABASE_URL terisi -> dipakai (seperti `${VAR:-default}`);
+//   `DATABASE_URL=${DATABASE_URL:-<default-dengan-SUPERPNJ_TEST_PGPORT>}`
+//   - env DATABASE_URL terisi -> dipakai (seperti `${VAR:-...}` di shell).
 //   - bila tidak -> default dari script, dengan `${SUPERPNJ_TEST_PGPORT:-5432}`
 //     diekspansi dari env (jadi `SUPERPNJ_TEST_PGPORT=5434 bun run test`
 //     dicek ke 5434, bukan 5432 — gate TIDAK BOLEH memblokirnya).
@@ -33,13 +39,14 @@
 // script — DATABASE_URL unset di shell script — tapi `bun -e` / proses
 // Bun biasa MEMUAT .env.)
 import { readFileSync } from 'node:fs'
-import { createConnection } from 'node:net'
 import { join } from 'node:path'
+import postgres from 'postgres'
 
 const PKG_PATH = join(import.meta.dir, '..', 'package.json')
 const DEFAULT_HOST = '127.0.0.1'
 const DEFAULT_PORT = 5432
-const TIMEOUT_MS = 2000
+const CONNECT_TIMEOUT_S = 2
+const HARD_TIMEOUT_MS = 5000
 
 /** Ekspansi `${VAR:-default}` generik (satu level, cukup untuk script "test"). */
 function expandDefaults(s: string): string {
@@ -49,7 +56,7 @@ function expandDefaults(s: string): string {
   })
 }
 
-/** Ambil isi `${DATABASE_URL:-<default>}` dari script "test" (hitung kurung kurawal). */
+/** Ambil isi `${DATABASE_URL:-...}` dari script "test" package.json. */
 function extractTestDefault(script: string): string | null {
   const marker = '${DATABASE_URL:-'
   const start = script.indexOf(marker)
@@ -70,7 +77,7 @@ function extractTestDefault(script: string): string | null {
 }
 
 function databaseUrl(): { url: string | null; source: string } {
-  // `${DATABASE_URL:-default}`: env terisi menang.
+  // `${DATABASE_URL:-...}` di shell: env menang atas default script.
   if (process.env.DATABASE_URL) return { url: process.env.DATABASE_URL, source: 'env DATABASE_URL' }
   try {
     const pkg = JSON.parse(readFileSync(PKG_PATH, 'utf8')) as { scripts?: { test?: string } }
@@ -96,25 +103,73 @@ function hostPort(url: string | null): { host: string; port: number } {
   }
 }
 
-function reachable(host: string, port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ host, port })
-    const done = (ok: boolean) => {
-      socket.destroy()
-      resolve(ok)
+type CheckResult =
+  | { ok: true }
+  | { ok: false; kind: 'unreachable' | 'no-database' | 'auth' | 'other'; code?: string }
+
+/**
+ * Koneksi Postgres sungguhan dengan DATABASE_URL yang akan dipakai test:
+ * `SELECT 1` membuktikan host hidup + database ada + role/kredensial sah.
+ * Hanya 1 koneksi, connect_timeout 2 dtk + batas keras 5 dtk supaya gate
+ * tidak menggantung bila TCP di-blackhole.
+ */
+async function checkDatabase(url: string): Promise<CheckResult> {
+  // Konstruktor postgres() bisa throw SINKRON (URL malformed — postgres.js
+  // melempar TypeError yang pesannya MEMUAT URL lengkap incl. password).
+  // Tangkap di sini dan ubah jadi hasil bersih — JANGAN PERNAH biarkan
+  // error mentah (beserta URL-nya) lolos ke stderr.
+  let sql: ReturnType<typeof postgres>
+  try {
+    sql = postgres(url, { max: 1, connect_timeout: CONNECT_TIMEOUT_S })
+  } catch {
+    return { ok: false, kind: 'other', code: 'INVALID_URL' }
+  }
+  try {
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(Object.assign(new Error('gate timeout'), { code: 'ETIMEDOUT' })), HARD_TIMEOUT_MS),
+    )
+    await Promise.race([sql`SELECT 1`, timeout])
+    return { ok: true }
+  } catch (err) {
+    const code = (err as { code?: string })?.code
+    if (code === '3D000') return { ok: false, kind: 'no-database', code }
+    if (code === '28P01' || code === '28000') return { ok: false, kind: 'auth', code }
+    if (
+      code === 'ECONNREFUSED' ||
+      code === 'ENOTFOUND' ||
+      code === 'ETIMEDOUT' ||
+      code === 'EHOSTUNREACH'
+    ) {
+      return { ok: false, kind: 'unreachable', code }
     }
-    socket.setTimeout(TIMEOUT_MS)
-    socket.once('connect', () => done(true))
-    socket.once('timeout', () => done(false))
-    socket.once('error', () => done(false))
-  })
+    return { ok: false, kind: 'other', code }
+  } finally {
+    await sql.end().catch(() => {})
+  }
 }
 
 const { url, source } = databaseUrl()
 const { host, port } = hostPort(url)
-if (!(await reachable(host, port))) {
-  console.error(`bun run test: Postgres TIDAK merespons di ${host}:${port} (DATABASE_URL dari ${source}).`)
-  console.error('  Test yang butuh DB akan diam-diam SKIP / gagal tanpa arti — suite terlihat hijau palsu (LOW-1 putaran 8).')
+if (!url) {
+  console.error('bun run test: gate-db TIDAK BISA menentukan DATABASE_URL (bukan dari env, bukan dari script "test" package.json).')
+  console.error('  Perbaiki script "test" package.json, atau jalankan harness resmi:')
+  console.error('    SUPERPNJ_TEST_PGPORT=5434 bash scripts/test-with-fixtures.sh')
+  process.exit(1)
+}
+const check = await checkDatabase(url)
+if (!check.ok) {
+  if (check.kind === 'unreachable') {
+    console.error(`bun run test: Postgres TIDAK merespons di ${host}:${port} (DATABASE_URL dari ${source}).`)
+  } else if (check.kind === 'no-database') {
+    console.error(`bun run test: Postgres di ${host}:${port} MERESPONS, tapi database di DATABASE_URL (dari ${source}) TIDAK ADA.`)
+    console.error('  Buat dulu database test-nya (atau periksa nama database di DATABASE_URL).')
+  } else if (check.kind === 'auth') {
+    console.error(`bun run test: Postgres di ${host}:${port} MERESPONS, tapi role/kredensial di DATABASE_URL (dari ${source}) DITOLAK (role tidak ada / password salah).`)
+    console.error('  Periksa role + password test-DB (bukan password demo di .env).')
+  } else {
+    console.error(`bun run test: Postgres di ${host}:${port} TIDAK BISA dipakai dengan DATABASE_URL (dari ${source})${check.code ? ` (kode: ${check.code})` : ''}.`)
+  }
+  console.error('  Test yang butuh DB akan diam-diam SKIP / gagal tanpa arti — suite terlihat hijau palsu (LOW-1 putaran 8/9).')
   console.error('  Nyalakan Postgres di port itu, atau jalankan harness resmi (yang me-reset + me-seed test-DB):')
   console.error('    SUPERPNJ_TEST_PGPORT=5434 bash scripts/test-with-fixtures.sh')
   process.exit(1)

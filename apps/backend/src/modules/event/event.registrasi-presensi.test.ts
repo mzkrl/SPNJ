@@ -45,6 +45,7 @@
 // Cara jalan: `bun run test` dari apps/backend (bun test, app.handle, tanpa port).
 import { describe, expect, test } from 'bun:test'
 import { app } from '../../app'
+import { getSql } from '../../core/db'
 
 type Json = Record<string, any>
 const BASE = 'http://localhost'
@@ -298,6 +299,42 @@ describe('E06 POST /api/v1/events/{id}/registrasi (UC-35)', () => {
     expect(first.status).toBe(201)
     expect(second.status).toBe(201)
     expect(dataOf(second.json)?.id).toBe(dataOf(first.json)?.id)
+    expect((await registrantList(id)).length).toBe(1)
+  })
+
+  test('Idempotency-Key: replay tersimpan atomik bersama registrasi — retry key sama -> 201 id sama (putaran 9, MEDIUM-2)', async () => {
+    // Pola lama (PUT best-effort pasca-commit di routes) bisa kehilangan
+    // replay: PUT pemenang gagal/telat -> retry key sama selamanya 409
+    // DUPLICATE padahal sudah terdaftar. Pola baru (klaim + INSERT + isi
+    // replay dalam SATU tx di service): replay TIDAK BISA hilang sementara
+    // registrasinya ada — dibuktikan baris idempotency_keys sudah ada
+    // tepat setelah 201 pertama, dan retry mengembalikan hasil pertama.
+    const id = await createPublished()
+    const key = crypto.randomUUID()
+    const first = await call('POST', `/api/v1/events/${id}/registrasi`, {
+      role: 'mahasiswa',
+      headers: { 'Idempotency-Key': key },
+    })
+    expect(first.status).toBe(201)
+    const firstId = dataOf(first.json)?.id as string
+    expect(typeof firstId).toBe('string')
+    const sql = getSql()
+    const rows = (await sql`SELECT status, body FROM idempotency_keys
+      WHERE scope = 'event-register' AND resource_id = ${id} AND idempotency_key = ${key}`) as Array<{
+      status: number
+      body: unknown
+    }>
+    expect(rows.length).toBe(1)
+    expect(rows[0]?.status).toBe(201)
+    const stored =
+      typeof rows[0]?.body === 'string' ? JSON.parse(rows[0].body as string) : rows[0]?.body
+    expect((stored as { registrasi?: { id?: string } })?.registrasi?.id).toBe(firstId)
+    const second = await call('POST', `/api/v1/events/${id}/registrasi`, {
+      role: 'mahasiswa',
+      headers: { 'Idempotency-Key': key },
+    })
+    expect(second.status).toBe(201)
+    expect(dataOf(second.json)?.id).toBe(firstId)
     expect((await registrantList(id)).length).toBe(1)
   })
 

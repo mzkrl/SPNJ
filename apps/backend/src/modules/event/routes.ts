@@ -22,10 +22,13 @@
 //   updateEvent(actor, id, input: EventUpdateInput camelCase): Promise<EventOut>
 //     — hanya panitia pembuat (atau super_admin); transisi ilegal -> 422 INVALID_TRANSITION.
 //   publishEvent(actor, id): Promise<EventOut> — draft -> publikasi; cek bentrok diulang.
-//   registerForEvent(actor, eventId, mahasiswaId): Promise<{ registrasi, posisiAntrean }>
+//   registerForEvent(actor, eventId, mahasiswaId, idempotencyKey?)
+//     : Promise<{ registrasi, posisiAntrean }>
 //     — mahasiswa saja; kuota penuh -> `waiting_list` (BUKAN error, 201 tetap);
 //       sudah terdaftar (baris aktif) -> 409 DUPLICATE. mahasiswaId dari
 //       resolveMahasiswaId(userId) — diekspor service, routes tidak query sendiri.
+//       Idempotency-Key diklaim DI DALAM tx yang sama dengan INSERT registrasi
+//       (pola C102, putaran 9) — replay 201 + id pertama, bukan 409.
 //   cancelRegistration(actor, eventId, mahasiswaId): Promise<{ registrasi, dipromosikan }>
 //     — terdaftar/waiting_list -> batal; kursi kosong menaikkan waiting list teratas.
 //   listRegistrations(actor, id): Promise<RegistrasiOut[]> — hanya panitia
@@ -94,7 +97,6 @@
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { getSql } from '../../core/db'
-import { idempotencyGet, idempotencyPutBestEffort } from '../../core/idempotency'
 import { streamFromMinio } from '../../core/upload'
 import { AppError, forbidden, notFound } from '../../errors'
 import {
@@ -557,55 +559,17 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           const actor = toActor(user, activeRole)
           // Idempotency-Key (P-API-07): kunci yang sama oleh user yang sama
           // pada event yang sama mengulang HASIL PERTAMA (201 + id yang sama),
-          // bukan 409 — store tabel DB core/idempotency.ts (migrasi 004).
+          // bukan 409 — klaim kunci berjalan DI DALAM transaksi yang sama
+          // dengan INSERT registrasi di service.registerForEvent (pola C102,
+          // putaran 9, E06): klaim + INSERT + isi replay commit/rollback
+          // BERSAMA, jadi tidak ada lagi PUT best-effort pasca-commit di sini
+          // (pola lama: PUT pemenang yang telat/gagal membuat yang kalah /
+          // retry mendapat 409 DUPLICATE padahal sudah terdaftar).
           const idemKey = headers['idempotency-key'] as string | undefined
-          if (idemKey) {
-            const hit = await idempotencyGet('event-register', actor.userId, params.id, idemKey)
-            if (hit) {
-              set.status = hit.status
-              return hit.body as { data: unknown }
-            }
-          }
           const mahasiswaId = await mahasiswaIdOf(actor.userId)
-          // Putaran 6 — balapan klik-ganda paralel: dua request dengan key
-          // sama bisa sama-sama lolos idempotencyGet (miss), lalu yang kedua
-          // kena UNIQUE (event_id, mahasiswa_id) -> 409 DUPLICATE dari
-          // service. Bila pemenang sudah menyimpan hasil replay-nya,
-          // kembalikan hasil tersimpan itu (201 + id pertama), bukan 409 —
-          // kontrak replay P-API-07. Cek ulang BERKALI-KALI dengan jeda
-          // singkat: pemenang PUT tepat setelah registerForEvent kembali,
-          // dan satu kali cek langsung setelah 409 masih bisa mendahului
-          // PUT itu (jendela balapan PUT-vs-GET — satu cek saja membuat test
-          // paralel flaky). Bila setelah ~225 ms belum ada juga (pemenang
-          // belum sempat PUT), 409 tetap dilempar.
-          let result
-          try {
-            result = await eventService.registerForEvent(actor, params.id, mahasiswaId)
-          } catch (e) {
-            if (
-              idemKey &&
-              e instanceof AppError &&
-              e.status === 409 &&
-              e.code === 'DUPLICATE'
-            ) {
-              for (const delayMs of [0, 15, 30, 60, 120]) {
-                if (delayMs > 0) await Bun.sleep(delayMs)
-                const replay = await idempotencyGet('event-register', actor.userId, params.id, idemKey)
-                if (replay) {
-                  set.status = replay.status
-                  return replay.body as { data: unknown }
-                }
-              }
-            }
-            throw e
-          }
+          const result = await eventService.registerForEvent(actor, params.id, mahasiswaId, idemKey)
           set.status = 201
-          const body = { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
-          // Putaran 7 (L-2): simpan replay BEST-EFFORT — registrasi sudah
-          // sukses; PUT yang gagal tidak boleh mengubah 201 ini jadi 500
-          // (retry klien lalu 409 padahal sudah terdaftar).
-          if (idemKey) await idempotencyPutBestEffort('event-register', actor.userId, params.id, idemKey, { status: 201, body })
-          return body
+          return { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
         })
       // E07 — batalkan pendaftaran saya (terdaftar/waiting_list -> batal).
       // Promosi waiting list otomatis + notifikasi dikerjakan service.

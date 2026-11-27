@@ -111,7 +111,9 @@ const AUDIT_ROLES = [
  * - Fasilitas B05/B07/B08/B09: ROOM_BOOKED (POST /peminjaman),
  *   ROOM_APPROVED / ROOM_REJECTED (PATCH /peminjaman/{id}/keputusan),
  *   ROOM_CHECKED_OUT (serah-terima), ROOM_RETURNED (kembalikan),
- *   ROOM_BOOKING_CANCELLED.
+ *   ROOM_BOOKING_CANCELLED, MAINTENANCE_CREATED (POST
+ *   /fasilitas/{id}/maintenance — putaran 9, LOW-2: sebelumnya
+ *   createMaintenance membuat jadwal_maintenance tanpa audit).
  * - Pengaduan C102/C104/C105: COMPLAINT_CREATED, COMPLAINT_STATUS_CHANGED,
  *   COMPLAINT_UPDATE_ADDED.
  * - Organisasi D04/D05/D07/D09: MEMBER_ADDED, MEMBER_UPDATED,
@@ -155,6 +157,7 @@ export const AUDIT_ACTIONS = [
   'ROOM_CHECKED_OUT',
   'ROOM_RETURNED',
   'ROOM_BOOKING_CANCELLED',
+  'MAINTENANCE_CREATED',
   'COMPLAINT_CREATED',
   'COMPLAINT_STATUS_CHANGED',
   'COMPLAINT_UPDATE_ADDED',
@@ -219,6 +222,7 @@ export const AUDIT_ENTITIES = [
   'tugas_status',
   'pengumuman',
   'peminjaman',
+  'jadwal_maintenance',
   'laporan',
   'organisasi',
   'anggota_organisasi',
@@ -322,6 +326,7 @@ export function modulForEntity(entity: AuditEntity): string {
     case 'pengumuman':
       return 'academic'
     case 'peminjaman':
+    case 'jadwal_maintenance':
       return 'facility'
     case 'laporan':
       return 'complaint'

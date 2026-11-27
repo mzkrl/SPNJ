@@ -54,6 +54,11 @@
 
 import { getSql } from '../../core/db'
 import { writeAudit } from '../../core/audit'
+import {
+  idempotencyClaimTx,
+  idempotencyFillTx,
+  idempotencyGet,
+} from '../../core/idempotency'
 import { deleteFromMinio, s3 } from '../../core/upload'
 import { env } from '../../env'
 import type { Role } from '../../core/auth'
@@ -1000,93 +1005,208 @@ export interface RegisterResult {
 }
 
 /**
+ * Sentinel klaim-kunci kalah (putaran 9, E06 — pola C102
+ * complaint/service.ts): dilempar di dalam `sql.begin` supaya transaksi
+ * (klaim + INSERT registrasi) ROLLBACK, lalu ditangkap pemanggil untuk
+ * mem-poll hasil pemenang. BUKAN AppError — tidak boleh sampai ke klien.
+ */
+const IDEMPOTENCY_CONFLICT = Symbol('idempotency-conflict')
+
+/**
+ * Poll hasil replay pemenang klaim (pola C102 — jeda [0,15,30,60,120,240]):
+ * null = pemenang rollback (klaim ikut batal) atau pemenang belum selesai —
+ * pemanggil klaim ulang.
+ */
+async function pollEventReplay(
+  userId: string,
+  eventId: string,
+  key: string,
+): Promise<RegisterResult | null> {
+  for (const delayMs of [0, 15, 30, 60, 120, 240]) {
+    if (delayMs > 0) await Bun.sleep(delayMs)
+    const hit = await idempotencyGet('event-register', userId, eventId, key)
+    if (hit) return hit.body as RegisterResult
+  }
+  return null
+}
+
+/**
  * Kuota dihitung dari BARIS (`terdaftar` + `hadir`) di DALAM transaksi yang
  * mengunci baris event (`FOR UPDATE`) — dua pendaftar bersamaan tidak bisa
  * sama-sama melihat "masih ada 1 kursi". Penuh -> `waiting_list` otomatis
  * (bukan error). Satu mahasiswa satu baris per event (UNIQUE); pendaftaran
  * yang pernah `batal` bisa diaktifkan lagi (status + `registered_at` baru).
  */
-export async function registerForEvent(actor: Actor, eventId: string, mahasiswaId: string): Promise<RegisterResult> {
+export async function registerForEvent(
+  actor: Actor,
+  eventId: string,
+  mahasiswaId: string,
+  idempotencyKey?: string,
+): Promise<RegisterResult> {
   assertActor(actor)
+  // Idempotency-Key: replay hasil pertama (24 jam, core/idempotency — tabel DB).
+  if (idempotencyKey) {
+    const hit = await idempotencyGet('event-register', actor.userId, eventId, idempotencyKey)
+    if (hit) return hit.body as RegisterResult
+  }
   const sql = getSql()
-  const result = await sql.begin(async (tx) => {
-    const t = asTx(tx)
-    const ev = await getEventOr404(t, eventId, true)
-    // Draft tidak terlihat mahasiswa (asumsi A2) -> 404, bukan 409: pendaftaran
-    // ke draft adalah IDOR, bukan konflik status (E06 "event draft -> 404").
-    if (ev.status === 'draft') {
-      throw notFound('Event')
-    }
-    if (ev.status !== 'publikasi' && ev.status !== 'berlangsung') {
-      throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — pendaftaran hanya dibuka saat publikasi/berlangsung`)
-    }
-    const existing = (await tx`
-      SELECT id, status, registered_at FROM registrasi_event
-      WHERE event_id = ${eventId} AND mahasiswa_id = ${mahasiswaId} FOR UPDATE`) as unknown as Array<{
-      id: string
-      status: RegistrasiStatus
-      registered_at: unknown
-    }>
-    const lama = existing[0]
-    if (lama && lama.status !== 'batal') {
-      // Pendaftaran ganda = DUPLICATE (409), bukan CONFLICT_DETECTED (E06).
-      throw new AppError(409, 'DUPLICATE', `Sudah terdaftar dengan status ${lama.status} pada event ini`)
-    }
-    const c = await countRegistrations(t, eventId)
-    const terisi = c.terdaftar + c.hadir
-    const statusBaru: RegistrasiStatus = terisi < ev.kuota ? 'terdaftar' : 'waiting_list'
-    let registrasiId: string
-    if (lama) {
-      const rows = (await tx`
-        UPDATE registrasi_event
-        SET status = ${statusBaru}, registered_at = now(), updated_at = now()
-        WHERE id = ${lama.id}
-        RETURNING id, event_id, mahasiswa_id, status, registered_at`) as unknown as Array<{
-        id: string
-        event_id: string
-        mahasiswa_id: string
-        status: RegistrasiStatus
-        registered_at: unknown
-      }>
-      registrasiId = rows[0].id
-      await auditInTx(t, actor, 'EVENT_REGISTER_REPEAT', 'registrasi_event', registrasiId, { status: 'batal' }, { status: statusBaru })
-    } else {
-      try {
-        const rows = (await tx`
-          INSERT INTO registrasi_event (event_id, mahasiswa_id, status)
-          VALUES (${eventId}, ${mahasiswaId}, ${statusBaru})
-          RETURNING id, event_id, mahasiswa_id, status, registered_at`) as unknown as Array<{
+  // Klaim kunci + INSERT registrasi dalam SATU transaksi (putaran 9, E06 —
+  // pola C102). Pola lama (idempotencyGet -> registerForEvent ->
+  // idempotencyPutBestEffort pasca-commit, di routes) punya dua celah:
+  // (a) PUT pemenang yang mendarat >225 ms membuat yang kalah 409 DUPLICATE
+  // padahal sudah terdaftar; (b) PUT pemenang yang GAGAL (best-effort, hanya
+  // counter) membuat replay hilang permanen — setiap retry key sama selamanya
+  // 409. Kini klaim + INSERT + isi replay (idempotencyFillTx) commit/rollback
+  // BERSAMA; yang kalah mem-poll hasil pemenang lalu me-replay 201 + id
+  // pertama; bila poll habis tanpa hasil, pemenang rollback -> klaim ulang
+  // (maks. 3 percobaan).
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    // Penanda klaim selesai — untuk membedakan 55P03 dari statement klaim
+    // (kalah klaim -> poll + klaim ulang) vs dari statement lain di tx.
+    const claimState = { done: false }
+    try {
+      return await sql.begin(async (tx) => {
+        const t = asTx(tx)
+        if (idempotencyKey) {
+          const claimed = await idempotencyClaimTx(tx, 'event-register', actor.userId, eventId, idempotencyKey)
+          if (!claimed) throw IDEMPOTENCY_CONFLICT
+          claimState.done = true
+        }
+        const ev = await getEventOr404(t, eventId, true)
+        // Draft tidak terlihat mahasiswa (asumsi A2) -> 404, bukan 409: pendaftaran
+        // ke draft adalah IDOR, bukan konflik status (E06 "event draft -> 404").
+        if (ev.status === 'draft') {
+          throw notFound('Event')
+        }
+        if (ev.status !== 'publikasi' && ev.status !== 'berlangsung') {
+          throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — pendaftaran hanya dibuka saat publikasi/berlangsung`)
+        }
+        const existing = (await tx`
+          SELECT id, status, registered_at FROM registrasi_event
+          WHERE event_id = ${eventId} AND mahasiswa_id = ${mahasiswaId} FOR UPDATE`) as unknown as Array<{
           id: string
-          event_id: string
-          mahasiswa_id: string
           status: RegistrasiStatus
           registered_at: unknown
         }>
-        registrasiId = rows[0].id
-      } catch (e) {
-        // Balapan dengan request bersamaan (UNIQUE event_id+mahasiswa_id).
-        if ((e as { code?: string })?.code === '23505') {
-          throw new AppError(409, 'DUPLICATE', 'Sudah terdaftar pada event ini')
+        const lama = existing[0]
+        if (lama && lama.status !== 'batal') {
+          // Pendaftaran ganda = DUPLICATE (409), bukan CONFLICT_DETECTED (E06).
+          throw new AppError(409, 'DUPLICATE', `Sudah terdaftar dengan status ${lama.status} pada event ini`)
         }
-        throw e
+        const c = await countRegistrations(t, eventId)
+        const terisi = c.terdaftar + c.hadir
+        const statusBaru: RegistrasiStatus = terisi < ev.kuota ? 'terdaftar' : 'waiting_list'
+        let registrasiId: string
+        if (lama) {
+          const rows = (await tx`
+            UPDATE registrasi_event
+            SET status = ${statusBaru}, registered_at = now(), updated_at = now()
+            WHERE id = ${lama.id}
+            RETURNING id, event_id, mahasiswa_id, status, registered_at`) as unknown as Array<{
+            id: string
+            event_id: string
+            mahasiswa_id: string
+            status: RegistrasiStatus
+            registered_at: unknown
+          }>
+          registrasiId = rows[0].id
+          await auditInTx(t, actor, 'EVENT_REGISTER_REPEAT', 'registrasi_event', registrasiId, { status: 'batal' }, { status: statusBaru })
+        } else {
+          try {
+            const rows = (await tx`
+              INSERT INTO registrasi_event (event_id, mahasiswa_id, status)
+              VALUES (${eventId}, ${mahasiswaId}, ${statusBaru})
+              RETURNING id, event_id, mahasiswa_id, status, registered_at`) as unknown as Array<{
+              id: string
+              event_id: string
+              mahasiswa_id: string
+              status: RegistrasiStatus
+              registered_at: unknown
+            }>
+            registrasiId = rows[0].id
+          } catch (e) {
+            // Balapan dengan request bersamaan (UNIQUE event_id+mahasiswa_id).
+            if ((e as { code?: string })?.code === '23505') {
+              throw new AppError(409, 'DUPLICATE', 'Sudah terdaftar pada event ini')
+            }
+            throw e
+          }
+          await auditInTx(t, actor, 'EVENT_REGISTER', 'registrasi_event', registrasiId, null, { status: statusBaru })
+        }
+        let posisiAntrean: number | null = null
+        if (statusBaru === 'waiting_list') {
+          const pos = (await tx`
+            SELECT COUNT(*)::int AS pos FROM registrasi_event
+            WHERE event_id = ${eventId} AND status = 'waiting_list'
+              AND (registered_at, id) <= (
+                SELECT registered_at, id FROM registrasi_event WHERE id = ${registrasiId}
+              )`) as unknown as Array<{ pos: number }>
+          // Fallback bila perbandingan tuple tidak didukung: hitung dari registered_at.
+          posisiAntrean = pos[0]?.pos ?? null
+        }
+        // Bangun hasil LENGKAP dalam tx yang sama (bukan re-read pasca-commit
+        // via pool — baris belum commit tidak terlihat dari koneksi lain)
+        // supaya idempotencyFillTx bisa menyimpan replay atomik bersama INSERT.
+        const out = await getRegistrasiOutTx(t, registrasiId, posisiAntrean)
+        const result: RegisterResult = { registrasi: out, posisiAntrean }
+        if (idempotencyKey) {
+          await idempotencyFillTx(tx, 'event-register', actor.userId, eventId, idempotencyKey, {
+            status: 201,
+            body: result,
+          })
+        }
+        return result
+      })
+    } catch (e) {
+      if (
+        e === IDEMPOTENCY_CONFLICT ||
+        ((e as { code?: string })?.code === '55P03' && idempotencyKey && !claimState.done)
+      ) {
+        const replay = await pollEventReplay(actor.userId, eventId, idempotencyKey!)
+        if (replay) return replay
+        continue // pemenang rollback — klaim ulang
       }
-      await auditInTx(t, actor, 'EVENT_REGISTER', 'registrasi_event', registrasiId, null, { status: statusBaru })
+      throw e
     }
-    let posisiAntrean: number | null = null
-    if (statusBaru === 'waiting_list') {
-      const pos = (await tx`
-        SELECT COUNT(*)::int AS pos FROM registrasi_event
-        WHERE event_id = ${eventId} AND status = 'waiting_list'
-          AND (registered_at, id) <= (
-            SELECT registered_at, id FROM registrasi_event WHERE id = ${registrasiId}
-          )`) as unknown as Array<{ pos: number }>
-      // Fallback bila perbandingan tuple tidak didukung: hitung dari registered_at.
-      posisiAntrean = pos[0]?.pos ?? null
-    }
-    return { registrasiId, statusBaru, posisiAntrean }
-  })
-  const out = await getRegistrasiOut(result.registrasiId)
-  return { registrasi: out, posisiAntrean: result.posisiAntrean }
+  }
+  // 3x kalah klaim tanpa replay: pemenang tidak kunjung commit/rollback —
+  // JUJUR sebagai 503 retryable (bukan 409 menyesatkan; pola LOW-3 C102).
+  throw new AppError(
+    503,
+    'UPSTREAM_UNAVAILABLE',
+    'Pendaftaran belum bisa dipastikan — coba lagi sebentar.',
+  )
+}
+
+/**
+ * Bentuk RegistrasiOut dari baris registrasi — varian transaksi dari
+ * getRegistrasiOut (pool) di bawah: dipakai registerForEvent untuk mengisi
+ * replay idempotency DI DALAM tx yang sama dengan INSERT registrasi.
+ */
+async function getRegistrasiOutTx(
+  tx: Tx,
+  registrasiId: string,
+  posisiAntrean: number | null,
+): Promise<RegistrasiOut> {
+  const rows = (await tx`
+    SELECT r.id, r.event_id, r.mahasiswa_id, r.status, r.registered_at, u.nama AS nama_peserta
+    FROM registrasi_event r
+    JOIN mahasiswa m ON m.id = r.mahasiswa_id
+    JOIN users u ON u.id = m.user_id
+    WHERE r.id = ${registrasiId}`) as unknown as Array<{
+    id: string
+    event_id: string
+    mahasiswa_id: string
+    status: RegistrasiStatus
+    registered_at: unknown
+    nama_peserta: string | null
+  }>
+  const r = rows[0]
+  if (!r) throw notFound('Registrasi')
+  return {
+    id: r.id, eventId: r.event_id, mahasiswaId: r.mahasiswa_id, namaPeserta: r.nama_peserta,
+    status: r.status, registeredAt: iso(r.registered_at), posisiAntrean,
+  }
 }
 
 async function getRegistrasiOut(registrasiId: string): Promise<RegistrasiOut> {

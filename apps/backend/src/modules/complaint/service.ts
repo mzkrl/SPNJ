@@ -294,11 +294,15 @@ export const complaintService: ComplaintService = {
     //    menangkap balapan).
     const key = args.idempotencyKey
     for (let attempt = 1; attempt <= 3; attempt++) {
+      // Penanda klaim selesai — untuk membedakan 55P03 dari statement klaim
+      // (kalah klaim -> poll + klaim ulang) vs dari statement lain di tx.
+      const claimState = { done: false }
       try {
         const created = await sql.begin(async (tx) => {
           if (key) {
             const claimed = await idempotencyClaimTx(tx, 'laporan', args.pelaporUserId, 'create', key)
             if (!claimed) throw IDEMPOTENCY_CONFLICT
+            claimState.done = true
           }
           const t = tx as unknown as AuditTx
           const rows = (await tx`
@@ -337,7 +341,13 @@ export const complaintService: ComplaintService = {
         dedupeRemember(fingerprint)
         return out
       } catch (e) {
-        if (e === IDEMPOTENCY_CONFLICT) {
+        // Kalah klaim (sentinel) ATAU klaim menabrak lock_timeout 2 detik
+        // (55P03, putaran 9 LOW-3 (b) — pemenang masih memegang kunci):
+        // poll hasil pemenang; bila ada, replay; bila tidak, klaim ulang.
+        if (
+          e === IDEMPOTENCY_CONFLICT ||
+          ((e as { code?: string })?.code === '55P03' && key && !claimState.done)
+        ) {
           const replay = await pollIdempotencyReplay(args.pelaporUserId, key!)
           if (replay) return replay.body as Laporan
           continue // pemenang rollback — klaim ulang
@@ -345,10 +355,17 @@ export const complaintService: ComplaintService = {
         throw e
       }
     }
+    // Putaran 9, LOW-3 (a): 3x kalah klaim tanpa replay BUKAN "laporan yang
+    // sama sedang diproses" (409 DUPLICATE menyesatkan — belum ada laporan
+    // yang tercipta, dan 409 membuat klien mengira duplikatnya ditolak).
+    // JUJUR sebagai 503 retryable dengan kode tertutup yang sudah ada
+    // (UPSTREAM_UNAVAILABLE, OpenAPI §1.4 — daftar tertutup di
+    // packages/shared/src/error-codes.ts; TIDAK ada kode baru): pemenang
+    // tidak kunjung commit/rollback — klien boleh retry dengan kunci sama.
     throw new AppError(
-      409,
-      'DUPLICATE',
-      'Laporan yang sama sedang diproses — coba lagi sebentar.',
+      503,
+      'UPSTREAM_UNAVAILABLE',
+      'Laporan belum bisa dipastikan — coba lagi sebentar.',
     )
   },
 
