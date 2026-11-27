@@ -1010,6 +1010,8 @@ export const MetricsResponse = t.Object({
   ),
   // Putaran 7 (LOW #3): kegagalan tulis audit auth, KUMULATIF sejak start.
   audit_write_failed: t.Integer(),
+  // Putaran 8 (O-2): kegagalan simpan replay Idempotency-Key, KUMULATIF sejak start.
+  idempotency_put_failed: t.Integer(),
 })
 
 /** Liveness (tanpa cek DB/MinIO). */

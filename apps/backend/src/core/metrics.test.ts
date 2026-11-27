@@ -118,6 +118,15 @@ describe('ring buffer error maks. 50 + counters per status', () => {
     expect(s.snapshot(NOW).audit_write_failed).toBe(0)
   })
 
+  test('idempotency_put_failed: counter kumulatif naik per kegagalan PUT replay, reset mengosongkan (putaran 8, O-2)', () => {
+    const s = new MetricsStore()
+    expect(s.snapshot(NOW).idempotency_put_failed).toBe(0)
+    s.recordIdempotencyPutFailed()
+    expect(s.snapshot(NOW).idempotency_put_failed).toBe(1)
+    s.reset()
+    expect(s.snapshot(NOW).idempotency_put_failed).toBe(0)
+  })
+
   test('snapshot berisi 6 metrik (§2.2.2) dengan bentuk yang diharapkan admin.ts', () => {
     const s = storeWith(2, 8)
     s.setDbPool({ total: 6, idle: 4, waiting: 0, max: 5 })

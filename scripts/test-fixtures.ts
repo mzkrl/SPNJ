@@ -560,6 +560,25 @@ log('fixture harness dimuat (kelas, jadwal, tugas, org B, proker x7)')
 //    bbbbbbbb) HARUS berbagi SATU token — membuat sesi kedua akan
 //    mencabut yang pertama (dulu legacy tanpa rotasi membiarkan keduanya
 //    hidup). Jangan "perbaiki" ini dengan membuat sesi kedua.
+//
+//    KONTRAK HARNESS — ALIAS BERBAGI SATU SESI (putaran 8, LOW-3):
+//      ADMIN == ADMIN_JURUSAN — SATU token (adminJurusanToken), user
+//        adminJurusan, role admin_jurusan.
+//      PENGURUS == PENGURUS_A — SATU token (pengurusAToken), user
+//        pengurusA, role pengurus_ormawa.
+//      Alias lain (MAHASISWA, MAHASISWA_2, DOSEN, DOSEN_2, PENGELOLA,
+//      PANITIA, PANITIA_2, SUPERADMIN, PENGURUS_B, ANGGOTA_A,
+//      MAHASISWA_LUAR, PEMBIMBING, DOSEN_LAIN) masing-masing token
+//      sendiri untuk user-nya sendiri.
+//    KONSEKUENSI: logout / switch-role / login-ulang lewat satu alias
+//    MENCABUT sesi alias pasangannya (rotasi A-05: satu sesi hidup per
+//    user). Test TIDAK BOLEH berasumsi ADMIN dan ADMIN_JURUSAN (atau
+//    PENGURUS dan PENGURUS_A) adalah sesi independen — file test paralel
+//    yang logout/switch-role sebagai salah satunya akan membuat file lain
+//    401/403. Bila suatu hari perlu alias independen, buat USER fixture
+//    baru (bukan cookie() kedua untuk user yang sama — itu mencabut yang
+//    pertama). Alias baru yang berbagi user WAJIB memakai variabel token
+//    yang sama seperti di atas, bukan memanggil cookie() lagi.
 const pgStore = createPgStore()
 const cookie = async (userId: string, role: string) =>
   (await pgStore.createSession({ userId, activeRole: role as never, ip: null, device: null })).token

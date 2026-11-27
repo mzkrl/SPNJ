@@ -25,7 +25,12 @@
 import { createHash } from 'node:crypto'
 import { write as auditWrite, type AuditTx } from '../../core/audit'
 import { getSql } from '../../core/db'
-import { idempotencyGet, idempotencyPutBestEffort } from '../../core/idempotency'
+import {
+  idempotencyClaimTx,
+  idempotencyFillTx,
+  idempotencyGet,
+  type IdempotentResponse,
+} from '../../core/idempotency'
 import { dispatchDomainEvent, type Tx as CoreTx } from '../../core/notifications'
 import { AppError, notFound } from '../../errors'
 import type {
@@ -90,6 +95,29 @@ function dedupeRemember(fingerprint: string): void {
     for (const [k, at] of recentCreates) if (now - at >= DEDUPE_TTL_MS) recentCreates.delete(k)
   }
   recentCreates.set(fingerprint, Date.now())
+}
+
+/**
+ * Sentinel klaim-kunci kalah (putaran 8, C102): dilempar di dalam
+ * `sql.begin` supaya transaksi (klaim + INSERT laporan) ROLLBACK, lalu
+ * ditangkap pemanggil untuk mem-poll hasil pemenang. BUKAN AppError —
+ * tidak boleh sampai ke klien.
+ */
+const IDEMPOTENCY_CONFLICT = Symbol('idempotency-conflict')
+
+/**
+ * Poll hasil replay pemenang klaim (putaran 8, C102 — pola jeda E06,
+ * routes event: pemenang PUT tepat setelah tx-nya commit, dan satu cek
+ * langsung masih bisa mendahului commit itu). null = pemenang rollback
+ * (klaim ikut batal) atau pemenang belum selesai — pemanggil klaim ulang.
+ */
+async function pollIdempotencyReplay(userId: string, key: string): Promise<IdempotentResponse | null> {
+  for (const delayMs of [0, 15, 30, 60, 120, 240]) {
+    if (delayMs > 0) await Bun.sleep(delayMs)
+    const hit = await idempotencyGet('laporan', userId, 'create', key)
+    if (hit) return hit
+  }
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -246,45 +274,82 @@ export const complaintService: ComplaintService = {
       }>
       if (f.length === 0) throw notFound('Fasilitas')
     }
-    const created = await sql.begin(async (tx) => {
-      const t = tx as unknown as AuditTx
-      const rows = (await tx`
-        INSERT INTO laporan (pelapor_id, kategori, lokasi, fasilitas_id, deskripsi, foto_url)
-        VALUES (${mahasiswaId}, ${args.kategori}, ${args.lokasi}, ${args.fasilitasId ?? null},
-                ${args.deskripsi}, ${args.fotoUrl ?? null})
-        RETURNING id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at`) as unknown as LaporanRow[]
-      const lap = rows[0]
-      await tx`
-        INSERT INTO laporan_update (laporan_id, penulis_id, status_baru, pesan)
-        VALUES (${lap.id}, ${args.pelaporUserId}, 'diajukan', 'Laporan dibuat.')`
-      await auditWrite(t, {
-        actor: args.pelaporUserId,
-        role: 'mahasiswa',
-        action: 'COMPLAINT_CREATED',
-        entity: 'laporan',
-        entityId: lap.id,
-        meta: { kategori: args.kategori, lokasi: args.lokasi, status: 'diajukan' },
-      })
-      await dispatchDomainEvent(tx as unknown as CoreTx, {
-        type: 'LaporanDibuat',
-        laporanId: lap.id,
-        kategori: args.kategori,
-        lokasi: args.lokasi,
-        actorId: args.pelaporUserId,
-      })
-      return lap
-    })
-    const out = toLaporan(created)
-    // Putaran 7 (L-2, pola sama dengan E06): simpan replay BEST-EFFORT —
-    // laporan sudah sukses; PUT yang gagal tidak boleh mengubah 201 jadi 500.
-    if (args.idempotencyKey) {
-      await idempotencyPutBestEffort('laporan', args.pelaporUserId, 'create', args.idempotencyKey, {
-        status: 201,
-        body: out,
-      })
+    // 3) Klaim kunci + INSERT laporan dalam SATU transaksi (putaran 8,
+    //    C102 — pendekatan (a): klaim di dalam tx). Pola lama check-then-act
+    //    (idempotencyGet -> INSERT -> idempotencyPutBestEffort) membiarkan
+    //    dua request paralel dengan key sama sama-sama miss di GET, lalu
+    //    keduanya INSERT laporan (PUT kedua no-op ON CONFLICT DO NOTHING)
+    //    -> 2 baris laporan. Kini klaim INSERT ... ON CONFLICT DO NOTHING
+    //    (core/idempotency.idempotencyClaimTx, PRIMARY KEY idempotency_keys,
+    //    migrasi 004) berjalan di tx yang sama dengan INSERT laporan —
+    //    hanya SATU pemenang yang bisa INSERT laporan. Yang kalah
+    //    membatalkan tx-nya (sentinel IDEMPOTENCY_CONFLICT -> rollback)
+    //    lalu mem-poll idempotencyGet sampai hasil pemenang ter-commit dan
+    //    mengembalikan hasil itu (201 + id pertama, kontrak replay
+    //    P-API-07); bila poll habis tanpa hasil, pemenang rollback -> klaim
+    //    ulang (maks. 3 percobaan). Hasil replay ditulis idempotencyFillTx
+    //    di tx yang sama, jadi TIDAK ada lagi PUT best-effort pasca-tx di
+    //    jalur ini (E06 tetap memakai PUT best-effort — di sana tidak ada
+    //    klaim dalam tx karena UNIQUE (event_id, mahasiswa_id) yang
+    //    menangkap balapan).
+    const key = args.idempotencyKey
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const created = await sql.begin(async (tx) => {
+          if (key) {
+            const claimed = await idempotencyClaimTx(tx, 'laporan', args.pelaporUserId, 'create', key)
+            if (!claimed) throw IDEMPOTENCY_CONFLICT
+          }
+          const t = tx as unknown as AuditTx
+          const rows = (await tx`
+            INSERT INTO laporan (pelapor_id, kategori, lokasi, fasilitas_id, deskripsi, foto_url)
+            VALUES (${mahasiswaId}, ${args.kategori}, ${args.lokasi}, ${args.fasilitasId ?? null},
+                    ${args.deskripsi}, ${args.fotoUrl ?? null})
+            RETURNING id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at`) as unknown as LaporanRow[]
+          const lap = rows[0]
+          await tx`
+            INSERT INTO laporan_update (laporan_id, penulis_id, status_baru, pesan)
+            VALUES (${lap.id}, ${args.pelaporUserId}, 'diajukan', 'Laporan dibuat.')`
+          await auditWrite(t, {
+            actor: args.pelaporUserId,
+            role: 'mahasiswa',
+            action: 'COMPLAINT_CREATED',
+            entity: 'laporan',
+            entityId: lap.id,
+            meta: { kategori: args.kategori, lokasi: args.lokasi, status: 'diajukan' },
+          })
+          await dispatchDomainEvent(tx as unknown as CoreTx, {
+            type: 'LaporanDibuat',
+            laporanId: lap.id,
+            kategori: args.kategori,
+            lokasi: args.lokasi,
+            actorId: args.pelaporUserId,
+          })
+          if (key) {
+            await idempotencyFillTx(tx, 'laporan', args.pelaporUserId, 'create', key, {
+              status: 201,
+              body: toLaporan(lap),
+            })
+          }
+          return lap
+        })
+        const out = toLaporan(created)
+        dedupeRemember(fingerprint)
+        return out
+      } catch (e) {
+        if (e === IDEMPOTENCY_CONFLICT) {
+          const replay = await pollIdempotencyReplay(args.pelaporUserId, key!)
+          if (replay) return replay.body as Laporan
+          continue // pemenang rollback — klaim ulang
+        }
+        throw e
+      }
     }
-    dedupeRemember(fingerprint)
-    return out
+    throw new AppError(
+      409,
+      'DUPLICATE',
+      'Laporan yang sama sedang diproses — coba lagi sebentar.',
+    )
   },
 
   async getReportDetail(args) {

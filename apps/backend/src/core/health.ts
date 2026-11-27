@@ -184,14 +184,16 @@ export const health = new Elysia({ name: 'health' })
           //   error_rate_5m_pct, errors_5m, requests_5m, slowest_routes_p95_ms.
           // - KUMULATIF sejak proses start (tidak pernah di-reset kecuali
           //   restart): status_counts + audit_write_failed (putaran 7:
-          //   kegagalan tulis audit auth). recent_errors = 50 error terakhir
+          //   kegagalan tulis audit auth) + idempotency_put_failed
+          //   (putaran 8: kegagalan simpan replay Idempotency-Key).
+          //   recent_errors = 50 error terakhir
           //   (bukan jendela waktu). db_pool/disk_free_pct disegarkan saat
           //   dibaca (lihat refreshRuntimeMetrics); db_pool.total menghitung
           //   semua koneksi peran+DB ini, bukan persis pool proses ini.
           description:
             'Snapshot metrik in-memory. Perhatian semantik: error_rate_5m_pct / errors_5m / requests_5m / ' +
             'slowest_routes_p95_ms adalah JENDELA 5 menit terakhir (maks. 300 entri, entri lama dibuang); ' +
-            'status_counts + audit_write_failed KUMULATIF sejak proses start; recent_errors = 50 error terakhir. ' +
+            'status_counts + audit_write_failed + idempotency_put_failed KUMULATIF sejak proses start; recent_errors = 50 error terakhir. ' +
             'db_pool.total menghitung semua koneksi peran+database ini (bukan persis pool proses ini).',
           security: [{ cookieAuth: [] }, { bearerAuth: [] }],
         },

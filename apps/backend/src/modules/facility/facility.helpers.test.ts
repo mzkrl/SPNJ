@@ -263,7 +263,30 @@ export function bodyInit(
  *  membuat sesi TAMBAHAN tanpa rotasi, dengan masa berlaku 24 jam (A-05,
  *  sama seperti store) — satu-satunya perbedaan dari store adalah tidak
  *  ada DELETE sesi lama. JANGAN ganti ke createSession tanpa memahami
- *  paragraf ini. */
+ *  paragraf ini.
+ *
+ *  KONTRAK — CLEANUP SENGAJA TIDAK DILAKUKAN (putaran 8, LOW-3):
+ *  Satu user rutin memegang 2+ sesi hidup di test (cookie harness + satu
+ *  sesi helper per file pemanggil), berlawanan dengan single-session/A-05
+ *  produksi — penyimpangan ini HANYA di test, sesi kedaluwarsa sendiri
+ *  dalam 24 jam, dan TIDAK memengaruhi perilaku produksi (store produksi
+ *  tetap merotasi). Alternatif yang dipertimbangkan dan DITOLAK:
+ *  - DELETE sesi lama user itu sebelum INSERT: mencabut cookie harness
+ *    file test LAIN yang jalan paralel untuk user yang sama (user fixture
+ *    dipakai bersama: MHS 22222222, admin aaaaaaaa, dst. — lihat
+ *    sessionCookie callers di facility/library/repository/academia/
+ *    elearning/api-keys/dokumen/surat/beasiswa/access-logs/health/
+ *    telemetry) -> flake 401 antar-file. Risiko ini LEBIH BURUK daripada
+ *    sesi ganda di test.
+ *  - ON CONFLICT DO UPDATE: tidak ada UNIQUE constraint atas user_id di
+ *    sessions (satu user BOLEH banyak sesi di skema) — butuh migrasi
+ *    skema hanya demi test, dan tetap tidak menyelesaikan rotasi.
+ *  - DELETE hanya sesi buatan helper (penanda device/ip): file paralel
+ *    yang memanggil sessionCookie untuk user yang sama tetap saling
+ *    mencabut -> flake yang sama, hanya lebih sempit.
+ *  Jadi: helper ini tetap INSERT-only. Bila suatu file butuh rotasi
+ *  sungguhan, ia harus memakai user fixture MILIKNYA SENDIRI (bukan user
+ *  bersama) + AuthStore.createSession — bukan mengubah helper ini. */
 export async function sessionCookie(userId: string, role: Role): Promise<string> {
   const { sha256 } = await import('../../core/auth')
   const sql = await getSqlFn()

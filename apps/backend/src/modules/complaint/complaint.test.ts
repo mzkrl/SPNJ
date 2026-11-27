@@ -1331,6 +1331,63 @@ describe('Tambahan Sprint 1 — idempotency, notifikasi, paginasi, analitik', ()
     expectErrorShape(r2.body, 'DUPLICATE')
   })
 
+  test('C102 + Idempotency-Key sama, dua request PARALEL -> keduanya 201, id sama, satu baris (putaran 8, C102)', async () => {
+    // Balapan check-then-act: tanpa klaim dalam tx, keduanya bisa lolos
+    // idempotencyGet (miss) lalu sama-sama INSERT -> 2 baris laporan.
+    // Kini klaim INSERT ... ON CONFLICT DO NOTHING di tx yang sama dengan
+    // INSERT laporan (service.ts) — yang kalah mem-poll hasil pemenang dan
+    // mengembalikan 201 + id pertama. Jendela balapan bergantung timing —
+    // test ini memin kontrak (dua 201 + satu baris), bukan memaksa
+    // interleaving tertentu (pola yang sama dipakai E06 putaran 6).
+    const h = await authHeaders('mahasiswa')
+    const key = `uji-${crypto.randomUUID()}`
+    const deskripsi = `Idempotency paralel — kunci sama, satu laporan (${key}).`
+    const payload = laporanBaru({ deskripsi })
+    const [r1, r2] = await Promise.all([
+      call('POST', BASE, { headers: { ...h, 'idempotency-key': key }, json: payload }),
+      call('POST', BASE, { headers: { ...h, 'idempotency-key': key }, json: payload }),
+    ])
+    expect(r1.status).toBe(201)
+    expect(r2.status).toBe(201)
+    const id1 = r1.body?.data?.id as string
+    expect(typeof id1).toBe('string')
+    expect(r2.body?.data?.id).toBe(id1)
+    const sql = getSql()
+    const rows = (await sql`SELECT count(*)::int AS n FROM laporan WHERE deskripsi = ${deskripsi}`) as Array<{
+      n: number
+    }>
+    expect(rows[0]?.n).toBe(1)
+  })
+
+  test('C102 TANPA kunci, isi sama persis PARALEL -> ukur dedupe 60-detik (putaran 8, C102 — batas terukur)', async () => {
+    // PENGUKURAN, bukan penegakan: dedupe sidik-jari isi adalah Map
+    // in-memory check-then-act (service.ts) — dua request paralel
+    // sama-sama lolos dedupeCheck sebelum satu pun dedupeRemember, jadi
+    // tanpa Idempotency-Key keduanya BISA membuat laporan (2 baris, 2x
+    // 201). Test ini MENDOKUMENTASIKAN perilaku itu (status + jumlah
+    // baris) supaya klaim tidak melebihi bukti; penegakan butuh kunci
+    // (klaim dalam tx, C102 (a)) atau UNIQUE sidik-jari (C102 (b)).
+    // Hasil terukur 28 Nov 2026 (putaran 8): status=201/201, baris=2 —
+    // dedupe 60-detik TIDAK menahan balapan paralel tanpa kunci. Ini
+    // BATAS yang didokumentasikan, bukan bug yang diperbaiki putaran ini.
+    const h = await authHeaders('mahasiswa')
+    const deskripsi = `Dedupe paralel tanpa kunci — ukur (${crypto.randomUUID()}).`
+    const payload = laporanBaru({ deskripsi })
+    const [r1, r2] = await Promise.all([
+      call('POST', BASE, { headers: h, json: payload }),
+      call('POST', BASE, { headers: h, json: payload }),
+    ])
+    expect([201, 409]).toContain(r1.status)
+    expect([201, 409]).toContain(r2.status)
+    const sql = getSql()
+    const rows = (await sql`SELECT count(*)::int AS n FROM laporan WHERE deskripsi = ${deskripsi}`) as Array<{
+      n: number
+    }>
+    const n = rows[0]?.n ?? -1
+    console.log(`[C102-ukur] tanpa kunci paralel: status=${r1.status}/${r2.status} baris=${n}`)
+    expect(n).toBeGreaterThanOrEqual(1)
+  })
+
   test('C104 -> notifikasi ke pelapor (GET /api/v1/notifications berisi referensi laporan)', async () => {
     const m = await authHeaders('mahasiswa')
     const a = await authHeaders('admin_jurusan')
