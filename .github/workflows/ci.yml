@@ -11,13 +11,15 @@
 #     (migrasi + TRUNCATE reset) dan `superpnj_test` (runtime, tanpa
 #     UPDATE/DELETE/TRUNCATE di audit_log — sama seperti setup lokal di
 #     local/README-LOCAL.md §10).
-#   - MinIO (biner resmi — BUKAN service/docker): Docker Hub minio/minio
-#     tidak bisa di-pull dari runner (`pull access denied`, run 46021445211
-#     + 46022118026) dan quay.io/minio/minio menolak anonymous
-#     (401 UNAUTHORIZED, run 46024610519) — jadi MinIO dijalankan dari
-#     biner resmi dl.min.io (cara yang sama seperti local/Dockerfile.minio
-#     yang memakai biner lokal). Bucket dibuat
-#     scripts/mk-minio-buckets.py (stdlib-only, tanpa mc).
+#   - MinIO (biner rilis final GitHub — BUKAN service/docker): MinIO
+#     community DIARSIPKAN (Apr 2026): dl.min.io mengembalikan 410 Gone
+#     untuk semua artefak, repo Docker Hub minio/minio DIHAPUS 2026-09-11,
+#     quay.io/minio/minio menolak anonymous (401) — ketiganya terkonfirmasi
+#     di run 46021445211 / 46022118026 / 46024610519 / 46025237622.
+#     Jadi CI mengunduh biner rilis open-source FINAL
+#     (RELEASE.2025-09-07T16-13-09Z) dari GitHub release assets
+#     + verifikasi SHA-256 resmi, lalu menjalankannya langsung.
+#     Bucket dibuat scripts/mk-minio-buckets.py (stdlib-only, tanpa mc).
 #
 # Gate RESMI (jangan pakai `bun run test` sebagai gate — ia MERAH BY DESIGN,
 # dummy DB tanpa fixture): typecheck -> check:boundaries ->
@@ -89,13 +91,16 @@ jobs:
         # migrate.sh + seed.sh memanggil `psql`; ubuntu-latest tidak
         # menyediakannya secara default.
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-      - name: Jalankan MinIO (biner resmi dl.min.io)
-        # Lihat header: registry Docker Hub maupun quay.io sama-sama menolak
-        # pull image minio/minio dari runner — jadi unduh biner resmi dan
-        # jalankan langsung. setsid + nohup supaya proses tetap hidup
-        # setelah step ini selesai (dibutuhkan step-step berikutnya).
+      - name: Jalankan MinIO (biner rilis final GitHub)
+        # Lihat header: semua jalur distribusi MinIO lama mati (dl.min.io
+        # 410, Docker Hub dihapus, quay.io 401) — unduh biner rilis
+        # open-source final dari GitHub release assets + verifikasi SHA-256
+        # resmi. setsid + nohup supaya proses tetap hidup setelah step
+        # ini selesai (dibutuhkan step-step berikutnya).
         run: |
-          curl -fsSL -o /tmp/minio https://dl.min.io/server/minio/release/linux-amd64/minio
+          MINIO_REL=RELEASE.2025-09-07T16-13-09Z
+          curl -fsSL -o /tmp/minio "https://github.com/minio/minio/releases/download/${MINIO_REL}/minio.linux-amd64.${MINIO_REL}"
+          echo "7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f  /tmp/minio" | sha256sum -c -
           chmod +x /tmp/minio
           mkdir -p /tmp/minio-data
           MINIO_ROOT_USER=minioadmin MINIO_ROOT_PASSWORD=minioadmin \
