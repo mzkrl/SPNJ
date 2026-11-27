@@ -9,6 +9,7 @@
 
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleDashed, CircleSlash, RefreshCw } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { tampilKodeLaporan } from '@/lib/format'
 import type { CalendarJenis, JadwalStatus } from './types'
 
 // ---- Gaya bersama (token design-system §2.1–§2.3) ---------------------------
@@ -77,7 +78,7 @@ export function ErrorBox({ error, title }: { error: unknown; title?: string }) {
       {showCode ? (
         <>
           <p className="mt-2 text-sm text-slate-700">
-            Kode laporan: <code className="font-semibold">{requestId}</code>
+            Kode laporan: <code className="font-semibold">{tampilKodeLaporan(requestId)}</code>
           </p>
           <p className="mt-1 text-sm text-slate-700">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>

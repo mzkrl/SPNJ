@@ -25,6 +25,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { tampilKodeLaporan } from '@/lib/format'
 import { useAuth } from '@/lib/auth'
 
 // ---------------------------------------------------------------------------
@@ -382,7 +383,7 @@ function ErrorSumber({ error, onRetry }: { error: ApiError; onRetry: () => void 
       {showCode ? (
         <>
           <p className="mt-1 text-base text-red-800">
-            Kode laporan: {error.requestId}
+            Kode laporan: {tampilKodeLaporan(error.requestId)}
           </p>
           <p className="mt-1 text-base text-red-800">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>
@@ -438,7 +439,7 @@ export default function Dashboard() {
             kalender: [],
             notifikasi: [],
             belumDibaca: 0,
-            errorDashboard: new ApiError(0, 'INTERNAL_ERROR', 'req_unknown', 'Dashboard belum bisa dimuat.'),
+            errorDashboard: new ApiError(0, 'INTERNAL_ERROR', 'req_unknown', 'Beranda belum bisa dimuat.'),
             errorKalender: null,
             errorNotifikasi: null,
           })
@@ -513,7 +514,7 @@ export default function Dashboard() {
       ) : hasil?.errorDashboard ? (
         // Error utama (C06 gagal): error_code + request_id + tombol coba lagi.
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6">
-          <h2 className="text-xl font-bold text-red-900">Dashboard belum bisa dimuat</h2>
+          <h2 className="text-xl font-bold text-red-900">Beranda belum bisa dimuat</h2>
           <p className="mt-2 text-base text-red-800">
             {hasil.errorDashboard.message} Periksa koneksi internetmu, lalu coba lagi. Bila masih gagal, hubungi admin
             kampus.
@@ -521,7 +522,7 @@ export default function Dashboard() {
           {hasil.errorDashboard.requestId && hasil.errorDashboard.requestId !== 'req_unknown' ? (
             <>
               <p className="mt-2 text-base text-red-800">
-                Kode laporan: {hasil.errorDashboard.requestId}
+                Kode laporan: {tampilKodeLaporan(hasil.errorDashboard.requestId)}
               </p>
               <p className="mt-2 text-base text-red-800">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
             </>

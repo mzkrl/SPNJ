@@ -5,6 +5,7 @@
 
 import { Link, useLocation } from 'react-router-dom'
 import { ApiError } from '@/api/client'
+import { tampilKodeLaporan } from '@/lib/format'
 import { ROUTES } from '@/lib/routes'
 
 export function ErrorCode({ error }: { error: unknown }) {
@@ -13,7 +14,7 @@ export function ErrorCode({ error }: { error: unknown }) {
   if (!requestId || requestId === 'req_unknown') return null
   return (
     <>
-      <p className="mt-2 font-mono text-sm text-slate-500">Kode laporan: {requestId}</p>
+      <p className="mt-2 font-mono text-sm text-slate-500">Kode laporan: {tampilKodeLaporan(requestId)}</p>
       <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
     </>
   )
@@ -53,7 +54,7 @@ export function NotFoundPage() {
       </p>
       <p className="mt-6">
         <Link to={ROUTES.dashboard} className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
-          Kembali ke Dashboard
+          Kembali ke Beranda
         </Link>
       </p>
     </main>
@@ -70,7 +71,7 @@ export function ForbiddenPage() {
       </p>
       <p className="mt-6">
         <Link to={ROUTES.dashboard} className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">
-          Kembali ke Dashboard
+          Kembali ke Beranda
         </Link>
       </p>
     </main>
@@ -100,7 +101,7 @@ export function GenericErrorPage({ error, onReset }: { error: unknown; onReset: 
           to={ROUTES.dashboard}
           className="rounded-lg border border-slate-300 px-5 py-3 font-medium text-slate-700"
         >
-          Ke Dashboard
+          Ke Beranda
         </Link>
       </div>
     </main>

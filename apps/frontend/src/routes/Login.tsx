@@ -8,7 +8,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { formatDurasi } from '@/lib/format'
+import { formatDurasi, tampilKodeLaporan } from '@/lib/format'
 
 export default function Login() {
   const { login, me } = useAuth()
@@ -91,7 +91,7 @@ export default function Login() {
             <p className="font-medium text-red-800">{error.message}</p>
             {error.requestId && error.requestId !== 'req_unknown' ? (
               <>
-                <p className="mt-1 font-mono text-sm text-slate-500">Kode laporan: {error.requestId}</p>
+                <p className="mt-1 font-mono text-sm text-slate-500">Kode laporan: {tampilKodeLaporan(error.requestId)}</p>
                 <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
               </>
             ) : null}
@@ -113,8 +113,7 @@ export default function Login() {
       </form>
 
       <p className="mt-6 text-sm text-slate-500">
-        Gunakan akun demo yang diberikan panitia. Akun demo dinonaktifkan setelah
-        final bila tautan demo tetap hidup.
+        Gunakan akun yang diberikan panitia.
       </p>
     </main>
   )

@@ -115,7 +115,7 @@ export default function KatalogFasilitas() {
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
                       {JENIS_LABEL[f.jenis] ?? 'Jenis tidak diketahui'} · {f.kode}
-                      {f.gedung ? ` · Gedung ${f.gedung}` : ''} · {(f.kode === 'AULA-VENUE' || f.kode === 'AULA-01') ? `Kapasitas ±${f.kapasitas} orang (belum terverifikasi)` : `Kapasitas ${f.kapasitas} orang`}
+                      {f.gedung ? ` · Gedung ${f.gedung}` : ''} · {(f.kode === 'AULA-VENUE' || f.kode === 'AULA-01') ? `Kapasitas ±${f.kapasitas} orang` : `Kapasitas ${f.kapasitas} orang`}
                     </p>
                     {f.deskripsi ? <p className="mt-2 text-slate-700">{f.deskripsi}</p> : null}
                     {!bisaDipinjam ? (

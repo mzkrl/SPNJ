@@ -2,6 +2,7 @@
 // Diganti layar Dashboard di Sprint 1 (design-system §7, 40 layar, 26 P0).
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
+import { tampilKodeLaporan } from '@/lib/format'
 
 export default function Health() {
   const [status, setStatus] = useState('Memeriksa…')
@@ -24,7 +25,7 @@ export default function Health() {
           {error.requestId !== 'req_unknown' ? (
             <>
               <br />
-              <span>Kode laporan: {error.requestId}</span>
+              <span>Kode laporan: {tampilKodeLaporan(error.requestId)}</span>
               <br />
               <span>Sebutkan kode ini bila menghubungi layanan bantuan.</span>
             </>

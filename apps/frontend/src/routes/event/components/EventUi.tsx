@@ -10,6 +10,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '@/api/client'
+import { tampilKodeLaporan } from '@/lib/format'
 import { EVENT_STATUS_LABEL, REGISTRASI_STATUS_LABEL, formatJam, formatTanggal, occupiedCount, remainingSeats } from '../helpers'
 import type { EventItem } from '../types'
 import { eventDetail } from '@/lib/routes'
@@ -43,7 +44,7 @@ export function ApiErrorBox({ error }: { error: unknown }) {
       {showCode ? (
         <>
           <p className="mt-1 text-sm">
-            Kode laporan: <code className="font-mono">{requestId}</code>
+            Kode laporan: <code className="font-mono">{tampilKodeLaporan(requestId)}</code>
           </p>
           <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>

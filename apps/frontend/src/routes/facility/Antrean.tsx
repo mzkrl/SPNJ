@@ -108,7 +108,7 @@ export default function AntreanPersetujuan() {
   return (
     <PageShell
       title="Antrean Persetujuan"
-      subtitle="Pengajuan peminjaman Menunggu untuk fasilitas yang Anda kelola — terurut tanggal pengajuan."
+      subtitle="Pengajuan peminjaman yang masih menunggu untuk fasilitas yang Anda kelola — terurut tanggal pengajuan."
       actions={
         <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>

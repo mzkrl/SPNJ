@@ -76,7 +76,7 @@ export default function MyCertificates() {
                 <Button onClick={() => void handleDownload(cert)} disabled={busyId === cert.id}>
                   {busyId === cert.id ? 'Mengunduh…' : 'Unduh PDF'}
                 </Button>
-                <Link to={`/verifikasi-sertifikat?kode=${encodeURIComponent(cert.kode_verifikasi)}`} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
+                <Link to={`${ROUTES.verify}?kode=${encodeURIComponent(cert.kode_verifikasi)}`} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
                   Periksa kode ini
                 </Link>
               </div>

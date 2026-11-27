@@ -60,7 +60,7 @@ export const ROUTES = {
   // Modul E — Event
   event: '/event',
   eventBaru: '/event/baru',
-  eventPanitia: '/event/panitia',
+  eventPanitia: '/event/:id/panitia',
   eventRegistrations: '/event/registrasi',
   eventCertificates: '/event/sertifikat',
   eventDetail: '/event/:id',
@@ -138,6 +138,7 @@ export const organisasiProkerDetail = (prokerId: string): string =>
 export const organisasiProkerProposal = (prokerId: string): string =>
   route(ROUTES.organisasiProkerProposal, { prokerId })
 export const eventDetail = (id: string): string => route(ROUTES.eventDetail, { id })
+export const eventPanitia = (id: string): string => route(ROUTES.eventPanitia, { id })
 export const libraryDetail = (id: string): string => route(ROUTES.libraryDetail, { id })
 export const perpustakaanDetail = (id: string): string =>
   route(ROUTES.perpustakaanDetail, { id })

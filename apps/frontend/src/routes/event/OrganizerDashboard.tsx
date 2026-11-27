@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { eventApi } from './api'
@@ -33,7 +34,20 @@ export default function OrganizerDashboard() {
   const [showCancel, setShowCancel] = useState(false)
 
   const load = useCallback(async () => {
-    if (!id) return
+    // Tanpa :id (mis. tautan lama /event/panitia) JANGAN mentok di loading:
+    // tampilkan error yang bisa ditindaklanjuti.
+    if (!id) {
+      setError(
+        new ApiError(
+          0,
+          'INTERNAL_ERROR',
+          'req_unknown',
+          'Tautan dashboard panitia tidak lengkap — id event tidak ada. Buka dashboard dari halaman detail event.',
+        ),
+      )
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {

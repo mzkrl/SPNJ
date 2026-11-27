@@ -55,7 +55,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: ROUTES.dashboard, label: 'Dashboard', icon: <LayoutDashboard aria-hidden />, bottomNav: true },
+  { to: ROUTES.dashboard, label: 'Beranda', icon: <LayoutDashboard aria-hidden />, bottomNav: true },
   { to: ROUTES.calendar, label: 'Kalender', icon: <CalendarDays aria-hidden />, bottomNav: true },
   { to: ROUTES.academic, label: 'Jadwal Kuliah', icon: <GraduationCap aria-hidden /> },
   // Wiring Fase 1 — Jurusan dekat Akademik (ikon GraduationCap).
@@ -91,7 +91,7 @@ const BOTTOM_PROFILE: NavItem = {
 }
 
 const PAGE_TITLES: Record<string, string> = {
-  [ROUTES.dashboard]: 'Dashboard',
+  [ROUTES.dashboard]: 'Beranda',
   [ROUTES.calendar]: 'Kalender',
   [ROUTES.academic]: 'Jadwal Kuliah',
   [ROUTES.facility]: 'Fasilitas',

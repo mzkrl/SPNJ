@@ -11,6 +11,7 @@ import type { Role } from '@superpnj/shared'
 import type { FasilitasStatus, PeminjamanStatus } from './types'
 import { FacilityApiError, fotoSrc } from './api'
 import { formatJam } from './format'
+import { tampilKodeLaporan } from '@/lib/format'
 import { ROUTES } from '@/lib/routes'
 
 export function toApiError(e: unknown): FacilityApiError {
@@ -22,7 +23,7 @@ export function toApiError(e: unknown): FacilityApiError {
   return new FacilityApiError(0, 'INTERNAL_ERROR', 'req_unknown', 'Terjadi kesalahan')
 }
 
-/** Kotak error standar: pesan server + error_code + request_id ("Kode: req_…"). */
+/** Kotak error standar: pesan server + error_code + request_id ("Kode laporan", tanpa prefiks req_). */
 export function ErrorAlert({ error, onRetry }: { error: FacilityApiError; onRetry?: () => void }) {
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-slate-800">
@@ -31,7 +32,7 @@ export function ErrorAlert({ error, onRetry }: { error: FacilityApiError; onRetr
       {error.requestId !== 'req_unknown' ? (
         <>
           <p className="mt-2 text-sm text-slate-600">
-            Kode laporan: <code className="font-mono">{error.requestId}</code>
+            Kode laporan: <code className="font-mono">{tampilKodeLaporan(error.requestId)}</code>
           </p>
           <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>

@@ -462,7 +462,7 @@ export function ComplaintDetail() {
             <ErrorBox error={updateError} className="mt-3" />
             {updateDone && (
               <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-base text-emerald-800">
-                Kabar terbaru tercatat — pelapor bisa melihatnya di lacak status.
+                Kabar terbaru tercatat — pelapor bisa melihatnya di bagian Lacak Status di atas.
               </p>
             )}
             <Button type="submit" variant="secondary" disabled={updateBusy || !updatePesan.trim()} className="mt-4">

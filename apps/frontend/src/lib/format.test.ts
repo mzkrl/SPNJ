@@ -1,6 +1,6 @@
 // SuperPNJ — lib/format.test.ts — test unit formatDurasi (bun test).
 import { describe, expect, test } from 'bun:test'
-import { formatDurasi } from './format'
+import { formatDurasi, tampilKodeLaporan } from './format'
 
 describe('formatDurasi', () => {
   test('di bawah 1 menit → detik', () => {
@@ -30,5 +30,17 @@ describe('formatDurasi', () => {
   test('negatif / pecahan dibulatkan ke bawah 0', () => {
     expect(formatDurasi(-5)).toBe('0 detik')
     expect(formatDurasi(59.6)).toBe('1 menit')
+  })
+})
+
+describe('tampilKodeLaporan', () => {
+  test('prefiks req_ dihapus, sisa kode utuh', () => {
+    expect(tampilKodeLaporan('req_abc123')).toBe('abc123')
+    expect(tampilKodeLaporan('req_9f2c4a7e1b')).toBe('9f2c4a7e1b')
+  })
+
+  test('tanpa prefiks req_ dikembalikan apa adanya', () => {
+    expect(tampilKodeLaporan('abc123')).toBe('abc123')
+    expect(tampilKodeLaporan('')).toBe('')
   })
 })

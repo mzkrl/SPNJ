@@ -15,3 +15,13 @@ export function formatDurasi(totalDetik: number): string {
   const sisaJam = jam % 24
   return sisaJam === 0 ? `${hari} hari` : `${hari} hari ${sisaJam} jam`
 }
+
+/**
+ * Tampilkan request_id ke user sebagai "Kode laporan" TANPA prefiks mentah
+ * `req_` (de-slop putaran 10 Fase 2). Nilai yang tidak berawalan `req_`
+ * dikembalikan apa adanya; `req_unknown` tidak pernah sampai ke sini
+ * (call site menyembunyikannya sebelum menampilkan).
+ */
+export function tampilKodeLaporan(requestId: string): string {
+  return requestId.startsWith('req_') ? requestId.slice(4) : requestId
+}

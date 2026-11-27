@@ -19,7 +19,16 @@ const MODUL_LABEL: Record<string, string> = {
   Core: 'Inti',
   Academia: 'Nilai & Wisuda',
   Akademik: 'Jadwal Kuliah',
-  Repository: 'Repositori',
+  Fasilitas: 'Fasilitas',
+  Pengaduan: 'Pengaduan',
+  Organisasi: 'Organisasi',
+  Event: 'Event',
+  Perpustakaan: 'Perpustakaan',
+  'Surat Keterangan': 'Surat Keterangan',
+  Beasiswa: 'Beasiswa',
+  Dokumen: 'Dokumen',
+  'E-Learning': 'E-Learning',
+  Repositori: 'Repositori',
 }
 
 const MODUL_ROUTE: Record<string, string> = {
@@ -31,9 +40,6 @@ const MODUL_ROUTE: Record<string, string> = {
   Perpustakaan: ROUTES.library,
   Academia: ROUTES.academiaNilai,
   Repositori: ROUTES.repository,
-  // 'Repository' (ejaan lama di data) dipetakan ke rute yang sama —
-  // data di services.ts sudah dinormalisasi ke 'Repositori'.
-  Repository: ROUTES.repository,
   'E-Learning': ROUTES.elearning,
   Core: ROUTES.dashboard,
   // Wiring Fase 1 — modul baru.

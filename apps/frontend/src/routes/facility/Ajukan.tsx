@@ -21,6 +21,7 @@ import {
 import type { Availability, Fasilitas } from './types'
 import { formatRentangJam, formatTanggal, todayIso } from './format'
 import { AccessDenied, ErrorAlert, FASILITAS_STATUS_LABEL, PageShell, SlotGrid, toApiError } from './ui'
+import { tampilKodeLaporan } from '@/lib/format'
 import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
 export default function AjukanPeminjaman() {
@@ -194,7 +195,7 @@ export default function AjukanPeminjaman() {
                 {submitError.requestId !== 'req_unknown' ? (
                   <>
                     <p className="mt-2 text-sm text-slate-600">
-                      Kode laporan: <code className="font-mono">{submitError.requestId}</code>
+                      Kode laporan: <code className="font-mono">{tampilKodeLaporan(submitError.requestId)}</code>
                     </p>
                     <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
                   </>

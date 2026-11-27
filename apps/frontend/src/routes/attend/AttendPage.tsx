@@ -25,6 +25,7 @@ import {
   type MappedCheckinError,
 } from '@/components/qr/qrPayload'
 import { isValidManualCode } from '@/components/qr/manualCode'
+import { tampilKodeLaporan } from '@/lib/format'
 
 const QrScannerView = lazy(() =>
   import('@/components/qr/QrScanner').then((m) => ({ default: m.QrScannerView })),
@@ -116,7 +117,7 @@ export default function AttendPage() {
     <main style={{ maxWidth: 640, margin: '0 auto', padding: 24 }}>
       <h1 className="text-2xl font-bold text-slate-900">Konfirmasi Hadir</h1>
       <p className="mt-2 text-base text-slate-600">
-        Anda tiba di halaman absen lewat QR presensi. Tekan tombol di bawah untuk mencatat
+        Anda tiba di halaman presensi lewat QR presensi. Tekan tombol di bawah untuk mencatat
         kehadiran — tidak ada yang tercatat sebelum Anda menekan tombol.
       </p>
 
@@ -125,7 +126,7 @@ export default function AttendPage() {
           {error.message}
           {error.requestId && error.requestId !== 'req_unknown' ? (
             <>
-              <span className="block text-sm">Kode laporan: {error.requestId}</span>
+              <span className="block text-sm">Kode laporan: {tampilKodeLaporan(error.requestId)}</span>
               <span className="block text-sm">Sebutkan kode ini bila menghubungi layanan bantuan.</span>
             </>
           ) : null}

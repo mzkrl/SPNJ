@@ -15,6 +15,7 @@
 
 import type { ReactNode } from 'react'
 import { ApiError } from '@/api/client'
+import { tampilKodeLaporan } from '@/lib/format'
 import type { OrganisasiJenis, ProkerStatus, ProposalStatus, RiwayatProposal, TugasProkerStatus } from './types'
 
 export const ORGANISASI_JENIS: OrganisasiJenis[] = ['MPM', 'BEM', 'HMJ', 'UKM', 'KSM', 'BO', 'SMPK']
@@ -207,7 +208,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
       <p className="font-medium text-red-800">Gagal memuat data: {message}</p>
       {requestId !== 'req_unknown' ? (
         <>
-          <p className="mt-1 text-sm text-red-700">Kode laporan: <code>{requestId}</code></p>
+          <p className="mt-1 text-sm text-red-700">Kode laporan: <code>{tampilKodeLaporan(requestId)}</code></p>
           <p className="mt-1 text-sm text-red-700">
             Sebutkan kode ini bila menghubungi layanan bantuan.
           </p>

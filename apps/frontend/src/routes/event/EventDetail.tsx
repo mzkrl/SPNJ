@@ -12,7 +12,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
 import { formatJam, formatTanggal, formatWaktu, isFull, waitingPosition } from './helpers'
 import type { EventItem, RegistrasiEvent } from './types'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, eventPanitia } from '@/lib/routes'
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>()
@@ -195,7 +195,7 @@ export default function EventDetail() {
 
           {(me?.role_aktif === 'panitia_event' || me?.role_aktif === 'super_admin') ? (
             <p className="mt-4 text-base">
-              <Link to={`/event/${event.id}/panitia`} className="font-medium text-primary-700 hover:underline">Buka dashboard panitia →</Link>
+              <Link to={eventPanitia(event.id)} className="font-medium text-primary-700 hover:underline">Buka dashboard panitia →</Link>
             </p>
           ) : null}
         </>
