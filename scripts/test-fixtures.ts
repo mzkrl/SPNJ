@@ -233,7 +233,18 @@ function nextWeekdayDates(hari: string, n: number): string[] {
 // Main
 // ---------------------------------------------------------------------------
 
-const sql = postgres(RESET_DB_URL, { max: 1 })
+// onnotice: default postgres.js adalah console.log (STDOUT) untuk NOTICE
+// server — TRUNCATE ... CASCADE memancarkan satu NOTICE per tabel yang ikut
+// ter-truncate, dan dump objek notice itu merusak
+// `eval "$(bun scripts/test-fixtures.ts)"` di test-with-fixtures.sh
+// (baris `severity_local: ...` dieksekusi sebagai perintah, exit 127 —
+// pertama kali muncul di CI 27 Nov 2026 setelah tabel Modul F–I ditambah
+// tapi belum masuk RESET_TABLES, sehingga CASCADE memancarkan notice).
+// Arahkan notice ke stderr supaya stdout HANYA berisi baris export.
+const sql = postgres(RESET_DB_URL, {
+  max: 1,
+  onnotice: (notice) => console.error(`test-fixtures: notice: ${notice.message}`),
+})
 const log = (msg: string) => console.error(`test-fixtures: ${msg}`)
 
 // 1. RESET — TRUNCATE semua tabel data sekaligus (CASCADE). TRUNCATE dipilih
@@ -278,6 +289,27 @@ const RESET_TABLES = [
   'fasilitas',
   'organisasi',
   'audit_log',
+  // Modul F Perpustakaan (migrasi 005) — WAJIB di sini: bila tidak ada,
+  // TRUNCATE ... CASCADE memancarkan NOTICE per tabel (lihat onnotice di
+  // atas) dan reset bergantung pada efek samping cascade.
+  'buku',
+  'peminjaman_buku',
+  'usulan_buku',
+  // Modul G Academia (migrasi 006).
+  'nilai',
+  'presensi',
+  'edom',
+  'wisuda',
+  // Modul H Repository (migrasi 007).
+  'karya_ilmiah',
+  // Modul I E-Learning (migrasi 008).
+  'kursus',
+  'materi_kursus',
+  'kuis',
+  'soal_kuis',
+  'percobaan_kuis',
+  'lab',
+  'pengumpulan_lab',
 ]
 log(`reset test-DB superpnj_test (TRUNCATE ${RESET_TABLES.length} tabel CASCADE, peran owner)`)
 await sql.unsafe(`TRUNCATE ${RESET_TABLES.join(', ')} CASCADE`)
