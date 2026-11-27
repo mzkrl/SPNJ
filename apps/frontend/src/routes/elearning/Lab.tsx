@@ -16,7 +16,7 @@
 // kode lintas pengguna. Dosen menilai dengan membaca kode, bukan menjalankannya.
 // Perbaikan yang benar (sandbox iframe origin-null) masuk Phase 2.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
@@ -83,16 +83,21 @@ function FormNilai({
 }
 
 /** Tombol "Jalankan" + area hasil — self-contained (state sendiri).
- * Dipakai di editor, di pengumpulan yang sudah dinilai, dan di tiap
- * pengumpulan pada tampilan dosen. Menjalankan kode TIDAK mengubah
- * pengumpulan apa pun — murni mencoba kode di browser. */
+ * Dipakai di editor dan di pengumpulan milik sendiri yang sudah dinilai.
+ * TIDAK dipakai di tampilan dosen (keamanan — kode mahasiswa tidak boleh
+ * jalan dengan sesi dosen; lihat komentar di atas). Menjalankan kode TIDAK
+ * mengubah pengumpulan apa pun — murni mencoba kode di browser. */
 function JalankanKode({ kode, bahasa }: { kode: string; bahasa: string }) {
   const [hasil, setHasil] = useState<HasilJalankan | null>(null)
   const [menjalankan, setMenjalankan] = useState(false)
   const [statusJalankan, setStatusJalankan] = useState('')
+  // Guard klik ganda (audit #19): disabled baru efektif setelah re-render,
+  // jadi klik kedua dalam satu tick masih bisa lolos tanpa ref sinkron ini.
+  const sedangJalanRef = useRef(false)
 
   async function jalankan() {
-    if (!kode.trim()) return
+    if (!kode.trim() || sedangJalanRef.current) return
+    sedangJalanRef.current = true
     setHasil(null)
     setStatusJalankan('')
     setMenjalankan(true)
@@ -110,6 +115,7 @@ function JalankanKode({ kode, bahasa }: { kode: string; bahasa: string }) {
     } finally {
       setMenjalankan(false)
       setStatusJalankan('')
+      sedangJalanRef.current = false
     }
   }
 
@@ -233,7 +239,7 @@ export default function Lab() {
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
         {bahasaBisaDijalankan(lab.bahasa)
-          ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — eksekusi tidak memakai server. Penilaian tetap oleh dosen.'
+          ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — eksekusi tidak memakai server, dan kode async (setTimeout/fetch) tidak ditunggu. Penilaian tetap oleh dosen.'
           : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
       </p>
 
@@ -271,7 +277,7 @@ export default function Lab() {
                   {sibuk ? 'Mengirim…' : milikku.length > 0 ? 'Kirim ulang kode' : 'Kirim kode'}
                 </Button>
               </div>
-              <JalankanKode kode={kode} bahasa={bahasa} />
+              <JalankanKode kode={kode} bahasa={lab.bahasa} />
             </>
           )}
           {milikku.length > 0 ? (

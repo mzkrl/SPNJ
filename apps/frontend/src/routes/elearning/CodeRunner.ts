@@ -7,9 +7,13 @@
 // browser). TIDAK ada eksekusi server-side, TIDAK ada perubahan backend.
 // Keamanan: kode jalan di Web Worker terpisah (tanpa DOM); timeout wajib
 // (JS 5 dtk, Python 10 dtk — worker di-terminate, bukan sekadar race);
-// output dibatasi 10.000 karakter. Bahasa lain (java/c/cpp/sql/dll) TIDAK
-// dieksekusi — pesan jujur ditampilkan di UI. Verifikasi live via browser
-// BELUM dilakukan (tidak ada Chromium di VM ini) — koordinator yang menguji.
+// output dibatasi 10.000 karakter SELAMA eksekusi (bukan hanya setelahnya).
+// Bahasa lain (java/c/cpp/sql/dll) TIDAK dieksekusi — pesan jujur di UI.
+// Worker mewarisi origin halaman, jadi kode bisa memanggil API dengan sesi
+// yang login — karena itu "Jalankan" HANYA untuk kode sendiri (editor +
+// pengumpulan sendiri); tampilan dosen TIDAK menjalankan kode mahasiswa
+// (audit 27 Nov 2026, commit 7536955). Verifikasi live: 27 Nov 2026 —
+// klik Jalankan di browser, output Python 30 ✓.
 
 export interface HasilJalankan {
   /** Status akhir eksekusi. 'timeout' = worker di-terminate paksa. */
@@ -40,7 +44,7 @@ export function bahasaBisaDijalankan(bahasa: string): boolean {
 
 /** Potong output agar panel hasil tidak membanjiri halaman. */
 export function batasiOutput(teks: string): string {
-  if (teks.length <= MAX_OUTPUT_CHARS) return teks
+  if (teks.length < MAX_OUTPUT_CHARS) return teks
   return `${teks.slice(0, MAX_OUTPUT_CHARS)}\n…(output dipotong, maks ${MAX_OUTPUT_CHARS.toLocaleString('id-ID')} karakter)`
 }
 
@@ -64,19 +68,30 @@ function hasilAkhir(
 // JavaScript — Web Worker dari Blob URL (tanpa dependensi eksternal).
 // ---------------------------------------------------------------------------
 
-/** Skrip worker JS: override console.* lalu eval kode user di try/catch. */
+/** Skrip worker JS: override console.* lalu eval kode user di try/catch.
+ * Output dibatasi SELAMA eksekusi (audit #3): loop tanpa akhir yang
+ * mencetak jutaan baris tidak sempat membengkakkan memori sebelum timeout. */
 export function buatSkripWorkerJS(kode: string): string {
   return `
 const __stdout = [];
 const __stderr = [];
+let __panjang = 0;
+const __BATAS = ${MAX_OUTPUT_CHARS};
+const __tambah = (arr, teks) => {
+  if (__panjang >= __BATAS) return;
+  const sisa = __BATAS - __panjang;
+  const potong = teks.length > sisa ? teks.slice(0, sisa) : teks;
+  arr.push(potong);
+  __panjang += potong.length + 1;
+};
 const __format = (a) => a.map((x) => {
   if (typeof x === 'string') return x;
   try { return JSON.stringify(x); } catch { return String(x); }
 }).join(' ');
-console.log = (...a) => { __stdout.push(__format(a)); };
-console.info = (...a) => { __stdout.push(__format(a)); };
-console.warn = (...a) => { __stdout.push(__format(a)); };
-console.error = (...a) => { __stderr.push(__format(a)); };
+console.log = (...a) => { __tambah(__stdout, __format(a)); };
+console.info = (...a) => { __tambah(__stdout, __format(a)); };
+console.warn = (...a) => { __tambah(__stdout, __format(a)); };
+console.error = (...a) => { __tambah(__stderr, __format(a)); };
 try {
   eval(${JSON.stringify(kode)});
   postMessage({ ok: true, stdout: __stdout.join('\\n'), stderr: __stderr.join('\\n') });
@@ -144,7 +159,7 @@ export function jalankanJavaScript(kode: string, timeoutMs = JS_TIMEOUT_MS): Pro
 type PesanPython =
   | { tipe: 'siap' }
   | { tipe: 'gagal-muat'; error: string }
-  | { tipe: 'selesai'; id: number; stdout: string; stderr: string }
+  | { tipe: 'selesai'; id: number; stdout: string; stderr: string; ok: boolean }
 
 function buatSkripWorkerPython(): string {
   return `
@@ -164,13 +179,24 @@ onmessage = async (e) => {
   if (data.tipe === 'jalankan') {
     let stdout = '';
     let stderr = '';
-    pyodide.setStdout({ batched: (s) => { stdout += s + '\\n'; } });
-    pyodide.setStderr({ batched: (s) => { stderr += s + '\\n'; } });
+    // Output dibatasi SELAMA eksekusi (audit #3) + flag ok (audit #8:
+    // stderr saja tidak berarti gagal — mis. warning atau print ke stderr).
+    let __panjang = 0;
+    const __BATAS = ${MAX_OUTPUT_CHARS};
+    const __tambah = (teks) => {
+      if (__panjang >= __BATAS) return '';
+      const sisa = __BATAS - __panjang;
+      const potong = teks.length > sisa ? teks.slice(0, sisa) : teks;
+      __panjang += potong.length;
+      return potong;
+    };
+    pyodide.setStdout({ batched: (s) => { stdout += __tambah(s + '\\n'); } });
+    pyodide.setStderr({ batched: (s) => { stderr += __tambah(s + '\\n'); } });
     try {
       await pyodide.runPythonAsync(data.kode);
-      postMessage({ tipe: 'selesai', id: data.id, stdout, stderr });
+      postMessage({ tipe: 'selesai', id: data.id, stdout, stderr, ok: true });
     } catch (err) {
-      postMessage({ tipe: 'selesai', id: data.id, stdout, stderr: stderr + String((err && err.message) || err) });
+      postMessage({ tipe: 'selesai', id: data.id, stdout, stderr: stderr + String((err && err.message) || err), ok: false });
     }
   }
 };
@@ -180,6 +206,10 @@ onmessage = async (e) => {
 let pyWorker: Worker | null = null
 let pySiapPromise: Promise<void> | null = null
 let pyRunSeq = 0
+// Guard run bersamaan (audit #2): satu worker dipakai ulang untuk semua run,
+// jadi run kedua yang masuk saat run pertama jalan akan menimpa penangkap
+// output + pending-nya. Run kedua ditolak dengan pesan yang jelas.
+let pySibuk = false
 const pyPending = new Map<number, (msg: PesanPython & { tipe: 'selesai' }) => void>()
 
 function hancurkanPyWorker() {
@@ -253,6 +283,10 @@ export async function jalankanPython(
   if (!pyWorker) {
     return hasilAkhir('error', '', 'Worker Pyodide tidak tersedia. Coba lagi.', false, 0)
   }
+  if (pySibuk) {
+    return hasilAkhir('error', '', 'Masih ada eksekusi Python yang berjalan — tunggu sampai selesai lalu coba lagi.', false, 0)
+  }
+  pySibuk = true
   const mulai = Date.now()
   const id = ++pyRunSeq
   const worker = pyWorker
@@ -262,6 +296,7 @@ export async function jalankanPython(
       if (selesai) return
       selesai = true
       pyPending.delete(id)
+      pySibuk = false
       // Terminate paksa: satu-satunya cara menghentikan loop Python.
       hancurkanPyWorker()
       resolve(
@@ -279,9 +314,10 @@ export async function jalankanPython(
       if (selesai) return
       selesai = true
       clearTimeout(timer)
+      pySibuk = false
       resolve(
         hasilAkhir(
-          msg.stderr ? 'error' : 'selesai',
+          msg.ok ? 'selesai' : 'error',
           msg.stdout,
           msg.stderr,
           false,
