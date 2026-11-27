@@ -14,6 +14,15 @@ import { Elysia } from 'elysia'
 import { openapi } from '@elysia/openapi'
 import { env } from './env'
 import { log, recordError } from './core/logger'
+import {
+  isMetricsRecorded,
+  logger,
+  markMetricsRecorded,
+  metricsStore,
+  normalizeRoutePattern,
+  observabilityPlugin,
+} from './core/logger'
+import { REQUEST_ID_HEADER, generateRequestId, getRequestId, setRequestId } from './core/request-id'
 import { bumpMetrics } from './core/health'
 import { health } from './core/health'
 import { auditLog } from './core/audit'
@@ -88,7 +97,79 @@ function isKnownRoute(method: string, pathname: string): boolean {
   })
 }
 
+/** Status akhir respons di onAfterResponse. URUTAN: (1) `_finalStatus` yang
+ *  dipasang inline di onRequest (satu-satunya return dari onRequest adalah
+ *  401 pra-cek — probe JIT membuktikan `responseValue` DAN `set.status`
+ *  keduanya kosong untuk return itu di rc.4, jadi status TIDAK BISA dibaca
+ *  di sini); (2) Response mentah di responseValue; (3) set.status; (4) 200.
+ *  Sama seperti recordAccessLog (core/access-log.ts) untuk (2)–(4). */
+function finalResponseStatus(ctx: {
+  request?: Request
+  set?: { status?: unknown }
+  responseValue?: unknown
+}): number {
+  const final = (ctx.request as unknown as { _finalStatus?: unknown } | undefined)?._finalStatus
+  if (typeof final === 'number') return final
+  if (ctx.responseValue instanceof Response) return ctx.responseValue.status
+  return typeof ctx.set?.status === 'number' ? ctx.set.status : 200
+}
+
+/**
+ * Catat request ke MetricsStore yang TIDAK sempat dicatat observabilityPlugin
+ * (temuan putaran 2 #1): `return new Response(...)` dari onRequest (401
+ * pra-cek auth) tidak melewati onAfterHandle/onError plugin, jadi tanpa ini
+ * 401 itu hilang dari /admin/metrics. Request yang SUDAH dicatat plugin
+ * (bertanda `_metricsRecorded`) dilewati — tepat satu catatan per request.
+ * TIDAK PERNAH melempar — metrik tidak boleh memengaruhi request.
+ * Catatan: onAfterResponse jalan asinkron setelah app.handle() resolve,
+ * jadi catatan dari jalur ini bisa mendarat sepersekian detik setelah
+ * respons — untuk asersi instan di test, pakai request lewat handler
+ * (dicatat sinkron oleh plugin).
+ */
+function recordMetricsFallback(
+  ctx: {
+    request: Request
+    set?: { status?: unknown }
+    responseValue?: unknown
+    route?: unknown
+  },
+  status: number,
+): void {
+  try {
+    const req = ctx.request
+    if (isMetricsRecorded(req)) return
+    const extra = req as unknown as { _reqId?: unknown; _t0?: unknown }
+    const pathname = new URL(req.url).pathname
+    const route =
+      typeof ctx.route === 'string' && ctx.route
+        ? normalizeRoutePattern(ctx.route)
+        : normalizeRoutePattern(resolveRoutePattern(app.routes, req.method, pathname))
+    const startedAt = typeof extra._t0 === 'number' ? extra._t0 : Date.now()
+    metricsStore.record({
+      status,
+      route,
+      method: req.method,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      requestId: typeof extra._reqId === 'string' ? extra._reqId : 'req_unknown',
+    })
+  } catch {
+    // Ditelan sengaja: metrik tidak boleh memengaruhi request.
+  }
+}
+
 export const app = new Elysia()
+  // --- observabilityPlugin PALING AWAL (temuan putaran 2 #1) ---
+  // HARUS sebelum .onRequest/.onError app sendiri: onError pertama yang
+  // mengembalikan respons menghentikan rantai — plugin harus lebih dulu
+  // supaya onError-nya sempat mencatat metrik error sebelum onError global
+  // membentuk respons. Hook plugin berlaku untuk semua route modul yang
+  // didaftarkan sesudah .use() ini (aturan kebocoran hook Elysia rc.4).
+  // Plugin juga mendaftarkan POST /api/v1/telemetry/client-error
+  // (pengumpul error frontend, §2.1.5) — route itu BUKAN publik: tanpa
+  // cookie/Bearer, pra-cek onRequest di bawah mengembalikan 401 (konsisten
+  // dengan default-deny; tambahkan ke PUBLIC_ROUTES + default-deny.test.ts
+  // bila suatu saat diputuskan publik).
+  .use(observabilityPlugin({ log: logger, metricsStore }))
   // --- onRequest: request-id + pra-cek auth ---
   // JANGAN return error/auth dari onRequest (bug #2037 -> 500) — yang
   // dilarang adalah `status()`/throw; mengembalikan `new Response(...)`
@@ -105,8 +186,16 @@ export const app = new Elysia()
   // didokumentasi, bukan bug: session check penuh butuh DB dan tidak boleh
   // diduplikasi di dua tempat).
   .onRequest(({ request, set }) => {
-    const reqId = `req_${crypto.randomUUID().slice(0, 12)}`
-    set.headers['x-request-id'] = reqId
+    // SATU request-id untuk semua: pakai ID yang sudah dipasang
+    // observabilityPlugin (onRequest-nya jalan lebih dulu) atau header
+    // X-Request-Id kiriman klien — JANGAN buat ID kedua, kalau tidak log
+    // plugin, header respons, dan request_id body error jadi berbeda.
+    const reqId = getRequestId(request) ?? generateRequestId()
+    setRequestId(request, reqId)
+    // Kunci header SAMA dengan yang dipakai plugin (REQUEST_ID_HEADER) —
+    // `set.headers` adalah objek polos: 'X-Request-Id' + 'x-request-id'
+    // menjadi DUA entri dan klien membaca "req_x, req_x".
+    set.headers[REQUEST_ID_HEADER] = reqId
     // CSRF: Origin dicatat, BUKAN ditegakkan di sini. Flag x-origin-untrusted
     // di bawah ini TIDAK PERNAH dibaca kode mana pun (audit 27 Nov 2026) —
     // satu-satunya cek Origin yang benar-benar jalan ada di plugin auth
@@ -155,11 +244,26 @@ export const app = new Elysia()
           // untuk kedua kalinya (di Elysia 2 rc.4, onAfterResponse TERNYATA
           // juga jalan untuk return dari onRequest — boot 28 Nov 2026
           // membuktikan 401 tercatat ganda sebelum dedupe ini ada).
-          recordAccessLogDenied(
-            request,
-            401,
-            resolveRoutePattern(app.routes, request.method, pathname),
-          )
+          const pattern = resolveRoutePattern(app.routes, request.method, pathname)
+          recordAccessLogDenied(request, 401, pattern)
+          // Metrik INLINE (temuan putaran 2 #1/#2): return dari onRequest
+          // TIDAK melewati onAfterHandle/onError plugin, DAN probe JIT
+          // membuktikan onAfterResponse menerima `responseValue` +
+          // `set.status` yang keduanya kosong untuk return itu — jadi
+          // status 401 TIDAK BISA dibaca di onAfterResponse (tercatat 200
+          // bila dipaksa dari sana). Catat 401 di sini (sinkron, murah)
+          // + tandai `_metricsRecorded` (jaring pengaman onAfterResponse
+          // melewatinya) + simpan `_finalStatus` supaya bumpMetrics di
+          // onAfterResponse menghitung status yang benar.
+          metricsStore.record({
+            status: 401,
+            route: normalizeRoutePattern(pattern),
+            method: request.method,
+            durationMs: Math.max(0, Date.now() - ((request as unknown as { _t0?: unknown })._t0 as number ?? Date.now())),
+            requestId: reqId,
+          })
+          markMetricsRecorded(request)
+          ;(request as unknown as { _finalStatus?: number })._finalStatus = 401
           return new Response(
             JSON.stringify({
               error: { code: 'UNAUTHORIZED', message: 'Belum login' },
@@ -193,6 +297,26 @@ export const app = new Elysia()
   // core/access-log.ts. `.onResponse` TIDAK ADA di rc.4 — jangan dipakai.
   .onAfterResponse((ctx) => {
     recordAccessLog(ctx as unknown as Parameters<typeof recordAccessLog>[0], app.routes)
+    // Temuan putaran 2 #2: requestsTotal menghitung SEMUA respons (bukan
+    // hanya error) — bump di sini, tepat sekali per respons, termasuk 401
+    // pra-cek dan error dari onError global; onError TIDAK lagi memanggil
+    // bumpMetrics (kalau tidak, error terhitung dua kali).
+    const status = finalResponseStatus(
+      ctx as { request?: Request; set?: { status?: unknown }; responseValue?: unknown },
+    )
+    bumpMetrics(status)
+    // Temuan putaran 2 #1: request yang lolos dari plugin (return dari
+    // onRequest — 401 pra-cek sudah dicatat INLINE di onRequest, jadi
+    // jalur ini hanya jaring pengaman) dicatat ke MetricsStore di sini.
+    recordMetricsFallback(
+      ctx as {
+        request: Request
+        set?: { status?: unknown }
+        responseValue?: unknown
+        route?: unknown
+      },
+      status,
+    )
   })
   // --- Preflight CORS global: OPTIONS apa pun -> 204 ---
   // Didaftarkan SEBELUM modul agar preflight tidak jatuh ke 404 onError.
@@ -246,9 +370,10 @@ export const app = new Elysia()
         : error instanceof Error
           ? error.message
           : 'Terjadi kesalahan'
-    set.headers['x-request-id'] = reqId
+    set.headers[REQUEST_ID_HEADER] = reqId
     set.status = status
-    bumpMetrics(status)
+    // (bumpMetrics TIDAK di sini lagi — temuan putaran 2 #2: pindah ke
+    // onAfterResponse supaya semua respons terhitung, tepat sekali.)
     recordError(new URL(request.url).pathname, errCode, message)
     log('error', 'request failed', { request_id: reqId, status, error_code: errCode, route: new URL(request.url).pathname })
     // Bentuk error TUNGGAL OpenAPI §1.4 + observabilitas §2.3.2:

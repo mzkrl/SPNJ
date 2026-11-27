@@ -24,7 +24,7 @@
 import { getSql } from '../../core/db'
 import { write as writeAudit, type AuditAction, type AuditEntity, type AuditTx } from '../../core/audit'
 import { generateApiKey } from '../../core/api-keys-auth'
-import { AppError } from '../../errors'
+import { AppError, mapPgError } from '../../errors'
 import type { ApiKeyCreatedDTO, ApiKeyMetaDTO, ApiKeysService, ServiceAuth } from './routes'
 
 /** Cast tx postgres.js (punya .savepoint) ke tipe template-tag Core. */
@@ -81,51 +81,60 @@ export const apiKeysService: ApiKeysService = {
     // (Fase 2, putaran 1): `SELECT ... FOR UPDATE` pada baris users
     // menyeragamkan pembuatan key satu user — dua request bersamaan tidak
     // bisa sama-sama lolos cek "maks 5 aktif / 10 per jam" lalu INSERT.
-    const { key, keyPrefix, keyHash } = generateApiKey()
-    const row = await sql.begin(async (tx) => {
-      // Lock baris user (harus ada — FK api_keys.user_id). Bila user tidak
-      // ada, INSERT di bawah gagal FK seperti sebelumnya.
-      await tx`SELECT id FROM users WHERE id = ${auth.userId} FOR UPDATE`
-      // 1. Rate-limit pembuatan (dihitung dari tabel — selamat dari restart).
-      const dibuat = (await tx`
-        SELECT count(*)::int AS n FROM api_keys
-        WHERE user_id = ${auth.userId} AND created_at > now() - interval '1 hour'`) as Array<{ n: number }>
-      if ((dibuat[0]?.n ?? 0) >= MAX_BUAT_PER_JAM) {
-        throw new AppError(
-          429,
-          'RATE_LIMITED',
-          'Terlalu banyak pembuatan kunci API. Coba lagi nanti.',
-        )
-      }
-      // 2. Batas key aktif (revoked_at NULL + belum kedaluwarsa).
-      const aktif = (await tx`
-        SELECT count(*)::int AS n FROM api_keys
-        WHERE user_id = ${auth.userId} AND revoked_at IS NULL
-          AND (expires_at IS NULL OR expires_at > now())`) as Array<{ n: number }>
-      if ((aktif[0]?.n ?? 0) >= MAX_KUNCI_AKTIF) {
-        throw new AppError(
-          409,
-          'CONFLICT_DETECTED',
-          `Maksimal ${MAX_KUNCI_AKTIF} kunci API aktif. Cabut kunci yang tidak dipakai dulu.`,
-        )
-      }
-      // 3. Bangkitkan + simpan hash saja (raw key tidak pernah masuk DB).
-      const rows = (await tx`
-        INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
-        VALUES (${auth.userId}, ${nama}, ${keyPrefix}, ${keyHash})
-        RETURNING ${tx.unsafe(META_COLUMNS)}`) as Array<ApiKeyRow>
-      const created = rows[0]
-      if (!created) throw new Error('INSERT api_keys tidak mengembalikan baris')
-      await writeAudit(asAuditTx(tx), {
-        actor: auth.userId,
-        role: auth.activeRole,
-        action: 'API_KEY_CREATED' as AuditAction,
-        entity: 'api_keys' as AuditEntity,
-        entityId: created.id,
-        meta: { nama, key_prefix: keyPrefix },
+    // Key DIBANGKITKAN DI DALAM transaksi, SETELAH cek batas (Fase 2,
+    // putaran 2): key yang dibangkitkan sebelum transaksi terbuang sia-sia
+    // bila cek batas melempar. Kegagalan DB dibungkus mapPgError (kode
+    // Postgres -> AppError); AppError dari cek batas (429/409) diteruskan
+    // apa adanya oleh mapPgError.
+    const { created: row, key } = await sql
+      .begin(async (tx) => {
+        // Lock baris user (harus ada — FK api_keys.user_id). Bila user tidak
+        // ada, INSERT di bawah gagal FK seperti sebelumnya.
+        await tx`SELECT id FROM users WHERE id = ${auth.userId} FOR UPDATE`
+        // 1. Rate-limit pembuatan (dihitung dari tabel — selamat dari restart).
+        const dibuat = (await tx`
+          SELECT count(*)::int AS n FROM api_keys
+          WHERE user_id = ${auth.userId} AND created_at > now() - interval '1 hour'`) as Array<{ n: number }>
+        if ((dibuat[0]?.n ?? 0) >= MAX_BUAT_PER_JAM) {
+          throw new AppError(
+            429,
+            'RATE_LIMITED',
+            'Terlalu banyak pembuatan kunci API. Coba lagi nanti.',
+          )
+        }
+        // 2. Batas key aktif (revoked_at NULL + belum kedaluwarsa).
+        const aktif = (await tx`
+          SELECT count(*)::int AS n FROM api_keys
+          WHERE user_id = ${auth.userId} AND revoked_at IS NULL
+            AND (expires_at IS NULL OR expires_at > now())`) as Array<{ n: number }>
+        if ((aktif[0]?.n ?? 0) >= MAX_KUNCI_AKTIF) {
+          throw new AppError(
+            409,
+            'CONFLICT_DETECTED',
+            `Maksimal ${MAX_KUNCI_AKTIF} kunci API aktif. Cabut kunci yang tidak dipakai dulu.`,
+          )
+        }
+        // 3. Bangkitkan + simpan hash saja (raw key tidak pernah masuk DB).
+        const { key, keyPrefix, keyHash } = generateApiKey()
+        const rows = (await tx`
+          INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
+          VALUES (${auth.userId}, ${nama}, ${keyPrefix}, ${keyHash})
+          RETURNING ${tx.unsafe(META_COLUMNS)}`) as Array<ApiKeyRow>
+        const created = rows[0]
+        if (!created) throw new Error('INSERT api_keys tidak mengembalikan baris')
+        await writeAudit(asAuditTx(tx), {
+          actor: auth.userId,
+          role: auth.activeRole,
+          action: 'API_KEY_CREATED' as AuditAction,
+          entity: 'api_keys' as AuditEntity,
+          entityId: created.id,
+          meta: { nama, key_prefix: keyPrefix },
+        })
+        return { created, key }
       })
-      return created
-    })
+      .catch((e: unknown) => {
+        throw mapPgError(e)
+      })
     return { ...toMetaDTO(row), key }
   },
 

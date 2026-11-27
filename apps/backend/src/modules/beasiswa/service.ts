@@ -226,7 +226,15 @@ export const beasiswaService: BeasiswaService = {
             { field: 'beasiswa_id', issue: 'beasiswa sudah ditutup' },
           ])
         }
-        if (beasiswa.sudah_lewat) {
+        // KEPUTUSAN (Fase 2, putaran 2): deadline NULL = beasiswa TANPA
+        // deadline — boleh diajukan kapan saja. `deadline < CURRENT_DATE`
+        // menghasilkan NULL bila deadline NULL, dan NULL itu falsy, jadi
+        // `sudah_lewat === true` di bawah hanya menolak bila deadline
+        // BENAR-BENAR sudah lewat. TANPA perubahan perilaku: jangan wajibkan
+        // NOT NULL, jangan tolak ajukan bila deadline NULL — hanya kejelasan
+        // keputusan ini (lihat juga komentar BeasiswaDTO di routes.ts +
+        // skema Beasiswa di dto.ts).
+        if (beasiswa.sudah_lewat === true) {
           throw validationError(
             `Beasiswa sudah melewati deadline (${beasiswa.deadline}) — tidak bisa diajukan lagi`,
             [{ field: 'beasiswa_id', issue: 'deadline sudah lewat' }],

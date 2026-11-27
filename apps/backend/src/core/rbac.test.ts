@@ -343,6 +343,12 @@ describe('default-deny — app nyata (sprint0)', () => {
       'GET /openapi/json',
       // Handler-level: core/audit.ts (super_admin + admin_jurusan).
       'GET /api/v1/audit-log',
+      // Pra-cek global app.ts (default-deny P0-02): tanpa cookie sesi /
+      // Bearer spnj_… -> 401 — penegakan ada di onRequest app.ts, auditor
+      // statis tidak melihatnya (seperti audit-log di atas). BUKAN publik.
+      // Route ini ikut terdaftar karena observabilityPlugin ter-wire di
+      // app.ts (Fase 2, putaran 2).
+      'POST /api/v1/telemetry/client-error',
       // Service-layer: modules/academic/service.ts (actor + ownership).
       'GET /api/v1/academic/jadwal-kuliah',
       'GET /api/v1/academic/pengumuman',

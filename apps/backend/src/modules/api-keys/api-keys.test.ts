@@ -12,7 +12,8 @@
 // jadi pembuatan di SEMUA test file ini dijumlah per user):
 //   MHS (2222): buat+daftar (1) + cabut (1) + Bearer mahasiswa (1) + Bearer
 //     ditolak di manajemen / cookie menang (1) + audit buat+cabut (1) +
-//     switch-role Bearer (1) + fallback cookie-bogus (1) = 7
+//     switch-role Bearer (1) + fallback cookie-bogus (1) +
+//     probe Bearer beasiswa (1) = 8
 //   MHS2 (e2e2): lintas-user (1) + Bearer dicabut (1) + probe Bearer (1) = 3
 //   DOSEN (3333): maks-5 (7) = 7
 //   SUPERADMIN (1111): rate-limit (11 percobaan, 10 lolos + 1 ditolak) = 11
@@ -452,6 +453,61 @@ describe('Batas — maks 5 aktif + maks 10/jam [standalone]', () => {
     expect(kesebelas.status).toBe(429)
     expectErrorEnvelope(kesebelas.body, 'RATE_LIMITED')
   })
+
+  test.skipIf(skipLocalDb)(
+    'paralel di batas 5 aktif: 2 create bersamaan -> tepat satu 201 + satu 409 (lock FOR UPDATE)',
+    async () => {
+      // User SEMENTARA milik test ini (pola security.test.ts skenario 2):
+      // kuota rate-limit 10/jam user fixture tidak boleh dipakai test
+      // paralel, dan user baru = hitungan jam mulai dari 0 (4 sekuensial
+      // + 2 paralel = 6 < 10, jadi yang diuji MURNI batas 5 aktif).
+      const userId = uuid()
+      const email = 'paralel-apikeys@demo.pnj.ac.id'
+      const password = 'Paralel-Apikeys-1'
+      const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+      const sql = getSql() as unknown as SqlFn
+      const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 })
+      let cookie = ''
+      try {
+        await sql`
+          INSERT INTO users (id, nama, email, password_hash, role_aktif)
+          VALUES (${userId}, 'Uji Paralel Kunci', ${email}, ${hash}, 'mahasiswa')
+          ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash`
+        await sql`
+          INSERT INTO pengguna_peran (user_id, role, aktif)
+          VALUES (${userId}, 'mahasiswa', true)
+          ON CONFLICT DO NOTHING`
+        cookie = await cookieFor(userId, 'mahasiswa')
+        for (let i = 0; i < 4; i++) {
+          await buatKunciOk(cookie, `Kunci paralel ${i + 1}`)
+        }
+        // Dua create BERSAMAAN di batas 5 aktif: lock `FOR UPDATE` pada
+        // baris users menyeragamkan keduanya — yang kedua melihat 5 aktif
+        // setelah yang pertama commit, jadi hanya satu boleh lolos.
+        const [a, b] = await Promise.all([
+          buatKunci(cookie, 'Kunci paralel A'),
+          buatKunci(cookie, 'Kunci paralel B'),
+        ])
+        const statuses = [a.status, b.status].sort()
+        expect(statuses).toEqual([201, 409])
+        const okBody = a.status === 201 ? a.body : b.body
+        const badBody = a.status === 409 ? a.body : b.body
+        expectErrorEnvelope(badBody, 'CONFLICT_DETECTED')
+        expect(dataOf(okBody).id).toBeTruthy()
+      } finally {
+        // Bersihkan semua yang BISA dihapus (jangan bocor ke run berikut).
+        // Catatan: baris users TIDAK bisa dihapus — audit_log.aktor_id FK
+        // ON DELETE RESTRICT + trigger tolak_ubah_audit() melarang hapus
+        // baris audit (API_KEY_CREATED atas nama user ini). User yang
+        // tertinggal INERT (tanpa sesi + tanpa key + tanpa peran), dan
+        // harness me-TRUNCATE test-DB di awal setiap run.
+        await sql`DELETE FROM api_keys WHERE user_id = ${userId}`
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`.catch(() => undefined)
+      }
+    },
+  )
 })
 
 describe('core/api-keys-auth — verifikasi key (unit, tanpa HTTP)', () => {
@@ -655,4 +711,25 @@ describe('Bearer spnj_… di endpoint lain (butuh wiring koordinator)', () => {
       await cabutKunci(mhs, String(created.id))
     }
   })
+
+  test.skipIf(skipBearer)(
+    'regresi guard (Fase 2, putaran 2): Bearer valid -> 200 di GET /api/v1/beasiswa',
+    async () => {
+      // Probe SATU modul di luar api-keys/perpustakaan supaya kebocoran
+      // guard (Bearer ditolak di modul yang tidak memakai guard cookie-only)
+      // tidak terulang diam-diam: beasiswa terbuka untuk semua peran login.
+      const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+      const created = await buatKunciOk(mhs, 'Kunci Bearer beasiswa')
+      const key = String(created.key)
+      try {
+        const { status, body } = await reqJson('/api/v1/beasiswa', {
+          headers: { authorization: `Bearer ${key}` },
+        })
+        expect(status).toBe(200)
+        expect(Array.isArray((body as { data?: unknown }).data)).toBe(true)
+      } finally {
+        await cabutKunci(mhs, String(created.id))
+      }
+    },
+  )
 })

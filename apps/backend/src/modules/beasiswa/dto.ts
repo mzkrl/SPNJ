@@ -53,7 +53,8 @@ export const Beasiswa = t.Object({
   pemberi: t.String(),
   jenis: t.String(),
   kuota: t.Integer(),
-  deadline: NullableString, // YYYY-MM-DD
+  /** YYYY-MM-DD; null = beasiswa TANPA deadline — boleh diajukan kapan saja. */
+  deadline: NullableString, // YYYY-MM-DD; null = tanpa deadline
   deskripsi: NullableString,
   dibuka: t.Boolean(),
   created_at: t.String(), // ISO 8601 UTC

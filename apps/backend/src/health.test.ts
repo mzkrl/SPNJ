@@ -101,4 +101,42 @@ describe('GET /api/v1/admin/metrics — Super Admin saja (live)', () => {
     expect(typeof snap.status_counts).toBe('object')
     expect((snap.db_pool as { max: unknown }).max).toBe(5)
   })
+
+  test.skipIf(skipDb)(
+    'super_admin -> angka TERISI setelah ada traffic (observabilityPlugin ter-wire, Fase 2 putaran 2)',
+    async () => {
+      const admin = await cookieFor(SUPERADMIN_USER_ID, 'super_admin')
+      const before = await reqJson('/api/v1/admin/metrics', {
+        headers: { cookie: admin },
+      })
+      expect(before.status).toBe(200)
+      const b = before.body as Record<string, unknown>
+      // Traffic lewat handler (dicatat plugin secara sinkron — bukan via
+      // onAfterResponse yang asinkron): 2x health + 1x summary + 1x beasiswa.
+      await reqJson('/api/v1/health')
+      await reqJson('/api/v1/health')
+      await reqJson('/api/v1/status/summary')
+      await reqJson('/api/v1/beasiswa', { headers: { cookie: admin } })
+      const after = await reqJson('/api/v1/admin/metrics', {
+        headers: { cookie: admin },
+      })
+      expect(after.status).toBe(200)
+      const snap = after.body as Record<string, unknown>
+      // requests_5m naik (traffic + request metrics "before" itu sendiri,
+      // yang tercatat setelah handler-nya mengembalikan snapshot).
+      expect(snap.requests_5m as number).toBeGreaterThan(b.requests_5m as number)
+      expect((snap.status_counts as Record<string, number>)['200']).toBeGreaterThan(0)
+      // p95 per route terisi (bukan array kosong).
+      const slowest = snap.slowest_routes_p95_ms as Array<Record<string, unknown>>
+      expect(slowest.length).toBeGreaterThan(0)
+      expect(typeof slowest[0]!.p95_ms).toBe('number')
+      // db_pool + disk_free disegarkan saat dibaca (bukan nol/null).
+      const pool = snap.db_pool as Record<string, unknown>
+      expect(pool.max).toBe(5)
+      expect(pool.total as number).toBeGreaterThanOrEqual(1)
+      expect(typeof snap.disk_free_pct).toBe('number')
+      expect(snap.disk_free_pct as number).toBeGreaterThan(0)
+      expect(snap.disk_free_pct as number).toBeLessThanOrEqual(100)
+    },
+  )
 })

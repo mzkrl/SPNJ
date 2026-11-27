@@ -20,8 +20,10 @@
 // - listBeasiswa: semua peran login; filter dibuka + cari nama/pemberi (q).
 // - getBeasiswa: semua peran login; null bila tidak ada -> route 404.
 // - ajukan: mahasiswa saja; beasiswa harus ada (404); beasiswa yang sudah
-//   ditutup (dibuka=false) -> 400 VALIDATION_ERROR; satu pengajuan per
-//   (beasiswa, pemohon) -> duplikat 409 CONFLICT_DETECTED.
+//   ditutup (dibuka=false) -> 400 VALIDATION_ERROR; beasiswa TANPA deadline
+//   (deadline NULL) boleh diajukan kapan saja — NULL = tanpa deadline, bukan
+//   "sudah lewat" (keputusan Fase 2, putaran 2; lihat service.ts ajukan);
+//   satu pengajuan per (beasiswa, pemohon) -> duplikat 409 CONFLICT_DETECTED.
 // - myPengajuan: mahasiswa saja; hanya miliknya.
 // - listPengajuan: admin_jurusan + super_admin saja; semua pengajuan +
 //   filter status.
@@ -50,7 +52,8 @@ export interface BeasiswaDTO {
   pemberi: string
   jenis: string
   kuota: number
-  deadline: string | null // YYYY-MM-DD
+  /** YYYY-MM-DD; null = beasiswa TANPA deadline — boleh diajukan kapan saja. */
+  deadline: string | null // YYYY-MM-DD; null = tanpa deadline
   deskripsi: string | null
   dibuka: boolean
   created_at: string // ISO 8601 UTC
@@ -181,7 +184,11 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
       .get(
         '/beasiswa',
         {
-          detail: { tags: ['Beasiswa'], summary: 'C2-01 — Daftar beasiswa' },
+          detail: {
+            tags: ['Beasiswa'],
+            summary: 'C2-01 — Daftar beasiswa',
+            description: 'Beasiswa tanpa deadline (deadline null) boleh diajukan kapan saja — null berarti tanpa deadline, bukan sudah lewat.',
+          },
           query: t.Object({
             dibuka: t.Optional(t.Boolean()),
             q: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
@@ -225,7 +232,11 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
       .post(
         '/beasiswa/:id/ajukan',
         {
-          detail: { tags: ['Beasiswa'], summary: 'C2-03 — Ajukan beasiswa' },
+          detail: {
+            tags: ['Beasiswa'],
+            summary: 'C2-03 — Ajukan beasiswa',
+            description: 'Beasiswa tanpa deadline (deadline null) boleh diajukan kapan saja.',
+          },
           params: IdParam,
           response: { 201: DataEnvelope(PengajuanBeasiswa) },
         },

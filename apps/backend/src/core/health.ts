@@ -7,16 +7,17 @@
 // - GET /api/v1/status — halaman status terproteksi (X-Status-Key, timingSafeEqual):
 //   dibaca dari HP kedua tanpa login. Tanpa key -> 404 (jangan bocorkan keberadaan).
 // - GET /api/v1/admin/metrics — Super Admin saja: 6 metrik in-memory
-//   (core/metrics.ts — snapshot apa adanya; latensi/error 5 menit hanya
-//   terisi bila observabilityPlugin di-wire ke app.ts, saat ini belum).
+//   (core/metrics.ts). Latensi/error 5 menit terisi karena
+//   observabilityPlugin ter-wire di app.ts (Fase 2, putaran 2); db_pool +
+//   disk_free_pct disegarkan saat dibaca (refreshRuntimeMetrics di bawah).
 
 import { Elysia, t } from 'elysia'
 import { timingSafeEqual, createHash } from 'node:crypto'
-import { pingDb } from './db'
+import { getSql, pingDb } from './db'
 import { env } from '../env'
 import { auth } from './auth'
 import { lastErrors } from './logger'
-import { getMetricsSnapshot } from './metrics'
+import { getMetricsSnapshot, readDiskFreePct, setDbPoolStats, setDiskFreePct } from './metrics'
 import {
   ErrorResponse,
   HealthResponse,
@@ -40,6 +41,44 @@ export function bumpMetrics(status: number) {
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest()
+
+/**
+ * Segarkan metrik runtime SEBELUM snapshot dibaca (temuan putaran 2 #1:
+ * `setDbPoolStats`/`setDiskFreePct` tidak pernah dipanggil kode aplikasi,
+ * jadi db_pool/disk_free selalu nol/null). Lazy refresh saat dibaca — bukan
+ * tiap request (statfs + pg_stat_activity murah, tapi tidak perlu tiap
+ * request) dan bukan timer (tidak ada proses latar yang perlu dijaga).
+ * - db_pool: koneksi peran ini ke database ini (usename = current_user) =
+ *   koneksi pool proses ini — peran runtime hanya dipakai backend ini
+ *   (superpnj_app di produksi, superpnj_test di test). total = semua,
+ *   idle = state 'idle', waiting = ada wait_event (menunggu lock/IO).
+ * - disk_free_pct: statfs root (core/metrics.ts readDiskFreePct).
+ * Best-effort: gagal -> nilai lama dipertahankan, snapshot tetap jalan.
+ */
+async function refreshRuntimeMetrics(): Promise<void> {
+  try {
+    setDiskFreePct(readDiskFreePct())
+  } catch {
+    // Abaikan — metrik opsional, snapshot tetap jalan.
+  }
+  try {
+    const sql = getSql()
+    const rows = (await sql`
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE state = 'idle')::int AS idle,
+             count(*) FILTER (WHERE wait_event_type IS NOT NULL)::int AS waiting
+      FROM pg_stat_activity
+      WHERE usename = current_user AND datname = current_database()`) as Array<{
+      total: number
+      idle: number
+      waiting: number
+    }>
+    const r = rows[0]
+    if (r) setDbPoolStats({ total: r.total, idle: r.idle, waiting: r.waiting, max: 5 })
+  } catch {
+    // Abaikan — metrik opsional, snapshot tetap jalan.
+  }
+}
 
 /** Timeout per cek readiness — /ready tidak boleh hang bila DB/MinIO macet. */
 const CHECK_TIMEOUT_MS = 400
@@ -135,7 +174,10 @@ export const health = new Elysia({ name: 'health' })
         role: ['super_admin'],
         response: { 200: MetricsResponse },
       },
-      () => getMetricsSnapshot(),
+      async () => {
+        await refreshRuntimeMetrics()
+        return getMetricsSnapshot()
+      },
     ),
   )
   .as('plugin')

@@ -27,12 +27,18 @@
 // ada dua logger aktif bersamaan.
 // - Wiring: `app.use(observabilityPlugin)` PALING AWAL (sebelum modul lain),
 //   supaya onRequest jalan pertama dan onError mengamati semua route.
-//   (Belum di-wire ke app.ts — keputusan Sprint 1; app.ts saat ini punya
-//   onRequest/onError sendiri + memanggil log()/recordError() di bawah.)
+//   TER-WIRE sejak Fase 2 putaran 2 (app.ts: `.use(observabilityPlugin(...))`
+//   baris pertama rantai — SEBELUM `.onRequest`/`.onError` app sendiri,
+//   karena onError pertama yang mengembalikan respons menghentikan rantai:
+//   plugin HARUS lebih dulu supaya onError-nya sempat mencatat metrik error
+//   sebelum onError global membentuk respons). app.ts memakai request-id
+//   yang sama (getRequestId/setRequestId dari ./request-id) supaya SATU ID
+//   mengalir ke log plugin, header respons, dan request_id di body error.
 // - GET /api/v1/admin/metrics membaca `getMetricsSnapshot()` dari
 //   ./metrics — endpoint itu BELUM ADA (Sprint 1), BUKAN bagian file ini.
 
 import { Elysia } from 'elysia'
+import { AppError } from '../errors'
 import {
   REQUEST_ID_HEADER,
   generateRequestId,
@@ -382,6 +388,19 @@ export function parseClientErrorPayload(body: unknown): ClientErrorPayload | nul
   return out
 }
 
+/** Tandai request sudah tercatat di MetricsStore (dipakai app.ts
+ *  onAfterResponse: request yang lolos dari plugin — return dari onRequest,
+ *  mis. 401 pra-cek — dicatat di sana; yang sudah bertanda JANGAN dicatat
+ *  dua kali). Pola properti-di-request yang sama seperti `_reqId`/`_t0`/
+ *  `_accessLogged` di app.ts + core/access-log.ts. */
+export function markMetricsRecorded(request: Request): void {
+  ;(request as unknown as { _metricsRecorded?: boolean })._metricsRecorded = true
+}
+
+export function isMetricsRecorded(request: Request): boolean {
+  return (request as unknown as { _metricsRecorded?: boolean })._metricsRecorded === true
+}
+
 export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
   const log = opts.log ?? logger
   const store: MetricsStore = opts.metricsStore ?? metrics
@@ -390,8 +409,11 @@ export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
   return new Elysia({ name: 'observability' })
     // onRequest: request_id + waktu mulai. JANGAN return error/auth dari sini
     // (bug Elysia #2037 — onRequest hanya untuk header/penanda ringan).
+    // ID yang SUDAH dipasang pemanggil (app.ts onRequest memakai modul yang
+    // sama) dipakai ulang — JANGAN buat ID kedua, kalau tidak log plugin
+    // dan request_id di respons error jadi dua ID berbeda.
     .onRequest(({ request, set }) => {
-      const requestId = resolveRequestId(request)
+      const requestId = getRequestId(request) ?? resolveRequestId(request)
       setRequestId(request, requestId)
       setRequestStartedAt(request, Date.now())
       set.headers[REQUEST_ID_HEADER] = requestId
@@ -402,6 +424,7 @@ export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
       const { requestId, method, route, status, durationMs, userId, roleAktif } = requestContext(c)
       const module = moduleForRoute(route)
       store.record({ status, route, method, durationMs, requestId })
+      markMetricsRecorded(c.request)
       log.info(`${method} ${route} ${status} ${durationMs}ms`, {
         request_id: requestId,
         method,
@@ -422,20 +445,26 @@ export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
       const err = c.error
       const httpStatus = (err as { status?: unknown })?.status
       const errName = err instanceof Error ? err.name : 'Error'
+      // Status HARUS sama dengan yang dikembalikan onError global app.ts
+      // (kalau tidak, status_counts metrik mencatat 422 padahal respons
+      // sebenarnya 400): AppError -> status-nya; ValidationError request
+      // -> 400 (bukan .status 422 bawaan Elysia); sisanya .status / 500.
+      const errType = (err as { type?: unknown })?.type
+      const isRequestValidation = errName === 'ValidationError' && errType !== 'response'
       const status =
-        typeof httpStatus === 'number'
-          ? httpStatus
-          : errName === 'ValidationError'
-            ? 422
-            : errName === 'NotFoundError'
-              ? 404
+        err instanceof AppError
+          ? err.status
+          : isRequestValidation
+            ? 400
+            : typeof httpStatus === 'number'
+              ? httpStatus
               : 500
       const errorCode =
-        (err as { code?: unknown })?.code && typeof (err as { code?: unknown }).code === 'string'
-          ? ((err as { code: string }).code as string)
+        err instanceof AppError
+          ? err.code
           : status === 404
             ? 'NOT_FOUND'
-            : status === 422
+            : status === 400
               ? 'VALIDATION_ERROR'
               : 'INTERNAL_ERROR'
       const module = moduleForRoute(route)
@@ -443,6 +472,7 @@ export function observabilityPlugin(opts: ObservabilityPluginOptions = {}) {
         status, route, method, durationMs, requestId,
         errorCode, errorName: errName, msg: 'Permintaan gagal',
       })
+      markMetricsRecorded(c.request)
       // Pesan 5xx ke log tetap generik + kode — stack hanya di log server,
       // TIDAK PERNAH di respons ke klien (P0-14).
       log.error('Permintaan gagal', {
