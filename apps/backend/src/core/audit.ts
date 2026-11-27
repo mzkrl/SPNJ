@@ -44,11 +44,9 @@
 //
 // PENYIMPANGAN YANG TERSISA vs database-schema.sql (bukan diubah di sini —
 // file skema di luar area kerja ini; pemilik skema yang merevisi):
-//  (a) `aktor_id` masih `NOT NULL REFERENCES users(id)` dan `entitas_id`
-//      masih `NOT NULL` — melanggar kontrak butir 3; LOGIN_FAILED /
-//      SEED_RESET (aktor NULL) dan audit atas entitas yang sudah dihapus
-//      tidak bisa ditulis sampai direvisi (butuh aktor_id/entitas_id
-//      nullable + tanpa FK).
+//  (a) (DITUTUP putaran 5 Fase 2, migrasi 014): `aktor_id` / `entitas_id`
+//      kini NULLABLE + tanpa FK — LOGIN_FAILED / SEED_RESET (aktor NULL)
+//      sudah bisa ditulis. Mirror Drizzle (db/schema.ts) ikut diperbarui.
 //  (b) (DITUTUP 25 Nov 2026, rekonsiliasi): kolom INSERT kini persis skema
 //      — `aktor_role`/`meta` dilipat ke `sesudah`, `modul` diisi dari entitas.
 //  (c) Trigger append-only SUDAH ADA di database-schema.sql
@@ -108,8 +106,9 @@ const AUDIT_ROLES = [
  * Daftar aksi standar (tertutup). Nama memakai kata kerja lampau Inggris
  * supaya konsisten di semua modul; pemetaan ke endpoint OpenAPI:
  * - Auth C01–C05: LOGIN_SUCCESS, LOGIN_FAILED, LOGOUT, ROLE_SWITCHED
- *   (ROLE_SWITCHED = POST /auth/switch-role; LOGIN_FAILED dicatat dalam
- *   transaksi yang sama dengan penambahan hitungan login_throttle).
+ *   (ROLE_SWITCHED = POST /auth/switch-role; LOGIN_FAILED dicatat
+ *   best-effort lewat pgAuditSink — transaksi SENDIRI, bukan transaksi
+ *   yang sama dengan penambahan hitungan login — putaran 5).
  * - Akademik A02/A03/A06/A08: SCHEDULE_CREATED, SCHEDULE_UPDATED,
  *   TASK_CREATED, TASK_STATUS_CHANGED.
  * - Fasilitas B05/B07/B08/B09: ROOM_BOOKED (POST /peminjaman),

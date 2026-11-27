@@ -7,14 +7,16 @@
 //    INSERT ke kolom audit_log kanonik persis (aktor_id, aksi, entitas,
 //    entitas_id, modul, sebelum, sesudah, ip_address, user_agent). Audit di
 //    bawah ini TETAP best-effort (try/catch + log warn) dan TIDAK di dalam
-//    transaksi yang sama dengan mutasi login — alasannya kini BUKAN kolom yang
-//    salah, melainkan: audit yang gagal tidak boleh membatalkan login itu
-//    sendiri (login adalah gerbang masuk; audit login yang hilang lebih baik
-//    daripada login yang gagal). LOGIN_SUCCESS / LOGIN_FAILED / ROLE_SWITCHED
-//    tetap dipanggil lewat interface core/audit.ts (panduan §2e). Sisa
-//    penyimpangan skema: aktor_id/entitas_id masih NOT NULL + FK — aktor NULL
-//    (LOGIN_FAILED) gagal tulis sampai pemilik skema merevisi (lihat D5 di
-//    academic.contract.test.ts).
+//    transaksi yang sama dengan mutasi login — alasannya: audit yang gagal
+//    tidak boleh membatalkan login itu sendiri (login adalah gerbang masuk;
+//    audit login yang hilang lebih baik daripada login yang gagal).
+//    LOGIN_SUCCESS / LOGIN_FAILED / ROLE_SWITCHED tetap dipanggil lewat
+//    interface core/audit.ts (panduan §2e).
+// ✅ DITUTUP putaran 5 Fase 2 (migrasi 014): aktor_id/entitas_id kini
+//    NULLABLE + tanpa FK, jadi LOGIN_FAILED email-tak-dikenal (aktor NULL)
+//    bisa ditulis. Sebelumnya keduanya NOT NULL + FK (D5) dan sink audit
+//    ini memanggil writeAudit dengan pool (bukan transaksi) — dua hal itu
+//    bersama-sama membuat event auth tidak pernah sampai ke audit_log.
 //
 // Cookie: __Host-sid — HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=86400,
 // host-only di api.<domain> (JANGAN set atribut Domain — prefix __Host-
@@ -50,18 +52,28 @@ import {
 } from '../../lib/response-schemas'
 
 /** Sink audit produksi — lewat core/audit.ts (satu-satunya penulis audit_log).
- *  Best-effort: kegagalan dicatat ke log, tidak dilempar ke pemanggil. */
+ *  Best-effort: kegagalan dicatat ke log, tidak dilempar ke pemanggil.
+ *  Putaran 5 — sink ini DULU memanggil writeAudit(getSql(), …) dengan pool,
+ *  sehingga assertTransaction di core/audit.ts SELALU melempar dan event
+ *  LOGIN_SUCCESS / LOGIN_FAILED / ROLE_SWITCHED tidak pernah sampai ke
+ *  audit_log (hanya jadi log warn "audit write failed (auth)"). Kini sink
+ *  membuka transaksinya SENDIRI (sql.begin) — audit login tetap best-effort
+ *  (gagal audit tidak membatalkan login), tapi sukses audit kini sungguhan
+ *  tertulis. Bukan di transaksi yang sama dengan mutasi login: login adalah
+ *  gerbang masuk; audit login yang hilang lebih baik daripada login gagal. */
 export const pgAuditSink: AuditSink = {
   async write(action, entry) {
     try {
-      await writeAudit(getSql() as never, {
-        actorId: entry.actorId,
-        actorName: entry.actorName,
-        actorRole: entry.actorRole,
-        action,
-        entityType: 'auth',
-        entityId: entry.entityId,
-        ip: entry.ip,
+      await getSql().begin(async (tx) => {
+        await writeAudit(tx as never, {
+          actorId: entry.actorId,
+          actorName: entry.actorName,
+          actorRole: entry.actorRole,
+          action,
+          entityType: 'auth',
+          entityId: entry.entityId,
+          ip: entry.ip,
+        })
       })
     } catch (err) {
       log('warn', 'audit write failed (auth)', {
@@ -82,7 +94,11 @@ export interface AuthPluginOptions {
   appOrigin?: string
 }
 
-/** IP klien di belakang Caddy: CF-Connecting-IP > X-Real-IP > X-Forwarded-For. */
+/** IP klien di belakang Caddy: CF-Connecting-IP > X-Real-IP > X-Forwarded-For.
+ *  Header dipercaya KARENA Cloudflare Tunnel satu-satunya ingress
+ *  (verifikasi putaran 5, lihat lib/rate-limit.ts getClientIp: cloudflared
+ *  me-route api.ajsb.tech -> localhost:3000; :3000 tidak terjangkau langsung
+ *  dari internet). Jangan percaya header ini bila backend diekspos langsung. */
 function clientIp(request: Request): string | null {
   const h = request.headers
   return (

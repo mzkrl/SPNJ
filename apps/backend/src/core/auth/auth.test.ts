@@ -10,7 +10,8 @@ import { Elysia } from 'elysia'
 import type { Sql } from 'postgres'
 import { AppError } from '../../errors'
 import { sha256Hex } from '../crypto'
-import { createAuthPlugin } from './index'
+import { getSql, pingDb } from '../db'
+import { createAuthPlugin, pgAuditSink } from './index'
 import { createPgStore } from './session'
 import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS } from './service'
 import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext, UserRow } from './types'
@@ -102,6 +103,16 @@ class FakeStore implements AuthStore {
 
   async recordLoginFailure(userId: string) {
     const u = this.users.find((x) => x.id === userId)!
+    // Cermin semantik SQL pgStore (putaran 5): kunci kedaluwarsa -> hitungan
+    // mulai dari 1; masih terkunci -> hitungan + kunci tidak berubah.
+    if (u.lockedUntil && u.lockedUntil.getTime() > Date.now()) {
+      return { justLocked: u.failedLoginAttempts >= MAX_FAILED_LOGINS, lockedUntil: u.lockedUntil }
+    }
+    if (u.lockedUntil) {
+      u.failedLoginAttempts = 1
+      u.lockedUntil = null
+      return { justLocked: false, lockedUntil: null }
+    }
     u.failedLoginAttempts += 1
     const justLocked = u.failedLoginAttempts >= MAX_FAILED_LOGINS
     u.lockedUntil = justLocked ? new Date(Date.now() + 15 * 60 * 1000) : null
@@ -122,6 +133,18 @@ class FakeStore implements AuthStore {
   async recordLoginFailureByEmail(email: string) {
     const key = email.toLowerCase()
     const r = this.loginAttempts.get(key) ?? { count: 0, lockedUntil: null }
+    // Cermin semantik SQL pgStore (putaran 5): masih terkunci -> tidak
+    // berubah; kunci kedaluwarsa -> hitungan mulai dari 1.
+    if (r.lockedUntil && r.lockedUntil.getTime() > Date.now()) {
+      this.loginAttempts.set(key, r)
+      return true
+    }
+    if (r.lockedUntil) {
+      r.count = 1
+      r.lockedUntil = null
+      this.loginAttempts.set(key, r)
+      return false
+    }
     r.count += 1
     const justLocked = r.count >= MAX_FAILED_LOGINS
     r.lockedUntil = justLocked ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000) : null
@@ -185,9 +208,10 @@ const tokenOf = (res: Response) => cookieOf(res).match(/__Host-sid=([^;]+)/)?.[1
 // .use(createAuthPlugin(...)) karena ~Volatile.error berbeda).
 type BuiltApp = Awaited<ReturnType<typeof buildApp>>['app']
 
-async function loginReq(app: BuiltApp, email: string, password: string, origin?: string) {
+async function loginReq(app: BuiltApp, email: string, password: string, origin?: string, ip?: string) {
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   if (origin !== undefined) headers.origin = origin
+  if (ip !== undefined) headers['cf-connecting-ip'] = ip
   return app.handle(
     new Request('http://localhost/api/v1/auth/login', {
       method: 'POST',
@@ -297,6 +321,66 @@ describe('auth: login (C01)', () => {
     expect(user.failedLoginAttempts).toBe(0)
     expect(user.lockedUntil).toBeNull()
   })
+
+  test('lockout kedaluwarsa -> 1 gagal = 401 (bukan 429); 4 gagal lagi baru 429 (putaran 5)', async () => {
+    const { app, store, user } = await buildApp()
+    const email = 'mahasiswa@demo.pnj.ac.id'
+    // Kunci akun: 5x gagal -> 429.
+    for (let i = 0; i < 5; i++) {
+      const r = await loginReq(app, email, 'salah')
+      expect([401, 429]).toContain(r.status)
+    }
+    expect((await loginReq(app, email, 'salah')).status).toBe(429)
+    expect(user.failedLoginAttempts).toBe(5)
+    expect(user.lockedUntil).not.toBeNull()
+    // Simulasikan kunci kedaluwarsa 16 menit (tanpa menunggu): majukan
+    // locked_until ke masa lalu di KEDUA jalur (baris users + identifier).
+    const past = new Date(Date.now() - 16 * 60 * 1000)
+    user.lockedUntil = past
+    const attempt = store.loginAttempts.get(email)
+    expect(attempt).toBeDefined()
+    if (attempt) attempt.lockedUntil = past
+    // 1 gagal setelah kedaluwarsa -> 401, hitungan mulai dari 1.
+    // IP BERBEDA untuk fase pasca-kedaluwarsa: test ini total 11 login dari
+    // satu plugin — limiter per-IP (10/menit) akan 429 di request ke-11
+    // sebelum mencapai service dan mengacaukan hitungan lockout akun.
+    const postIp = '203.0.113.50'
+    const first = await loginReq(app, email, 'salah', undefined, postIp)
+    expect(first.status).toBe(401)
+    expect(user.failedLoginAttempts).toBe(1)
+    expect(user.lockedUntil).toBeNull()
+    expect(store.loginAttempts.get(email)?.count).toBe(1)
+    // 3 gagal lagi -> masih 401; gagal ke-5 (hitungan baru) -> 429.
+    for (let i = 0; i < 3; i++) {
+      expect((await loginReq(app, email, 'salah', undefined, postIp)).status).toBe(401)
+    }
+    expect(user.failedLoginAttempts).toBe(4)
+    const fifth = await loginReq(app, email, 'salah', undefined, postIp)
+    expect(fifth.status).toBe(429)
+    expect(user.failedLoginAttempts).toBe(5)
+  }, 20000)
+
+  test('gagal saat masih terkunci TIDAK memperpanjang kunci (putaran 5)', async () => {
+    const { app, store, user } = await buildApp()
+    const email = 'mahasiswa@demo.pnj.ac.id'
+    for (let i = 0; i < 5; i++) await loginReq(app, email, 'salah')
+    const lockedUntil = user.lockedUntil
+    expect(lockedUntil).not.toBeNull()
+    // Percobaan langsung ke store saat terkunci (service memblokir di
+    // checkLoginLock, tapi store-nya sendiri tidak boleh memperpanjang).
+    const res = await store.recordLoginFailure(user.id)
+    expect(res.justLocked).toBe(true)
+    expect(res.lockedUntil?.getTime()).toBe(lockedUntil?.getTime())
+    expect(user.failedLoginAttempts).toBe(5)
+    // Jalur identifier: kunci dulu barisnya (gagal ke-5 HTTP melempar
+    // sebelum recordLoginFailureByEmail, jadi baris ini masih hitungan 4).
+    expect(await store.recordLoginFailureByEmail(email)).toBe(true)
+    const emailLockedUntil = store.loginAttempts.get(email)?.lockedUntil
+    expect(emailLockedUntil).not.toBeNull()
+    expect(await store.recordLoginFailureByEmail(email)).toBe(true)
+    expect(store.loginAttempts.get(email)?.count).toBe(5)
+    expect(store.loginAttempts.get(email)?.lockedUntil?.getTime()).toBe(emailLockedUntil?.getTime())
+  }, 20000)
 
   test('hash password demo memakai bcrypt cost 10 ($2b$10$)', async () => {
     const { passwordHash } = await buildApp()
@@ -484,6 +568,25 @@ describe('auth: store Postgres — SQL (mock)', () => {
     expect(res.lockedUntil).not.toBeNull()
   })
 
+  test('recordLoginFailure + recordLoginFailureByEmail: kunci kedaluwarsa -> hitungan dari 1 (putaran 5)', async () => {
+    const { tag, calls } = makeMockSql(() => [])
+    const store = createPgStore(tag)
+    await store.recordLoginFailure('u-1')
+    const q1 = calls[0].text
+    // Cabang reset: kunci lama kedaluwarsa (tidak > now(), tapi masih
+    // terisi) -> hitungan 1, kunci dibersihkan.
+    expect(q1).toContain('WHEN locked_until IS NOT NULL THEN 1')
+    expect(q1).toContain('WHEN locked_until IS NOT NULL THEN NULL')
+    // Masih terkunci -> hitungan + kunci tidak berubah (tidak diperpanjang).
+    expect(q1).toContain('WHEN locked_until > now() THEN failed_login_attempts')
+    expect(q1).toContain('WHEN locked_until > now() THEN locked_until')
+    await store.recordLoginFailureByEmail('a@b.id')
+    const q2 = calls[1].text
+    expect(q2).toContain('WHEN login_attempts.locked_until IS NOT NULL THEN 1')
+    expect(q2).toContain('WHEN login_attempts.locked_until IS NOT NULL THEN NULL')
+    expect(q2).toContain('WHEN login_attempts.locked_until > now() THEN login_attempts.failed_count')
+  })
+
   test('revokeSessionByTokenHash: UPDATE revoked_at + RETURNING', async () => {
     const { tag, calls } = makeMockSql((text) =>
       text.includes('UPDATE sessions') ? [{ id: 's-1' }] : [],
@@ -492,4 +595,160 @@ describe('auth: store Postgres — SQL (mock)', () => {
     expect(await store.revokeSessionByTokenHash('h')).toBe(true)
     expect(calls[0].text).toContain('revoked_at = now()')
   })
+})
+
+// ---------- Store Postgres + sink audit: DB nyata (putaran 5) ----------
+// Gate: hanya jalan bila Postgres test-DB terjangkau (harness). Tanpa DB,
+// seluruh describe ini di-skip — logika yang sama sudah tercakup fake store
+// di atas; yang diuji di sini adalah SINTAKS + SEMANTIK SQL yang sebenarnya.
+const dbAvailable = await pingDb()
+
+describe('auth: store Postgres — lockout kedaluwarsa (DB nyata, putaran 5)', () => {
+  test.skipIf(!dbAvailable)(
+    'users: 5 gagal -> kunci; kunci dimajukan 16 mnt -> 1 gagal = hitungan 1, 4 gagal lagi baru kunci',
+    async () => {
+      const sql = getSql()
+      const userId = '13131313-1313-4131-8131-131313131313'
+      const email = 'r5-lockout@demo.pnj.ac.id'
+      const hash = await Bun.password.hash('Benar123!', { algorithm: 'bcrypt', cost: 10 })
+      const store = createPgStore(sql)
+      try {
+        await sql`
+          INSERT INTO users (id, nama, email, password_hash, role_aktif)
+          VALUES (${userId}, 'Uji Lockout R5', ${email}, ${hash}, 'mahasiswa')
+          ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash`
+        for (let i = 0; i < 4; i++) {
+          expect((await store.recordLoginFailure(userId)).justLocked).toBe(false)
+        }
+        expect((await store.recordLoginFailure(userId)).justLocked).toBe(true)
+        const [locked] = (await sql`SELECT failed_login_attempts, locked_until FROM users WHERE id = ${userId}`) as Array<{
+          failed_login_attempts: number
+          locked_until: string | null
+        }>
+        expect(locked?.failed_login_attempts).toBe(5)
+        expect(locked?.locked_until).not.toBeNull()
+        // Simulasikan kunci kedaluwarsa 16 menit (UPDATE langsung — test
+        // DB, bukan jalur HTTP; service tidak punya "majukan waktu").
+        await sql`UPDATE users SET locked_until = now() - interval '16 minutes' WHERE id = ${userId}`
+        const after = await store.recordLoginFailure(userId)
+        expect(after.justLocked).toBe(false)
+        expect(after.lockedUntil).toBeNull()
+        const [reset] = (await sql`SELECT failed_login_attempts, locked_until FROM users WHERE id = ${userId}`) as Array<{
+          failed_login_attempts: number
+          locked_until: string | null
+        }>
+        expect(reset?.failed_login_attempts).toBe(1)
+        expect(reset?.locked_until).toBeNull()
+        for (let i = 0; i < 3; i++) {
+          expect((await store.recordLoginFailure(userId)).justLocked).toBe(false)
+        }
+        expect((await store.recordLoginFailure(userId)).justLocked).toBe(true)
+      } finally {
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+      }
+    },
+  )
+
+  test.skipIf(!dbAvailable)(
+    'login_attempts: 5 gagal -> kunci; kunci dimajukan 16 mnt -> 1 gagal = tidak kunci, 4 gagal lagi baru kunci',
+    async () => {
+      const sql = getSql()
+      const email = 'r5-tidak-ada@demo.pnj.ac.id'
+      const store = createPgStore(sql)
+      try {
+        for (let i = 0; i < 4; i++) {
+          expect(await store.recordLoginFailureByEmail(email)).toBe(false)
+        }
+        expect(await store.recordLoginFailureByEmail(email)).toBe(true)
+        await sql`UPDATE login_attempts SET locked_until = now() - interval '16 minutes' WHERE identifier = ${email}`
+        expect(await store.recordLoginFailureByEmail(email)).toBe(false)
+        const [row] = (await sql`SELECT failed_count, locked_until FROM login_attempts WHERE identifier = ${email}`) as Array<{
+          failed_count: number
+          locked_until: string | null
+        }>
+        expect(row?.failed_count).toBe(1)
+        expect(row?.locked_until).toBeNull()
+        for (let i = 0; i < 3; i++) {
+          expect(await store.recordLoginFailureByEmail(email)).toBe(false)
+        }
+        expect(await store.recordLoginFailureByEmail(email)).toBe(true)
+      } finally {
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+      }
+    },
+  )
+})
+
+describe('auth: sink audit pgAuditSink — LOGIN_FAILED + LOGIN_SUCCESS mendarat di audit_log (DB nyata, putaran 5)', () => {
+  test.skipIf(!dbAvailable)(
+    'login gagal (user dikenal + email tak dikenal) + login sukses -> 3 baris audit_log',
+    async () => {
+      const sql = getSql()
+      const userId = '14141414-1414-4141-8141-141414141414'
+      const email = 'r5-audit@demo.pnj.ac.id'
+      const password = 'Benar123!'
+      const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 })
+      // IP khas TEST-NET-3 — tidak dipakai test lain — supaya baris audit
+      // LOGIN_FAILED email-tak-dikenal bisa diidentifikasi pasti.
+      const probeIp = '203.0.113.99'
+      const store = createPgStore(sql)
+      const app = new Elysia()
+        .onError(({ error, set }) => {
+          const status = error instanceof AppError ? error.status : 500
+          const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR'
+          set.status = status
+          return { error: { code, message: error instanceof Error ? error.message : 'Terjadi kesalahan' } }
+        })
+        .use(createAuthPlugin({ store, audit: pgAuditSink, appOrigin: '' }))
+      const login = (em: string, pw: string) =>
+        app.handle(
+          new Request('http://localhost/api/v1/auth/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'cf-connecting-ip': probeIp },
+            body: JSON.stringify({ email: em, password: pw }),
+          }),
+        )
+      try {
+        await sql`
+          INSERT INTO users (id, nama, email, password_hash, role_aktif)
+          VALUES (${userId}, 'Uji Audit R5', ${email}, ${hash}, 'mahasiswa')
+          ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash`
+        await sql`
+          INSERT INTO pengguna_peran (user_id, role, aktif)
+          VALUES (${userId}, 'mahasiswa', true)
+          ON CONFLICT DO NOTHING`
+        expect((await login(email, 'salah')).status).toBe(401)
+        expect((await login('r5-tidak-ada@demo.pnj.ac.id', 'salah')).status).toBe(401)
+        expect((await login(email, password)).status).toBe(200)
+        // LOGIN_FAILED user dikenal — terikat entitas_id = user ini.
+        const [failedKnown] = (await sql`
+          SELECT COUNT(*)::int AS n FROM audit_log
+          WHERE aksi = 'LOGIN_FAILED' AND entitas = 'auth' AND entitas_id = ${userId}::uuid
+        `) as Array<{ n: number }>
+        expect(failedKnown?.n).toBeGreaterThanOrEqual(1)
+        // LOGIN_FAILED email tak dikenal — aktor NULL (butuh migrasi 014);
+        // diidentifikasi pasti lewat IP probe yang khas.
+        const [failedUnknown] = (await sql`
+          SELECT COUNT(*)::int AS n FROM audit_log
+          WHERE aksi = 'LOGIN_FAILED' AND entitas = 'auth'
+            AND aktor_id IS NULL AND entitas_id IS NULL AND ip_address = ${probeIp}::inet
+        `) as Array<{ n: number }>
+        expect(failedUnknown?.n).toBe(1)
+        // LOGIN_SUCCESS — terikat entitas_id = user ini.
+        const [success] = (await sql`
+          SELECT COUNT(*)::int AS n FROM audit_log
+          WHERE aksi = 'LOGIN_SUCCESS' AND entitas = 'auth' AND entitas_id = ${userId}::uuid
+        `) as Array<{ n: number }>
+        expect(success?.n).toBeGreaterThanOrEqual(1)
+      } finally {
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+        await sql`DELETE FROM login_attempts WHERE identifier = 'r5-tidak-ada@demo.pnj.ac.id'`
+      }
+    },
+  )
 })

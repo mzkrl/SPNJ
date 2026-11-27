@@ -37,8 +37,8 @@
 //   pengurus_ormawa / panitia_event (bukan admin_akademik / petugas_fasilitas
 //   / admin_org).
 // - login_attempts (migrasi 002) adalah wujud tabel throttle §2f; nama
-//   `login_throttle` di panduan tidak dipakai — kode backend (core/rate-limit.ts)
-//   memakai login_attempts.
+//   `login_throttle` di panduan tidak dipakai — kode backend
+//   (core/auth/session.ts, pgStore) memakai login_attempts.
 
 import { sql } from 'drizzle-orm'
 import {
@@ -286,16 +286,15 @@ export const auditLog = pgTable(
   'audit_log',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    // CATATAN: DDL kanonik memberi aktor_id FK -> users(id) ON DELETE RESTRICT,
-    // padahal panduan §2e butir 2 menghendaki audit_log TANPA FK (supaya seed
-    // reset yang me-TRUNCATE tidak menyentuh audit). Mirror ini mengikuti DDL
-    // kanonik; konfliknya dicatat untuk diputuskan koordinator (lihat laporan).
-    aktorId: uuid('aktor_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    // Putaran 5 (migrasi 014): aktor_id / entitas_id NULLABLE dan TANPA FK,
+    // sesuai kontrak panduan §2e butir 3 (UUID mentah, boleh NULL — supaya
+    // LOGIN_FAILED aktor-tak-dikenal dan SEED_RESET tetap bisa dicatat, dan
+    // seed-reset yang me-TRUNCATE tabel bisnis tidak menyentuh audit).
+    // Dulu: NOT NULL + FK -> users(id) (DDL kanonik) — melanggar kontrak.
+    aktorId: uuid('aktor_id'),
     aksi: varchar('aksi', { length: 100 }).notNull(),
     entitas: varchar('entitas', { length: 100 }).notNull(),
-    entitasId: uuid('entitas_id').notNull(),
+    entitasId: uuid('entitas_id'),
     modul: varchar('modul', { length: 10 }),
     sebelum: jsonb('sebelum'),
     sesudah: jsonb('sesudah'),
@@ -898,8 +897,12 @@ export const sessions = pgTable(
 )
 
 // login_attempts: throttle login di Postgres (panduan §2f — tabel throttle;
-// nama di migrasi 002 + core/rate-limit.ts: login_attempts).
-// identifier = `acct:<email-lowercase>` / `ip:<ip>`; 5x gagal -> kunci 15 menit.
+// nama di migrasi 002: login_attempts; satu-satunya penulisnya
+// core/auth/session.ts, pgStore — putaran 5 menghapus core/rate-limit.ts
+// + fungsi DB lib/rate-limit.ts).
+// identifier = email lowercase (BUKAN `acct:<email>` — prefix itu milik
+// fungsi DB lib/rate-limit.ts yang sudah dihapus); 5x gagal -> kunci
+// 15 menit; kunci kedaluwarsa -> hitungan mulai dari 1.
 // (users.failed_login_attempts + users.locked_until di skema kanonik adalah
 // penanda per-akun yang terpisah — keduanya dipakai bersama.)
 export const loginAttempts = pgTable('login_attempts', {

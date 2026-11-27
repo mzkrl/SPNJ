@@ -2,7 +2,7 @@
 // Implementasi kanonik pindah ke ../db/client.ts (panduan §1.1: src/db/ adalah
 // rumah client + schema) supaya hanya ada SATU pool postgres.js (maks. 5
 // koneksi, D-8). File ini hanya me-re-export agar import lama
-// (`from './db'` di core/auth.ts, core/rate-limit.ts, core/reservations.ts,
+// (`from './db'` di core/auth.ts, core/reservations.ts,
 // core/health.ts, core/seed.ts) tetap jalan tanpa diubah.
 // JANGAN membuat pool kedua di sini — dua pool = sampai 10 koneksi di VPS
 // yang swap-nya sudah tertekan.

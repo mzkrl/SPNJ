@@ -28,7 +28,7 @@ import { describe, expect, test } from 'bun:test'
 import { app } from '../app'
 import { pingDb, getSql } from '../core/db'
 import { PERMS } from '../core/auth'
-import { MAX_ATTEMPTS, LOCK_MINUTES, clearLoginFailures } from '../core/rate-limit'
+import { MAX_FAILED_LOGINS, LOCKOUT_MINUTES } from '../core/auth/service'
 import { createReservation } from '../core/reservations'
 import { sniff, uploadToMinio } from '../core/upload'
 import { AppError, mapPgError } from '../errors'
@@ -194,14 +194,17 @@ describe('3 — 5x login salah -> 429 (P1-01)', () => {
         expect(body.error.message).not.toMatch(/tidak terdaftar|tidak ditemukan/i)
       } finally {
         // Bersihkan agar identifier uji tidak terkunci 15 menit untuk run berikut.
-        await clearLoginFailures(email)
+        // (Putaran 5: core/rate-limit.ts dihapus — hapus langsung dari
+        // tabel login_attempts, sumber kebenaran lockout per identifier.)
+        const sql = getSql()
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
       }
     },
   )
 
-  test('kontrak lockout: MAX_ATTEMPTS 5, LOCK_MINUTES 15 (tanpa DB)', () => {
-    expect(MAX_ATTEMPTS).toBe(5)
-    expect(LOCK_MINUTES).toBe(15)
+  test('kontrak lockout: MAX_FAILED_LOGINS 5, LOCKOUT_MINUTES 15 (tanpa DB)', () => {
+    expect(MAX_FAILED_LOGINS).toBe(5)
+    expect(LOCKOUT_MINUTES).toBe(15)
   })
 })
 

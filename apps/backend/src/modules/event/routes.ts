@@ -114,6 +114,7 @@ import {
   Sertifikat,
 } from '../../lib/response-schemas'
 import { rateLimitedResponseBody } from '../../lib/error-responses'
+import { RATE_WINDOW_MAX_ENTRIES, createRateWindow } from '../../lib/rate-window'
 import * as eventService from './service'
 import type {
   Actor,
@@ -172,54 +173,14 @@ const SERTIFIKAT_READ_ROLES: readonly Role[] = ['mahasiswa', 'panitia_event', 's
 // Rate limit — fallback in-memory sampai spike S-4 (elysia-rate-limit) lolos.
 // Core yang menggantinya nanti; routes ini TIDAK menambah dependensi.
 // Batas: OpenAPI §5.4 — publik 60/menit/IP; presensi 30/menit per pengguna.
+// Implementasi di lib/rate-window.ts (putaran 5: dulu diduplikasi verbatim
+// di sini + modules/event/attendance.ts). Store ini milik modul ini sendiri.
 // ---------------------------------------------------------------------------
 
-interface RateWindow {
-  count: number
-  resetAt: number
-}
-
-const rateWindows = new Map<string, RateWindow>()
-
-/**
- * Batas keras entri jendela (temuan putaran 4): tanpa ini Map tumbuh tak
- * terbatas bila banyak kunci berbeda datang (satu entri per IP/user).
- * Saat penuh, entri TERLAMA di-evict dulu (Map menjaga urutan sisip) —
- * kunci lama itu hampir selalu sudah kedaluwarsa.
- */
-export const RATE_WINDOW_MAX_ENTRIES = 5000
-
-/** Jumlah entri jendela saat ini — hanya untuk test. */
-export function rateWindowEntryCount(): number {
-  return rateWindows.size
-}
+const { takeFromWindow, rateWindowEntryCount } = createRateWindow()
 
 /** Diekspor hanya untuk test (cap entri — lihat RATE_WINDOW_MAX_ENTRIES). */
-export function takeFromWindow(
-  key: string,
-  limit: number,
-  windowMs: number,
-): { allowed: boolean; retryAfterSec: number } {
-  const now = Date.now()
-  if (rateWindows.size > RATE_WINDOW_MAX_ENTRIES) {
-    for (const [k, w] of rateWindows) if (now >= w.resetAt) rateWindows.delete(k)
-  }
-  const w = rateWindows.get(key)
-  if (!w || now >= w.resetAt) {
-    while (rateWindows.size >= RATE_WINDOW_MAX_ENTRIES) {
-      const oldest = rateWindows.keys().next().value
-      if (oldest === undefined) break
-      rateWindows.delete(oldest)
-    }
-    rateWindows.set(key, { count: 1, resetAt: now + windowMs })
-    return { allowed: true, retryAfterSec: 0 }
-  }
-  if (w.count >= limit) {
-    return { allowed: false, retryAfterSec: Math.ceil((w.resetAt - now) / 1000) }
-  }
-  w.count += 1
-  return { allowed: true, retryAfterSec: 0 }
-}
+export { RATE_WINDOW_MAX_ENTRIES, rateWindowEntryCount, takeFromWindow }
 
 /** IP klien: CF-Connecting-IP > X-Real-IP > X-Forwarded-For pertama (spike S-4). */
 function clientIp(request: Request): string {

@@ -142,10 +142,23 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
     },
 
     async recordLoginFailure(userId: string): Promise<LoginFailureResult> {
+      // Putaran 5 — reset hitungan bila kunci LAMA sudah kedaluwarsa: tanpa
+      // cabang ini, 1 password salah setelah lockout kedaluwarsa langsung
+      // mengunci lagi 15 menit (lockout-DoS murah). Semantik CASE:
+      // - masih terkunci (locked_until > now()): hitungan + kunci TIDAK
+      //   berubah — percobaan gagal saat terkunci tidak memperpanjang kunci;
+      // - kunci sudah kedaluwarsa: hitungan mulai lagi dari 1, kunci dibersihkan;
+      // - belum pernah terkunci: +1, kunci bila mencapai MAX_FAILED_LOGINS.
+      // Semua ekspresi SET memakai nilai baris LAMA (aturan UPDATE Postgres).
       const rows = (await sql`
         UPDATE users
-        SET failed_login_attempts = failed_login_attempts + 1,
+        SET failed_login_attempts = CASE
+              WHEN locked_until > now() THEN failed_login_attempts
+              WHEN locked_until IS NOT NULL THEN 1
+              ELSE failed_login_attempts + 1 END,
             locked_until = CASE
+              WHEN locked_until > now() THEN locked_until
+              WHEN locked_until IS NOT NULL THEN NULL
               WHEN failed_login_attempts + 1 >= ${MAX_FAILED_LOGINS}
               THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval
               ELSE locked_until END,
@@ -159,10 +172,10 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
       return { justLocked: failed >= MAX_FAILED_LOGINS && !!lockedUntil, lockedUntil }
     },
 
-    // ---- Lockout per identifier (A-03) — SQL sama dengan core/rate-limit.ts
-    // (checkLoginLock/recordLoginFailure/clearLoginFailures), tapi memakai
-    // tag `sql` yang di-inject ke store ini (bukan getSql() global) supaya
-    // tetap bisa diuji dengan mock tag. Identifier = email lowercase.
+    // ---- Lockout per identifier (A-03) — SATU-SATUNYA implementasi lockout
+    // yang dipakai produksi (putaran 5: core/rate-limit.ts + fungsi DB di
+    // lib/rate-limit.ts dihapus — tiga implementasi paralel adalah dead code
+    // yang rawan drift). Identifier = email lowercase.
     async checkLoginLock(email: string): Promise<{ locked: boolean; retryAfterSec?: number }> {
       const rows = (await sql`
         SELECT ceil(extract(epoch FROM locked_until - now()))::int AS retry
@@ -174,12 +187,22 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
     },
 
     async recordLoginFailureByEmail(email: string): Promise<boolean> {
+      // Putaran 5 — semantik SAMA dengan recordLoginFailure di atas: kunci
+      // kedaluwarsa -> hitungan mulai dari 1 (bukan langsung kunci lagi);
+      // masih terkunci -> hitungan + kunci tidak berubah (tidak diperpanjang).
       const rows = (await sql`
         INSERT INTO login_attempts (identifier, failed_count) VALUES (${email}, 1)
         ON CONFLICT (identifier) DO UPDATE SET
-          failed_count = login_attempts.failed_count + 1,
-          locked_until = CASE WHEN login_attempts.failed_count + 1 >= ${MAX_FAILED_LOGINS}
-                              THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval END
+          failed_count = CASE
+            WHEN login_attempts.locked_until > now() THEN login_attempts.failed_count
+            WHEN login_attempts.locked_until IS NOT NULL THEN 1
+            ELSE login_attempts.failed_count + 1 END,
+          locked_until = CASE
+            WHEN login_attempts.locked_until > now() THEN login_attempts.locked_until
+            WHEN login_attempts.locked_until IS NOT NULL THEN NULL
+            WHEN login_attempts.failed_count + 1 >= ${MAX_FAILED_LOGINS}
+            THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval
+            ELSE NULL END
         RETURNING locked_until
       `) as Record<string, unknown>[]
       return rows[0]?.locked_until != null
