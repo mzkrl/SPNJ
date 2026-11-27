@@ -7,9 +7,14 @@
 // Pyodide yang dimuat malas dari CDN (lihat CodeRunner.ts). Bahasa lain
 // (java/c/cpp/sql) tetap TANPA eksekusi otomatis — dosen menilai manual.
 // "Jalankan" hanya untuk mencoba kode; pengumpulan tetap jalur lama.
-// Tombolnya tampil di semua tempat kode ditampilkan (editor, pengumpulan
-// yang sudah dinilai, dan tiap pengumpulan di tampilan dosen) — menjalankan
-// kode TIDAK mengubah pengumpulan.
+// Tombolnya tampil di editor dan di pengumpulan milik sendiri yang sudah
+// dinilai — menjalankan kode TIDAK mengubah pengumpulan.
+// KEAMANAN (audit 27 Nov 2026): tombol SENGAJA tidak ada di tampilan dosen.
+// Worker jalan di origin yang sama dengan halaman, jadi kode yang dijalankan
+// bisa memanggil API dengan sesi yang sedang login. Kalau dosen menjalankan
+// kode mahasiswa, kode itu berjalan dengan sesi dosen — itu celah eksekusi
+// kode lintas pengguna. Dosen menilai dengan membaca kode, bukan menjalankannya.
+// Perbaikan yang benar (sandbox iframe origin-null) masuk Phase 2.
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -305,7 +310,6 @@ export default function Lab() {
                   </div>
                   {p.komentar_dosen ? <p className="mt-1 text-sm text-gray-700">Komentar: {p.komentar_dosen}</p> : null}
                   <pre className="mt-2 overflow-x-auto rounded-md bg-gray-900 p-3 font-mono text-xs text-gray-100">{p.kode}</pre>
-                  <JalankanKode kode={p.kode} bahasa={lab.bahasa} />
                   {p.status === 'dikumpulkan' ? <FormNilai pengumpulan={p} onSelesai={load} /> : null}
                 </li>
               ))}
