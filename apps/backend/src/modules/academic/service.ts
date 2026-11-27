@@ -366,12 +366,19 @@ async function dosenTeaches(db: Sql | TransactionSql, dosenId: string, kelasId: 
   return !!r
 }
 
-/** Scope kelas: kembalikan baris kelas bila aktor boleh melihatnya, else 403. */
+/** Scope kelas: kembalikan baris kelas bila aktor boleh melihatnya, else 403.
+ * `jadwalPublik` (T1, 28 Nov 2026): bila true, jadwal kuliah per kelas
+ * adalah informasi publik kampus (dipajang; tanpa nama mahasiswa) — peran
+ * TANPA kelas (pengelola_fasilitas, pengurus_ormawa, panitia_event) boleh
+ * membaca jadwal kelas yang diminta eksplisit. HANYA dipakai jalur
+ * TERFILTER A01 (kelas_id diberikan); tanpa filter mereka tetap `[]`
+ * (resolveKelasIdsForList), dan A11/listTugas TIDAK memakai flag ini. */
 async function assertKelasVisible(
   db: Sql | TransactionSql,
   ctx: ActorCtx,
   actor: AcademicActor,
   kelasId: string,
+  opts?: { jadwalPublik?: boolean },
 ): Promise<KelasRow> {
   const kelas = await getKelasOr404(db, kelasId)
   if (actor.role === 'super_admin' || actor.role === 'admin_jurusan') return kelas // D10
@@ -386,6 +393,16 @@ async function assertKelasVisible(
     if (await dosenTeaches(db, ctx.dosen.id, kelasId)) return kelas
     // IDOR (A11): dosen bukan wali/bukan pengampu kelas itu -> 404.
     throw notFound('Kelas')
+  }
+  // T1: jalur terfilter = baca publik — kelas ADA (getKelasOr404 di atas
+  // sudah 404 bila tidak ada); kelas TIDAK ADA tetap 404, bukan 200 [].
+  if (
+    opts?.jadwalPublik &&
+    (actor.role === 'pengelola_fasilitas' ||
+      actor.role === 'pengurus_ormawa' ||
+      actor.role === 'panitia_event')
+  ) {
+    return kelas
   }
   throw forbidden()
 }
@@ -589,6 +606,13 @@ export interface ListJadwalInput {
   hari?: string
   dari?: string
   sampai?: string
+  /**
+   * T1 (28 Nov 2026): true HANYA bila `kelas_id` diberikan eksplisit
+   * (jalur terfilter A01) — jadwal kelas itu dibaca publik untuk semua
+   * peran terautentikasi. Tanpa flag ini, peran tanpa kelas tetap 403
+   * di assertKelasVisible (yang di adapter jadi 404).
+   */
+  jadwalPublik?: boolean
 }
 
 export interface JadwalPolaItem {
@@ -644,7 +668,7 @@ export async function listJadwal(db: Sql, actor: AcademicActor, input: ListJadwa
     sampai = sampai ?? addDays(mondayOf(t), 5)
   }
   const ctx = await resolveCtx(db, actor)
-  const kelas = await assertKelasVisible(db, ctx, actor, kelasId)
+  const kelas = await assertKelasVisible(db, ctx, actor, kelasId, { jadwalPublik: input.jadwalPublik })
 
   const polaRows = await db<
     {
@@ -2112,6 +2136,9 @@ function toSnakeKelasDetail(d: KelasDetail) {
 
 async function resolveKelasIdsForList(ctx: AcademicContext, explicitKelasId?: string): Promise<string[]> {
   const db = getSql()
+  // T1 (28 Nov 2026): kelas_id eksplisit = jalur TERFILTER — jadwal kelas
+  // itu dibaca publik untuk semua peran terautentikasi (flag jadwalPublik
+  // di listJadwal inti); tanpa filter, peran tanpa kelas tetap [] (di bawah).
   if (explicitKelasId) return [explicitKelasId]
   const actor = toActor(ctx)
   const resolved = await resolveCtx(db, actor)
@@ -2219,7 +2246,9 @@ export const academicService = {
     const all: JadwalPolaItem[] = []
     for (const kelasId of kelasIds) {
       try {
-        const r = await listJadwal(db, actor, { kelasId, hari: q.hari, dari: q.dari, sampai: q.sampai })
+        // T1: kelas_id diberikan = jalur terfilter = baca publik
+        // (jadwalPublik) — PF/PO/PE mendapat jadwal kelas itu, bukan 404.
+        const r = await listJadwal(db, actor, { kelasId, hari: q.hari, dari: q.dari, sampai: q.sampai, jadwalPublik: q.kelas_id !== undefined })
         all.push(...r.data.pola)
       } catch (e) {
         // A01: kelas di luar lingkup -> 404 (bukan 403) — kontrak test.

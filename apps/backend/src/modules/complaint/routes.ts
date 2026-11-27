@@ -476,7 +476,7 @@ export function createComplaintRoutes(service: ComplaintService) {
           .onBeforeHandle(({ activeRole, status }) => {
             if (activeRole !== 'admin_jurusan' && activeRole !== 'super_admin') {
               return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan yang boleh melihat analitik laporan' },
+                error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan dan Super Admin yang boleh melihat analitik laporan' },
               })
             }
           })

@@ -1009,11 +1009,14 @@ describe('C106 GET /api/v1/laporan/analitik — analitik sederhana', () => {
     expectErrorShape(body)
   })
 
-  test('mahasiswa -> 403 (C106 hanya Admin Jurusan)', async () => {
+  test('mahasiswa -> 403 (C106 hanya Admin Jurusan + Super Admin)', async () => {
     const h = await authHeaders('mahasiswa')
     const { status, body } = await call('GET', ANALITIK, { headers: h })
     expect(status).toBe(403)
     expectErrorShape(body, 'FORBIDDEN')
+    // Pesan harus menyebut KEDUA peran yang boleh (kosmetik, 28 Nov 2026):
+    // super_admin juga boleh melihat analitik (200), bukan hanya admin.
+    expect(body?.error?.message).toBe('Hanya Admin Jurusan dan Super Admin yang boleh melihat analitik laporan')
   })
 
   // RBAC FIX 28 Nov 2026: super_admin kini boleh melihat analitik (matriks `*`).

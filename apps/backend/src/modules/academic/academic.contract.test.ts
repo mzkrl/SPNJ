@@ -227,6 +227,20 @@ async function adminJadwalLainDari(dosenItem: any): Promise<any> {
   return other
 }
 
+/**
+ * T1 (28 Nov 2026): kelas_id yang punya jadwal, di-resolve dinamis dari
+ * A01 admin — untuk uji jalur TERFILTER: PF/PO/PE meminta kelas_id
+ * eksplisit dan harus mendapat jadwal kelas itu (200), bukan 404.
+ */
+async function kelasIdDenganJadwal(): Promise<string> {
+  const r = await call('GET', '/api/v1/academic/jadwal-kuliah?per_page=100', { role: 'admin' })
+  assertRouteExists(r.json, 'A01 (admin)')
+  if (r.status !== 200) throw new Error(`FIXTURE BELUM DIISI: A01 sebagai admin -> ${r.status}`)
+  const items = (r.json!.data as any[]) ?? []
+  if (items.length === 0) throw new Error('FIXTURE BELUM DIISI: tidak ada jadwal (seed 12 jadwal belum dimuat)')
+  return items[0].kelas_id as string
+}
+
 async function dosenTugas(): Promise<any> {
   const r = await call('GET', '/api/v1/academic/tugas?per_page=100', { role: 'dosen' })
   assertRouteExists(r.json, 'A05 (dosen)')
@@ -310,6 +324,66 @@ describe('A01 GET /api/v1/academic/jadwal-kuliah', () => {
     assertRouteExists(r.json, 'A01')
     expect(r.status).toBe(200)
     expect(expectList(r.json)).toEqual([])
+  })
+
+  // T1 (28 Nov 2026): jalur TERFILTER (kelas_id diberikan) = baca publik —
+  // jadwal kuliah per kelas adalah informasi publik kampus (dipajang; tanpa
+  // nama mahasiswa). PF/PO/PE mendapat jadwal kelas itu (200), bukan 404
+  // 'Kelas tidak ditemukan'. Tanpa filter mereka tetap 200 [] (tiga test
+  // di atas); mahasiswa kelas lain tetap 404 (test di bawah).
+  test('pengelola fasilitas meminta jadwal TERFILTER kelas_id -> 200 + jadwal kelas itu', async () => {
+    const kelasId = await kelasIdDenganJadwal()
+    const r = await call('GET', `/api/v1/academic/jadwal-kuliah?kelas_id=${kelasId}`, { role: 'pengelola' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    for (const j of items) expect(j.kelas_id).toBe(kelasId)
+  })
+
+  test('pengurus ormawa meminta jadwal TERFILTER kelas_id -> 200 + jadwal kelas itu', async () => {
+    const kelasId = await kelasIdDenganJadwal()
+    const r = await call('GET', `/api/v1/academic/jadwal-kuliah?kelas_id=${kelasId}`, { role: 'pengurus' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    for (const j of items) expect(j.kelas_id).toBe(kelasId)
+  })
+
+  test('panitia event meminta jadwal TERFILTER kelas_id -> 200 + jadwal kelas itu', async () => {
+    const kelasId = await kelasIdDenganJadwal()
+    const r = await call('GET', `/api/v1/academic/jadwal-kuliah?kelas_id=${kelasId}`, { role: 'panitia' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    for (const j of items) expect(j.kelas_id).toBe(kelasId)
+  })
+
+  test('pengelola fasilitas meminta jadwal TERFILTER via path kanonik -> 200', async () => {
+    const kelasId = await kelasIdDenganJadwal()
+    const r = await call('GET', `/api/v1/jadwal-kuliah?kelas_id=${kelasId}`, { role: 'pengelola' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    for (const j of items) expect(j.kelas_id).toBe(kelasId)
+  })
+
+  test('pengelola fasilitas meminta kelas_id yang tidak ada -> 404 (kelas memang tidak ada)', async () => {
+    const r = await call('GET', `/api/v1/academic/jadwal-kuliah?kelas_id=${NIL_UUID}`, { role: 'pengelola' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(404)
+    expectError(r.json, 'NOT_FOUND')
+  })
+
+  test('tanpa token + kelas_id terfilter -> 401 UNAUTHORIZED', async () => {
+    const kelasId = await kelasIdDenganJadwal()
+    const r = await call('GET', `/api/v1/academic/jadwal-kuliah?kelas_id=${kelasId}`)
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(401)
+    expectError(r.json, 'UNAUTHORIZED')
   })
 
   test('tanpa token -> 401 UNAUTHORIZED', async () => {
