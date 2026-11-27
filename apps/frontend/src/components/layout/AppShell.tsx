@@ -28,6 +28,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MonitorPlay,
   School,
   Sparkles,
   User,
@@ -60,6 +61,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.library, label: 'Perpustakaan', icon: <BookOpen aria-hidden /> },
   { to: ROUTES.academia, label: 'Academia', icon: <School aria-hidden /> },
   { to: ROUTES.repository, label: 'Repositori', icon: <Archive aria-hidden /> },
+  { to: ROUTES.elearning, label: 'E-Learning', icon: <MonitorPlay aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
 ]
 
@@ -86,6 +88,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/akademia/edom': 'EDOM',
   '/akademia/wisuda': 'Wisuda',
   [ROUTES.repository]: 'Repositori',
+  [ROUTES.elearning]: 'E-Learning',
   '/repository/unggah': 'Unggah Karya',
   [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
@@ -98,6 +101,7 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/attend')) return 'Presensi'
   if (pathname.startsWith('/akademia/')) return 'Academia'
   if (pathname.startsWith('/repository/')) return 'Detail Karya'
+  if (pathname.startsWith('/elearning/')) return 'E-Learning'
   return 'SuperPNJ'
 }
 

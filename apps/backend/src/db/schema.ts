@@ -5,7 +5,9 @@
 // + db/migrations/005-library.sql (buku, peminjaman_buku, usulan_buku).
 // + db/migrations/006-academia.sql (presensi, nilai, edom, wisuda).
 // + db/migrations/007-repository.sql (karya_ilmiah).
-// Total 41 tabel.
+// + db/migrations/008-elearning.sql (kursus, materi_kursus, kuis, soal_kuis,
+//   percobaan_kuis, lab, pengumpulan_lab).
+// Total 48 tabel.
 //
 // YANG TIDAK BISA DI-MIRROR DI DRIZZLE (tetap hidup di SQL migrasi):
 // - EXCLUDE USING gist di room_reservations (D-5 / panduan §2j butir 2–3):
@@ -1120,5 +1122,155 @@ export const karyaIlmiah = pgTable(
     index('idx_karya_prodi_tahun').on(t.prodi, t.tahun),
     index('idx_karya_status').on(t.status),
     index('idx_karya_penulis_status').on(t.penulisId, t.status),
+  ],
+)
+
+// ==================== MODUL I — E-Learning ====================
+// Mirror migrasi 008-elearning.sql (kursus, materi_kursus, kuis, soal_kuis,
+// percobaan_kuis, lab, pengumpulan_lab).
+
+export const kursusStatusEnum = pgEnum('kursus_status_enum', ['aktif', 'arsip'])
+export const materiTipeEnum = pgEnum('materi_tipe_enum', ['teks', 'tautan', 'file', 'video'])
+export const kuisStatusEnum = pgEnum('kuis_status_enum', ['draft', 'dibuka', 'ditutup'])
+export const percobaanStatusEnum = pgEnum('percobaan_status_enum', ['berlangsung', 'selesai'])
+export const pengumpulanStatusEnum = pgEnum('pengumpulan_status_enum', ['dikumpulkan', 'dinilai'])
+
+export const kursus = pgTable(
+  'kursus',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    mataKuliahId: uuid('mata_kuliah_id')
+      .notNull()
+      .references(() => mataKuliah.id, { onDelete: 'restrict' }),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    deskripsi: text('deskripsi'),
+    dosenId: uuid('dosen_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    status: kursusStatusEnum('status').notNull().default('aktif'),
+    ...auditCols,
+  },
+  (t) => [index('idx_kursus_dosen').on(t.dosenId, t.status)],
+)
+
+export const materiKursus = pgTable(
+  'materi_kursus',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kursusId: uuid('kursus_id')
+      .notNull()
+      .references(() => kursus.id, { onDelete: 'restrict' }),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    tipe: materiTipeEnum('tipe').notNull(),
+    isi: text('isi').notNull(),
+    urutan: integer('urutan').notNull().default(0),
+    ...auditCols,
+  },
+  (t) => [index('idx_materi_kursus').on(t.kursusId, t.urutan)],
+)
+
+export const kuis = pgTable(
+  'kuis',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kursusId: uuid('kursus_id')
+      .notNull()
+      .references(() => kursus.id, { onDelete: 'restrict' }),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    deskripsi: text('deskripsi'),
+    durasiMenit: integer('durasi_menit'),
+    dibukaAt: timestamp('dibuka_at', { withTimezone: true }),
+    ditutupAt: timestamp('ditutup_at', { withTimezone: true }),
+    status: kuisStatusEnum('status').notNull().default('draft'),
+    ...auditCols,
+  },
+  (t) => [index('idx_kuis_kursus').on(t.kursusId, t.status)],
+)
+
+export const soalKuis = pgTable(
+  'soal_kuis',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kuisId: uuid('kuis_id')
+      .notNull()
+      .references(() => kuis.id, { onDelete: 'restrict' }),
+    pertanyaan: text('pertanyaan').notNull(),
+    opsiA: text('opsi_a').notNull(),
+    opsiB: text('opsi_b').notNull(),
+    opsiC: text('opsi_c').notNull(),
+    opsiD: text('opsi_d').notNull(),
+    kunci: varchar('kunci', { length: 1 }).notNull(),
+    bobot: integer('bobot').notNull().default(1),
+    urutan: integer('urutan').notNull().default(0),
+    ...auditCols,
+  },
+  (t) => [
+    check('soal_kunci_chk', sql`${t.kunci} IN ('A', 'B', 'C', 'D')`),
+    check('soal_bobot_chk', sql`${t.bobot} > 0`),
+    index('idx_soal_kuis').on(t.kuisId, t.urutan),
+  ],
+)
+
+export const percobaanKuis = pgTable(
+  'percobaan_kuis',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kuisId: uuid('kuis_id')
+      .notNull()
+      .references(() => kuis.id, { onDelete: 'restrict' }),
+    mahasiswaId: uuid('mahasiswa_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    jawaban: jsonb('jawaban').notNull().default({}),
+    nilai: numeric('nilai', { precision: 5, scale: 2 }),
+    status: percobaanStatusEnum('status').notNull().default('berlangsung'),
+    dimulaiAt: timestamp('dimulai_at', { withTimezone: true }).notNull().defaultNow(),
+    selesaiAt: timestamp('selesai_at', { withTimezone: true }),
+    ...auditCols,
+  },
+  (t) => [
+    uniqueIndex('uq_percobaan_kuis_mahasiswa').on(t.kuisId, t.mahasiswaId),
+    index('idx_percobaan_mahasiswa').on(t.mahasiswaId),
+  ],
+)
+
+export const lab = pgTable(
+  'lab',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kursusId: uuid('kursus_id')
+      .notNull()
+      .references(() => kursus.id, { onDelete: 'restrict' }),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    deskripsi: text('deskripsi'),
+    bahasa: varchar('bahasa', { length: 50 }).notNull(),
+    deadline: timestamp('deadline', { withTimezone: true }),
+    ...auditCols,
+  },
+  (t) => [index('idx_lab_kursus').on(t.kursusId)],
+)
+
+export const pengumpulanLab = pgTable(
+  'pengumpulan_lab',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    labId: uuid('lab_id')
+      .notNull()
+      .references(() => lab.id, { onDelete: 'restrict' }),
+    mahasiswaId: uuid('mahasiswa_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    kode: text('kode').notNull(),
+    status: pengumpulanStatusEnum('status').notNull().default('dikumpulkan'),
+    nilai: numeric('nilai', { precision: 5, scale: 2 }),
+    komentarDosen: text('komentar_dosen'),
+    dinilaiOleh: uuid('dinilai_oleh').references(() => users.id, { onDelete: 'restrict' }),
+    ...auditCols,
+  },
+  (t) => [
+    check('pengumpulan_nilai_chk', sql`${t.nilai} IS NULL OR (${t.nilai} >= 0 AND ${t.nilai} <= 100)`),
+    uniqueIndex('uq_pengumpulan_lab_mahasiswa').on(t.labId, t.mahasiswaId),
+    index('idx_pengumpulan_lab').on(t.labId, t.status),
+    index('idx_pengumpulan_mahasiswa').on(t.mahasiswaId),
   ],
 )

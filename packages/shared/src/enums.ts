@@ -140,6 +140,22 @@ export type KaryaJenis = (typeof KARYA_JENIS)[number]
 export const KARYA_STATUS = ['diajukan', 'disetujui', 'ditolak', 'dipublikasikan'] as const
 export type KaryaStatus = (typeof KARYA_STATUS)[number]
 
+// --- Modul I — E-Learning --------------------------------------------------
+export const KURSUS_STATUS = ['aktif', 'arsip'] as const
+export type KursusStatus = (typeof KURSUS_STATUS)[number]
+
+export const MATERI_TIPE = ['teks', 'tautan', 'file', 'video'] as const
+export type MateriTipe = (typeof MATERI_TIPE)[number]
+
+export const KUIS_STATUS = ['draft', 'dibuka', 'ditutup'] as const
+export type KuisStatus = (typeof KUIS_STATUS)[number]
+
+export const PERCOBAAN_STATUS = ['berlangsung', 'selesai'] as const
+export type PercobaanStatus = (typeof PERCOBAAN_STATUS)[number]
+
+export const PENGUMPULAN_STATUS = ['dikumpulkan', 'dinilai'] as const
+export type PengumpulanStatus = (typeof PENGUMPULAN_STATUS)[number]
+
 // --- Core: notifikasi ------------------------------------------------------
 export const NOTIFIKASI_TIPE = ['jadwal', 'tugas', 'peminjaman', 'laporan', 'proker', 'event', 'pengumuman', 'sistem'] as const
 export type NotifikasiTipe = (typeof NOTIFIKASI_TIPE)[number]

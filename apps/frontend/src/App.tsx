@@ -23,6 +23,7 @@ import { facilityRoutes } from '@/routes/facility/facilityRoutes'
 import { libraryRoutes } from '@/routes/library/libraryRoutes'
 import { academiaRoutes } from '@/routes/academia/academiaRoutes'
 import { repositoryRoutes } from '@/routes/repository/repositoryRoutes'
+import { elearningRoutes } from '@/routes/elearning/elearningRoutes'
 
 const Login = lazy(() => import('@/routes/Login'))
 const Dashboard = lazy(() => import('@/routes/Dashboard'))
@@ -153,6 +154,7 @@ export default function App() {
                 {libraryRoutes}
                 {academiaRoutes}
                 {repositoryRoutes}
+                {elearningRoutes}
 
                 {/* Direktori Layanan (Core) */}
                 <Route path={ROUTES.directory} element={<Directory />} />

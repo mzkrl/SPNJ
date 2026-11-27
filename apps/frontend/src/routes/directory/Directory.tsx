@@ -23,6 +23,7 @@ const MODUL_ROUTE: Record<string, string> = {
   Perpustakaan: ROUTES.library,
   Academia: ROUTES.academiaNilai,
   Repositori: ROUTES.repository,
+  'E-Learning': ROUTES.elearning,
   Core: ROUTES.dashboard,
 }
 

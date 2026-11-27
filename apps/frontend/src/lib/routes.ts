@@ -82,6 +82,11 @@ export const ROUTES = {
   repository: '/repository',
   repositoryUnggah: '/repository/unggah',
   repositoryDetail: '/repository/:id',
+  // Modul I — E-Learning
+  elearning: '/elearning',
+  elearningKursus: '/elearning/kursus/:id',
+  elearningKuis: '/elearning/kuis/:id',
+  elearningLab: '/elearning/lab/:id',
   // Direktori layanan (Core)
   directory: '/layanan',
 } as const
@@ -123,3 +128,6 @@ export const libraryDetail = (id: string): string => route(ROUTES.libraryDetail,
 export const perpustakaanDetail = (id: string): string =>
   route(ROUTES.perpustakaanDetail, { id })
 export const repositoryDetail = (id: string): string => route(ROUTES.repositoryDetail, { id })
+export const elearningKursus = (id: string): string => route(ROUTES.elearningKursus, { id })
+export const elearningKuis = (id: string): string => route(ROUTES.elearningKuis, { id })
+export const elearningLab = (id: string): string => route(ROUTES.elearningLab, { id })

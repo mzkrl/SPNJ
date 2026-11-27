@@ -130,6 +130,7 @@ const AUDIT_ROLES = [
  *   USULAN_BUKU_DIPUTUSKAN (PATCH /perpustakaan/usulan/{id}).
  * - Academia G: PRESENSI_DICATAT, NILAI_DIINPUT, WISUDA_DIPUTUSKAN.
  * - Repository H: KARYA_DIUNGGAH, KARYA_DIKURASI.
+ * - E-Learning I: KUIS_DIBUAT, KUIS_DIJAWAB, LAB_DINILAI.
  * - Upload (G-01): FILE_UPLOADED — dicatat dalam transaksi yang sama
  *   dengan INSERT baris file/dokumentasi (bukan setelah upload ke MinIO).
  * - Admin S01: SEED_RESET — dicatat dalam transaksi reset itu sendiri
@@ -187,6 +188,9 @@ export const AUDIT_ACTIONS = [
   'WISUDA_DIPUTUSKAN',
   'KARYA_DIUNGGAH',
   'KARYA_DIKURASI',
+  'KUIS_DIBUAT',
+  'KUIS_DIJAWAB',
+  'LAB_DINILAI',
   'QR_TOKEN_CREATED',
   'QR_TOKEN_ROTATED',
   'QR_TOKEN_REVOKED',
@@ -224,6 +228,9 @@ export const AUDIT_ENTITIES = [
   'edom',
   'wisuda',
   'karya_ilmiah',
+  'kuis',
+  'percobaan_kuis',
+  'pengumpulan_lab',
   'file',
   'system',
 ] as const
@@ -325,6 +332,10 @@ export function modulForEntity(entity: AuditEntity): string {
       return 'academia'
     case 'karya_ilmiah':
       return 'repository'
+    case 'kuis':
+    case 'percobaan_kuis':
+    case 'pengumpulan_lab':
+      return 'elearning'
     default:
       return 'core'
   }

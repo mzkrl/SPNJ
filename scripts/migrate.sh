@@ -3,7 +3,7 @@
 # Dijalankan DI VPS (atau laptop dengan tunnel SSH — JANGAN dari internet).
 # Urutan: 001 skema kanonik (29 tabel) -> 002 reservasi/sessions ->
 # 003 login-throttle -> 004 idempotency_keys -> 005 library -> 006 academia ->
-# 007 repository -> seed demo.
+# 007 repository -> 008 elearning -> seed demo.
 # MIGRATION_DATABASE_URL = role superpnj_owner (migrasi saja).
 # DATABASE_URL = role superpnj_app (runtime). Keduanya dari .env (JANGAN commit).
 set -euo pipefail
@@ -27,13 +27,15 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/004-idempoten
 echo "== 5/8 migrasi 005 (library: buku + peminjaman_buku + usulan_buku) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/005-library.sql
 
-echo "== 6/8 migrasi 006 (academia: presensi + nilai + edom + wisuda) =="
+echo "== 6/9 migrasi 006 (academia: presensi + nilai + edom + wisuda) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/006-academia.sql
 
-echo "== 7/8 migrasi 007 (repository: karya_ilmiah) =="
+echo "== 7/9 migrasi 007 (repository: karya_ilmiah) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/007-repository.sql
+echo "== 8/9 migrasi 008 (elearning: kursus + materi_kursus + kuis + soal_kuis + percobaan_kuis + lab + pengumpulan_lab) =="
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/008-elearning.sql
 
-echo "== 8/8 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
+echo "== 9/9 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
 ./scripts/seed.sh
 
 echo "== Verifikasi =="

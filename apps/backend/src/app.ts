@@ -29,6 +29,7 @@ import { eventModule } from './modules/event'
 import { libraryModule } from './modules/library'
 import { academiaModule } from './modules/academia'
 import { repositoryModule } from './modules/repository'
+import { elearningModule } from './modules/elearning'
 import { AppError } from './errors'
 
 /** Header CORS untuk satu Origin (bila di allowlist) — dipakai onRequest dan onParse. */
@@ -252,6 +253,7 @@ export const app = new Elysia()
   .use(libraryModule)
   .use(academiaModule)
   .use(repositoryModule)
+  .use(elearningModule)
   // Auth routes (login/logout/me/switch-role) — DITEMUKAN HILANG saat
   // rekonsiliasi 25 Nov 2026: `authRoutes` tidak pernah .use() di app.ts
   // (komentar di core/auth/index.ts bilang "Dipasang di app.ts" — tidak
