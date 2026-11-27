@@ -210,8 +210,7 @@ export default function ProposalForm() {
               </div>
             ) : (
               <p className="mt-4 text-sm text-slate-500">
-                Riwayat lengkap (siapa + kapan memutuskan) tampil di sini bila backend mengirimkannya (D08
-                `riwayat`); sementara itu timeline di atas diturunkan dari status berjalan.
+                Riwayat lengkap akan tampil di sini bila sudah tersedia; sementara itu timeline di atas diturunkan dari status berjalan.
               </p>
             )}
           </section>

@@ -185,7 +185,7 @@ export default function OrganizationDetail() {
                       {(a.nama ?? '?').slice(0, 1).toUpperCase()}
                     </span>
                     <div>
-                      <p className="font-medium text-slate-900">{a.nama ?? a.mahasiswa_id}</p>
+                      <p className="font-medium text-slate-900">{a.nama ?? 'Nama belum tersedia'}</p>
                       <p className="text-sm text-slate-600">
                         {a.jabatan} • Periode {a.periode}
                       </p>
@@ -301,7 +301,7 @@ export default function OrganizationDetail() {
                         </span>
                         <div>
                           <p className="font-medium text-slate-900">
-                            {a.nama ?? a.mahasiswa_id}
+                            {a.nama ?? 'Nama belum tersedia'}
                             {a.nim ? <span className="ml-2 text-sm font-normal text-slate-500">{a.nim}</span> : null}
                           </p>
                           <p className="text-sm text-slate-600">

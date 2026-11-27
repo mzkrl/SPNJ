@@ -231,8 +231,8 @@ export default function UbahJadwalPage() {
           </p>
           <p className="mt-2 text-base text-slate-900">
             {saved.mata_kuliah_nama ?? jadwal.mata_kuliah_nama ?? 'Mata kuliah'} — {saved.hari},{' '}
-            {formatJamRange(saved.jam_mulai, saved.jam_selesai)} WIB di {saved.ruangan_nama ?? saved.ruangan_id}.
-            Mahasiswa kelas {saved.kelas_nama ?? saved.kelas_id} diberi tahu lewat notifikasi,
+            {formatJamRange(saved.jam_mulai, saved.jam_selesai)} WIB di {saved.ruangan_nama ?? 'Ruangan belum tersedia'}.
+            Mahasiswa kelas {saved.kelas_nama ?? 'Kelas belum tersedia'} diberi tahu lewat notifikasi,
             beserta alasan perubahannya.
           </p>
           <p className="mt-2 text-base text-slate-700">
@@ -263,9 +263,9 @@ export default function UbahJadwalPage() {
       </Link>
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Ubah jadwal satu pertemuan</h1>
       <p className="mt-1 text-base text-slate-700">
-        {jadwal.mata_kuliah_nama ?? jadwal.mata_kuliah_id} · {jadwal.kelas_nama ?? jadwal.kelas_id} ·{' '}
+        {jadwal.mata_kuliah_nama ?? 'Mata kuliah belum tersedia'} · {jadwal.kelas_nama ?? 'Kelas belum tersedia'} ·{' '}
         {jadwal.hari}, {formatJamRange(jadwal.jam_mulai, jadwal.jam_selesai)} WIB ·{' '}
-        {jadwal.ruangan_nama ?? jadwal.ruangan_id} · <StatusBadge status={jadwal.status} />
+        {jadwal.ruangan_nama ?? 'Ruangan belum tersedia'} · <StatusBadge status={jadwal.status} />
       </p>
 
       <form onSubmit={handleSubmit} noValidate className={`${cardCls} mt-4 space-y-4`}>

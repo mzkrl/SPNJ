@@ -191,9 +191,9 @@ export default function DetailFasilitas() {
 
       {isPengelola ? (
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4" aria-label="Atur perawatan">
-          <h2 className="text-lg font-semibold">Atur perawatan (B-06)</h2>
+          <h2 className="text-lg font-semibold">Atur perawatan</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Slot perawatan memblokir kalender seperti jadwal kuliah. Peminjaman yang disetujui dan tumpang tindih akan diperingatkan server.
+            Slot perawatan memblokir kalender seperti jadwal kuliah. Peminjaman yang disetujui dan tumpang tindih akan muncul peringatan.
           </p>
           {maintOk ? <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-emerald-800">{maintOk}</p> : null}
           {maintError ? <div className="mt-3"><ErrorAlert error={maintError} /></div> : null}
@@ -217,7 +217,7 @@ export default function DetailFasilitas() {
 
       {isPengelola || isAdmin ? (
         <section className="mt-8" aria-label="Riwayat pemakaian">
-          <h2 className="text-lg font-semibold">Riwayat pemakaian (B-07)</h2>
+          <h2 className="text-lg font-semibold">Riwayat pemakaian</h2>
           {riwayat.length === 0 ? (
             <p className="mt-2 text-slate-600">Belum ada riwayat pemakaian untuk fasilitas ini.</p>
           ) : (

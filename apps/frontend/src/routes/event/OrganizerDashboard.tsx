@@ -219,7 +219,7 @@ export default function OrganizerDashboard() {
             )}
             <p className="mt-3 text-sm text-slate-500">Nama peserta ditampilkan tanpa NIM/email di layar ini.</p>
           </section>
-          <p className="mt-4 text-base text-slate-500">Catatan: {REGISTRASI_STATUS_LABEL.terdaftar} + {REGISTRASI_STATUS_LABEL.hadir} = kursi terisi; waiting list naik otomatis bila ada pembatalan.</p>
+          <p className="mt-4 text-base text-slate-500">Catatan: {REGISTRASI_STATUS_LABEL.terdaftar} + {REGISTRASI_STATUS_LABEL.hadir} = kursi terisi; Daftar tunggu naik otomatis bila ada pembatalan.</p>
         </>
       ) : null}
     </main>

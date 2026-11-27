@@ -18,8 +18,18 @@ interface HealthBody {
   [key: string]: unknown
 }
 
+const COMPONENT_LABELS: Record<string, string> = {
+  db: 'Basis data',
+  minio: 'Penyimpanan berkas',
+}
+
+function componentLabel(name: string): string {
+  return COMPONENT_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1)
+}
+
 function StatusRow({ name, value }: { name: string; value: string }) {
-  const ok = /ok|healthy|up|ready/i.test(value)
+  const ok = /ok|healthy|up|ready|berjalan normal/i.test(value)
+  const display = value.toLowerCase() === 'ok' ? 'Berjalan normal' : value
   return (
     <li className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
       <span className="font-medium">{name}</span>
@@ -28,7 +38,7 @@ function StatusRow({ name, value }: { name: string; value: string }) {
           ok ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
         }`}
       >
-        {value}
+        {display}
       </span>
     </li>
   )
@@ -87,7 +97,7 @@ export default function Status() {
           <StatusRow name="Layanan utama" value={health?.status ?? (health?.ok ? 'ok' : 'tidak diketahui')} />
           <StatusRow name="Readiness" value={ready?.status ?? (ready?.ok ? 'ok' : 'tidak diketahui')} />
           {Object.entries(components).map(([name, value]) => (
-            <StatusRow key={name} name={name} value={String(value)} />
+            <StatusRow key={name} name={componentLabel(name)} value={String(value)} />
           ))}
           {health?.uptime_s !== undefined ? (
             <StatusRow name="Uptime" value={`${Math.round(health.uptime_s)} detik`} />

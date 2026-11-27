@@ -51,7 +51,7 @@ export default function MyRegistrations() {
     setActionMsg(null)
     try {
       await eventApi.cancelRegistration(eventId)
-      setActionMsg('Pendaftaran dibatalkan. Kursi Anda diteruskan ke peserta waiting list teratas secara otomatis.')
+      setActionMsg('Pendaftaran dibatalkan. Kursi Anda diteruskan ke peserta daftar tunggu teratas secara otomatis.')
       setConfirmId(null)
       await load()
     } catch (e) {
@@ -114,7 +114,7 @@ export default function MyRegistrations() {
                 </div>
                 {confirmId === ev.id ? (
                   <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
-                    <p className="text-base text-amber-900">Batalkan pendaftaran ke {ev.judul}? Kursi Anda diteruskan ke waiting list teratas.</p>
+                    <p className="text-base text-amber-900">Batalkan pendaftaran ke {ev.judul}? Kursi Anda diteruskan ke daftar tunggu teratas.</p>
                     <div className="mt-3 flex gap-2">
                       <Button variant="outline" onClick={() => void handleCancel(ev.id)} disabled={busyId === ev.id}>Ya, batalkan</Button>
                       <Button variant="ghost" onClick={() => setConfirmId(null)} disabled={busyId === ev.id}>Tidak jadi</Button>
@@ -122,7 +122,7 @@ export default function MyRegistrations() {
                   </div>
                 ) : null}
                 {reg.status === 'waiting_list' ? (
-                  <p className="mt-3 text-base text-amber-800">Anda di waiting list — bila ada yang batal, peserta teratas naik otomatis dan Anda diberitahu.</p>
+                  <p className="mt-3 text-base text-amber-800">Anda di daftar tunggu — bila ada yang batal, peserta teratas naik otomatis dan Anda diberitahu.</p>
                 ) : null}
               </li>
             )

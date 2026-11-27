@@ -74,7 +74,7 @@ export default function EventList() {
             <option value="publikasi">Publikasi</option>
             <option value="berlangsung">Berlangsung</option>
             <option value="selesai">Selesai</option>
-            <option value="draft">Draft (panitia)</option>
+            <option value="draft">Draf (panitia)</option>
             <option value="dibatalkan">Dibatalkan</option>
           </select>
         </label>

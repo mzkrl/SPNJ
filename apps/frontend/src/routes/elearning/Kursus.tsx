@@ -242,7 +242,7 @@ function FormKuis({ kursusId, onSelesai }: { kursusId: string; onSelesai: () => 
           Status
           <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as 'draft' | 'dibuka')}>
             <option value="dibuka">Dibuka</option>
-            <option value="draft">Draft</option>
+            <option value="draft">Draf</option>
           </select>
         </label>
       </div>

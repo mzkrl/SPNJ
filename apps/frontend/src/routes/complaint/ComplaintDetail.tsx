@@ -23,7 +23,7 @@ import { ErrorBox } from './ErrorBox'
 import { validatePhotoFile } from './photo'
 import { StatusBadge } from './StatusBadge'
 import {
-  formatTanggal, KATEGORI_LABEL, NEXT_STATUS, shortId, STATUS_LABEL, TIMELINE_STEPS,
+  formatTanggal, KATEGORI_LABEL, NEXT_STATUS, STATUS_LABEL, TIMELINE_STEPS,
   type LaporanDetail, type LaporanStatus,
 } from './types'
 import { ROUTES } from '@/lib/routes'
@@ -221,7 +221,7 @@ export function ComplaintDetail() {
           </div>
           <div>
             <dt className="font-medium text-slate-500">Penanggung jawab</dt>
-            <dd>{detail.petugas_nama ?? (detail.petugas_id ? `Petugas ${shortId(detail.petugas_id)}` : 'Belum ditugaskan')}</dd>
+            <dd>{detail.petugas_nama ?? (detail.petugas_id ? 'Petugas belum tercatat' : 'Belum ditugaskan')}</dd>
           </div>
           <div>
             <dt className="font-medium text-slate-500">Perkiraan selesai</dt>
@@ -289,7 +289,7 @@ export function ComplaintDetail() {
                 </p>
                 {update && (
                   <p className="text-base text-slate-600">
-                    {formatTanggal(update.created_at)} — oleh {update.penulis_nama ?? `pengguna ${shortId(update.penulis_id)}`}
+                    {formatTanggal(update.created_at)} — oleh {update.penulis_nama ?? 'Pengguna'}
                   </p>
                 )}
                 {update && <p className="text-base">{update.pesan}</p>}
@@ -301,7 +301,7 @@ export function ComplaintDetail() {
               <span aria-hidden className="absolute -left-[21px] top-1.5 size-3 rounded-full border-2 border-red-600 bg-red-600" />
               <p className="text-base font-medium">Ditolak</p>
               <p className="text-base text-slate-600">
-                {formatTanggal(rejected.created_at)} — oleh {rejected.penulis_nama ?? `pengguna ${shortId(rejected.penulis_id)}`}
+                {formatTanggal(rejected.created_at)} — oleh {rejected.penulis_nama ?? 'Pengguna'}
               </p>
               <p className="text-base">{rejected.pesan}</p>
             </li>
@@ -373,7 +373,7 @@ export function ComplaintDetail() {
                   value={alasan}
                   onChange={(e) => setAlasan(e.target.value)}
                   rows={3}
-                  placeholder="Contoh: Lab 3 sedang maintenance — coba Lab 2."
+                  placeholder="Contoh: Lab 3 sedang perawatan — coba Lab 2."
                   className={inputCls}
                 />
               </div>
@@ -435,7 +435,7 @@ export function ComplaintDetail() {
       {canTriage && !isTerminal && (
         <section aria-label="Tulis update" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold">Tulis Update (tanpa ubah status)</h2>
-          <p className="mt-1 text-base text-slate-600">Untuk kabar progres — mis. “Suku cadang AC sudah dipesan, ETA 2 hari”.</p>
+          <p className="mt-1 text-base text-slate-600">Untuk kabar progres — mis. “Suku cadang AC sudah dipesan, diperkirakan selesai 2 hari lagi”.</p>
           <form onSubmit={handleUpdateSubmit} noValidate className="mt-4">
             <label htmlFor="update-pesan" className="block text-base font-medium">
               Pesan *
@@ -449,7 +449,7 @@ export function ComplaintDetail() {
             />
             <div className="mt-4">
               <label htmlFor="update-eta" className="block text-base font-medium">
-                ETA baru <span className="font-normal text-slate-500">(opsional)</span>
+                Perkiraan selesai baru <span className="font-normal text-slate-500">(opsional)</span>
               </label>
               <input
                 id="update-eta"

@@ -70,7 +70,7 @@ export default function AntreanPersetujuan() {
       })
       if (c.bentrok) {
         setConflictWarn(
-          `Peringatan: slot ini kini bentrok (${c.penabrak?.map((x) => x.label).join(', ') ?? 'ada pemakaian lain'}). Menyetujui kemungkinan ditolak server (409).`,
+          `Peringatan: slot ini kini bentrok (${c.penabrak?.map((x) => x.label).join(', ') ?? 'ada pemakaian lain'}). Menyetujui kemungkinan ditolak karena slot sudah dipakai orang lain.`,
         )
       }
     } catch {

@@ -52,7 +52,7 @@ export default function MyCertificates() {
     <main className="mx-auto max-w-4xl px-6 py-8">
       <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
-        <PageHeader title="Sertifikat saya" desc="Sertifikat hanya terbit untuk kehadiran yang tercatat (registrasi berstatus hadir). Unduh PDF lewat backend." />
+        <PageHeader title="Sertifikat saya" desc="Sertifikat hanya terbit untuk kehadiran yang tercatat (registrasi berstatus hadir)." />
       </div>
       {actionError ? <div className="mb-4"><ApiErrorBox error={actionError} /></div> : null}
       {error ? <ApiErrorBox error={error} /> : null}

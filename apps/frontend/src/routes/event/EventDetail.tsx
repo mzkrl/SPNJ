@@ -65,7 +65,7 @@ export default function EventDetail() {
     try {
       const reg = await eventApi.register(id)
       if (reg.status === 'waiting_list') {
-        setActionMsg('Kuota penuh — Anda masuk waiting list otomatis. Bila ada yang batal, peserta teratas naik otomatis dan Anda diberitahu.')
+        setActionMsg('Kuota penuh — Anda masuk daftar tunggu otomatis. Bila ada yang batal, peserta teratas naik otomatis dan Anda diberitahu.')
       } else {
         setActionMsg('Pendaftaran berhasil — Anda terdaftar. Tunjukkan QR di pintu masuk saat acara berlangsung.')
       }
@@ -84,7 +84,7 @@ export default function EventDetail() {
     setActionMsg(null)
     try {
       await eventApi.cancelRegistration(id)
-      setActionMsg('Pendaftaran dibatalkan. Kursi Anda diteruskan ke peserta waiting list teratas secara otomatis.')
+      setActionMsg('Pendaftaran dibatalkan. Kursi Anda diteruskan ke peserta daftar tunggu teratas secara otomatis.')
       setConfirmCancel(false)
       await load()
     } catch (e) {
@@ -121,7 +121,7 @@ export default function EventDetail() {
           <section aria-label="Kuota" className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
             <QuotaBar event={event} />
             {full && event.status === 'publikasi' ? (
-              <p className="mt-3 text-base text-amber-800">Kuota penuh — pendaftar baru masuk waiting list otomatis (bukan ditolak).</p>
+              <p className="mt-3 text-base text-amber-800">Kuota penuh — pendaftar baru masuk daftar tunggu otomatis (bukan ditolak).</p>
             ) : null}
           </section>
 
@@ -138,7 +138,7 @@ export default function EventDetail() {
                 <p className="text-base text-slate-700">
                   Status pendaftaran Anda: <StatusBadge status={mine.status} />
                   {mine.status === 'waiting_list' && regs.length > 0 ? <span> · Posisi antrean: {waitingPosition(mine, regs)}</span> : null}
-                  {mine.status === 'waiting_list' && regs.length === 0 ? <span> · Posisi antrean dihitung panitia dari registered_at terawal.</span> : null}
+                  {mine.status === 'waiting_list' && regs.length === 0 ? <span> · Posisi antrean dihitung panitia dari waktu pendaftaran paling awal.</span> : null}
                 </p>
                 <p className="mt-2 text-base text-slate-600">Terdaftar pada {formatWaktu(mine.registered_at)}.</p>
                 {mine.status === 'terdaftar' ? (
@@ -161,7 +161,7 @@ export default function EventDetail() {
                 ) : null}
                 {confirmCancel ? (
                   <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
-                    <p className="text-base text-amber-900">Batalkan pendaftaran? Kursi Anda langsung diteruskan ke peserta waiting list teratas.</p>
+                    <p className="text-base text-amber-900">Batalkan pendaftaran? Kursi Anda langsung diteruskan ke peserta daftar tunggu teratas.</p>
                     <div className="mt-3 flex gap-2">
                       <Button variant="outline" onClick={handleCancel} disabled={busy}>Ya, batalkan</Button>
                       <Button variant="ghost" onClick={() => setConfirmCancel(false)} disabled={busy}>Tidak jadi</Button>
@@ -176,7 +176,7 @@ export default function EventDetail() {
               <div>
                 <p className="mb-3 text-base text-slate-700">
                   {full
-                    ? 'Kuota sudah penuh. Bila Anda mendaftar sekarang, Anda masuk waiting list — bila ada yang batal, Anda naik otomatis sesuai urutan pendaftaran.'
+                    ? 'Kuota sudah penuh. Bila Anda mendaftar sekarang, Anda masuk daftar tunggu — bila ada yang batal, Anda naik otomatis sesuai urutan pendaftaran.'
                     : 'Pendaftaran dibuka. Kuota dihitung dari pendaftar terdaftar + hadir.'}
                 </p>
                 <Button onClick={handleRegister} disabled={busy}>

@@ -126,7 +126,7 @@ export function ComplaintList({ title, subtitle }: { title: string; subtitle: st
                   <p className="mt-2 text-sm text-slate-500">
                     {formatTanggal(l.created_at)}
                     {l.petugas_nama ? ` · Ditangani ${l.petugas_nama}` : l.petugas_id ? ' · Petugas ditugaskan' : ''}
-                    {l.eta ? ` · ETA ${formatTanggal(l.eta)}` : ''}
+                    {l.eta ? ` · Perkiraan selesai ${formatTanggal(l.eta)}` : ''}
                   </p>
                 </Link>
               </li>

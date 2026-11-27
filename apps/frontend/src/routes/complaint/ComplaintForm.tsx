@@ -233,8 +233,8 @@ export function ComplaintForm({
             className="mt-1 block w-full text-base file:mr-3 file:rounded-lg file:border-0 file:bg-primary-50 file:px-4 file:py-2 file:text-base file:font-medium file:text-primary-700"
           />
           <p className="mt-1 text-sm text-slate-500">
-            Foto diperiksa dulu di perangkatmu (tipe + ukuran + isi file), lalu diunggah lewat backend — bukan langsung ke penyimpanan.
-            Pemeriksaan akhir tetap di server; bila foto ditolak server, laporan tetap dibuat tanpa foto.
+            Foto diperiksa dulu di perangkatmu (tipe + ukuran + isi file), lalu diunggah.
+            Foto diperiksa lagi sebelum disimpan; bila foto ditolak, laporan tetap dibuat tanpa foto.
           </p>
           {fieldErrors.foto && <p className={fieldErrCls}>{fieldErrors.foto}</p>}
           {previewUrl && (

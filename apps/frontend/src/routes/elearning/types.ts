@@ -175,7 +175,7 @@ export const MATERI_TIPE_LABEL: Record<MateriTipe, string> = {
 }
 
 export const STATUS_KUIS_LABEL: Record<KuisStatus, string> = {
-  draft: 'Draft',
+  draft: 'Draf',
   dibuka: 'Dibuka',
   ditutup: 'Ditutup',
 }

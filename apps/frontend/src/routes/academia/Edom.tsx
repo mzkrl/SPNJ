@@ -219,7 +219,7 @@ export default function EdomPage() {
                 <tbody>
                   {items.map((e) => (
                     <tr key={e.id} className="border-t border-slate-200">
-                      <td className="px-4 py-3">{e.dosen_nama ?? e.dosen_id}</td>
+                      <td className="px-4 py-3">{e.dosen_nama ?? 'Nama belum tersedia'}</td>
                       <td className="px-4 py-3">
                         {e.mata_kuliah_nama ?? '—'}
                         {e.mata_kuliah_kode ? ` (${e.mata_kuliah_kode})` : ''}
@@ -275,7 +275,7 @@ export default function EdomPage() {
           ) : agregat ? (
             <div className="mt-4">
               <p className="text-sm text-slate-600">
-                {agregat.dosen_nama ?? agregat.dosen_id} ·{' '}
+                {agregat.dosen_nama ?? 'Nama belum tersedia'} ·{' '}
                 {agregat.semester ?? 'semua semester'} · {agregat.jumlah_responden} responden
               </p>
               {agregat.jumlah_responden === 0 ? (

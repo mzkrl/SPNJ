@@ -68,14 +68,14 @@ export default function ProposalQueue() {
       <h1 className="text-2xl font-bold text-slate-900">Antrean Proposal</h1>
       <p className="mt-1 text-slate-600">
         {role === 'dosen'
-          ? 'Proposal yang Anda bimbing — putuskan sebagai pembimbing (D-03 langkah 3–4).'
+          ? 'Proposal yang Anda bimbing — putuskan sebagai pembimbing.'
           : role === 'admin_jurusan'
-            ? 'Proposal yang sudah lolos pembimbing dan menunggu keputusan jurusan (D-03 langkah 5–6).'
+            ? 'Proposal yang sudah lolos pembimbing dan menunggu keputusan jurusan.'
             : 'Semua proposal kegiatan ormawa, beserta status persetujuannya.'}
       </p>
       <p className="mt-1 text-sm text-slate-500">
         Untuk ormawa tingkat politeknik (BEM, MPM, UKM, BO, SMPK), tahap “Menunggu Jurusan” dijalankan oleh
-        Wakil Direktur III — di sistem tahap tetap bernama menunggu_jurusan (K-07).
+        Wakil Direktur III.
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter status proposal">

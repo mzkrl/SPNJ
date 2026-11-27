@@ -207,7 +207,7 @@ export default function ProkerDetail() {
             ) : null}
             {isPengurus && proker.status === 'berjalan' ? (
               <p className="mt-3 text-sm text-slate-600">
-                Proker selesai bila semua tugas selesai dan dokumentasi diarsipkan (D-04).{' '}
+                Proker selesai bila semua tugas selesai dan dokumentasi diarsipkan.{' '}
                 <Button
                   type="button"
                   variant="outline"
@@ -221,7 +221,7 @@ export default function ProkerDetail() {
             ) : null}
             {isPembimbing ? (
               <p className="mt-3 text-sm text-slate-600">
-                Anda memantau sebagai pembimbing (D-07): progres dan proposal terlihat, tugas/anggota tidak bisa
+                Anda memantau sebagai pembimbing: progres dan proposal terlihat, tugas/anggota tidak bisa
                 diubah.
               </p>
             ) : null}
@@ -383,8 +383,7 @@ export default function ProkerDetail() {
                 <form onSubmit={handleTambahDokumentasi} className="rounded-xl border border-slate-200 bg-white p-4">
                   <h3 className="font-semibold text-slate-900">Arsipkan dokumentasi / LPJ</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    Dokumentasi dicatat sebagai tautan (D14 versi potong, panduan §3.6) — unggah berkas lewat
-                    backend bila sudah tersedia.
+                    Dokumentasi dicatat sebagai tautan (D14 versi potong, panduan §3.6) — unggah berkas belum tersedia; untuk sekarang tautan saja.
                   </p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <div>
