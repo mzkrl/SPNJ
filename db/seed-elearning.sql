@@ -49,9 +49,10 @@ INSERT INTO percobaan_kuis (id, kuis_id, mahasiswa_id, jawaban, nilai, status, d
    80, 'selesai', '2026-11-26 09:00:00+07', '2026-11-26 09:12:00+07')
 ON CONFLICT (id) DO NOTHING;
 
--- 1 lab demo (Python, deadline 15 Des 2026).
+-- 2 lab demo (Python + JavaScript, deadline 15 Des 2026).
 INSERT INTO lab (id, kursus_id, judul, deskripsi, bahasa, deadline) VALUES
-  ('b4060000-0000-4000-8000-000000000001', 'b4010000-0000-4000-8000-000000000001', 'Lab 1: Fungsi dan Perulangan Python', 'Buat fungsi jumlah_genap(n) yang mengembalikan jumlah semua bilangan genap dari 1 sampai n. Uji dengan n = 10 (jawaban 30).', 'python', '2026-12-15 23:59:00+07')
+  ('b4060000-0000-4000-8000-000000000001', 'b4010000-0000-4000-8000-000000000001', 'Lab 1: Fungsi dan Perulangan Python', 'Buat fungsi jumlah_genap(n) yang mengembalikan jumlah semua bilangan genap dari 1 sampai n. Uji dengan n = 10 (jawaban 30).', 'python', '2026-12-15 23:59:00+07'),
+  ('b4060000-0000-4000-8000-000000000002', 'b4010000-0000-4000-8000-000000000001', 'Lab 2: Fungsi dan Perulangan JavaScript', 'Buat fungsi jumlah_genap(n) yang mengembalikan jumlah semua bilangan genap dari 1 sampai n. Uji dengan n = 10 (jawaban 30).', 'javascript', '2026-12-15 23:59:00+07')
 ON CONFLICT (id) DO NOTHING;
 
 -- 1 pengumpulan demo mahasiswa (dinilai 85 oleh dosen demo).
