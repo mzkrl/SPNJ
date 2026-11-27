@@ -1,0 +1,99 @@
+# CHANGELOG-API — SuperPNJ (API v1 REST)
+
+> Changelog API faktual dan minimal. Sumber kebenaran adalah spesifikasi
+> OpenAPI live (`GET https://api.ajsb.tech/openapi/json`) + riwayat git
+> repo `mzkrl/SPNJ` + file migrasi `sprint0/db/migrations/*.sql`.
+> Hanya klaim yang bisa diverifikasi dari sumber-sumber itu yang dicatat;
+> bila suatu butir tidak bisa diverifikasi, butir itu tidak ditulis.
+> Dibuat 28 Nov 2026 ~06.35 WIB (Fase 2 putaran 9 — fixer dokumen) untuk
+> memenuhi rujukan di `openapi-integrasi.md` §13.4 (:2217, :2274).
+> Tidak ada entri BREAKING yang tercatat dalam riwayat di bawah; bila suatu
+> perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
+> **BREAKING**.
+
+## Keadaan saat ini — 28 Nov 2026 ~06.35 WIB
+
+- HEAD `70ddd2f`, 107 commit; CI hijau run 46081476841.
+- OpenAPI live **131 paths / 159 operasi, 0 operasi tanpa summary**
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`).
+- Migrasi terakhir: **016** (tidak ada migrasi 017).
+- 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
+
+## Kronologi (terbaru dulu)
+
+### 28 Nov 2026 ~06.35 WIB — HEAD `70ddd2f` (107 commit)
+
+- Tidak ada perubahan API — sinkronisasi dokumen putaran 9 saja.
+  Perilaku API sama seperti putaran 8 di bawah.
+
+### 27 Nov 2026 — HEAD `70ddd2f` (isi komit putaran 8 Fase 2)
+
+- Klaim Idempotency-Key C102 diterapkan di dalam transaksi.
+- Gate DB `bun run test`; kontrak alias sesi.
+- Counter `idempotency_put_failed` ditambahkan.
+
+### 27 Nov 2026 — HEAD `738a7f3` (komit "putaran 7 Fase 2")
+
+- Pengecualian owner TRUNCATE audit dicabut (migrasi 016 — lihat tabel
+  migrasi di bawah); idempotency best-effort; lockout atomik.
+- Audit LOGOUT teramati; `createSession` legacy dihapus.
+
+### 27 Nov 2026 — HEAD `fe7d5ed` (komit "putaran 6 Fase 2")
+
+- Sinkron lockout dua counter; audit LOGOUT; login atomik.
+- Blokir TRUNCATE audit (migrasi 015); replay paralel E06; bind loopback.
+
+### 27 Nov 2026 — HEAD `e1ab4d1` (komit "putaran 4 Fase 2")
+
+- Rate limit login per-IP; envelope `request_id`; security headers.
+
+### 27 Nov 2026 — HEAD `9bdbb35` (komit "putaran 3 Fase 2")
+
+- Telemetry auth; log isi laporan; `mapPgError`; metrik; dead code.
+
+### 27 Nov 2026 — HEAD `a40ddf5` (komit "putaran 1 Fase 2")
+
+- Kunci API cookie-only + audit; auth cookie-dulu; status/summary +
+  metrics; OpenAPI lengkap.
+- OpenAPI: 128 paths / 156 operasi.
+
+### 28 Nov 2026 ~03.30 WIB — HEAD `6268ba2` (88 commit, putaran 2)
+
+- OpenAPI: **128 paths / 156 operasi → 131 paths / 159 operasi**.
+  Angka ini tidak berubah sejak itu (putaran 3–9).
+
+### 28 Nov 2026 ~02.00 WIB — Fase 1, HEAD `3e345dd` (81 commit)
+
+- Modul baru LIVE: Surat Keterangan (6 endpoint), Beasiswa (6 endpoint),
+  Dokumen (5 endpoint); Kunci API (3 endpoint), Log Akses (1 endpoint).
+- Kunci API per-user (migrasi 009, tabel `api_keys`) — dikelola di Profil.
+- Log akses API (migrasi 013, tabel `api_access_logs` + endpoint
+  `GET /api/v1/admin/access-logs`).
+- OpenAPI: 112 → 128 paths; Neon 54 → 60 entri (56 tabel + 4 view).
+- Direktori layanan 33 terintegrasi / 8 sebagian / 33 tautan.
+
+### 27 Nov 2026 — komit `1f4d231` (baseline)
+
+- API lengkap SuperPNJ: **112 paths** live; **135 operasi**
+  (terverifikasi live 28 Nov 2026 01.16 WIB).
+
+## Migrasi 009–016 (terverifikasi dari `sprint0/db/migrations/*.sql`)
+
+| Migrasi | Isi (terverifikasi dari file) |
+|---|---|
+| 009-api-keys | Tabel `api_keys` (Kunci API per-user) |
+| 010-surat | Tabel `surat_keterangan` (modul Surat Keterangan) |
+| 011-beasiswa | Tabel `beasiswa`, `pengajuan_beasiswa` (modul Beasiswa) |
+| 012-dokumen | Tabel `dokumen` (modul Dokumen) |
+| 013-api-access-logs | Tabel `api_access_logs` + trigger `tolak_ubah_api_access_logs` (append-only) |
+| 014-audit-log-nullable-actor | `audit_log.aktor_id`/`entitas_id` nullable + FK dilepas (D5); tanpa tabel baru |
+| 015-audit-log-no-truncate | Trigger `audit_no_truncate` (`forbid_audit_mutation`) — blokir TRUNCATE `audit_log`; tanpa tabel baru |
+| 016-audit-log-no-truncate-owner | `forbid_audit_mutation` tanpa pengecualian owner TRUNCATE audit; tanpa tabel baru |
+
+## Catatan
+
+- Auth sesi: cookie `__Host-sid` (HttpOnly; Secure; SameSite=Lax);
+  Kunci API per-user bersifat cookie-only sejak putaran 1 Fase 2
+  (komit `a40ddf5`).
+- Seed-reset (`POST /api/v1/admin/seed/reset`) terkunci `X-Api-Key`
+  custom (salah key → 404) — bukan bagian dari API publik v1.
