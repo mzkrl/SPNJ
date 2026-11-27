@@ -215,7 +215,7 @@ export default function WisudaPage() {
               <tbody>
                 {items.map((w) => (
                   <tr key={w.id} className="border-t border-slate-200">
-                    <td className="px-4 py-3">{w.mahasiswa_nama ?? w.mahasiswa_id}</td>
+                    <td className="px-4 py-3">{w.mahasiswa_nama ?? 'Nama tidak tersedia'}</td>
                     <td className="px-4 py-3">{w.nim ?? '—'}</td>
                     <td className="px-4 py-3">{w.periode}</td>
                     <td className="px-4 py-3">{STATUS_WISUDA_LABEL[w.status]}</td>

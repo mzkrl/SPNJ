@@ -223,8 +223,8 @@ export default function ProposalForm() {
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 {status === 'ditolak'
-                  ? 'Proposal sebelumnya ditolak — perbaiki berdasarkan alasan di atas, lalu ajukan ulang sebagai draft baru. Riwayat penolakan tetap tercatat.'
-                  : 'Proposal masih draft sampai diajukan. Setelah diajukan, status menjadi Menunggu Pembimbing dan pembimbing mendapat notifikasi.'}
+                  ? 'Proposal sebelumnya ditolak — perbaiki berdasarkan alasan di atas, lalu ajukan ulang sebagai draf baru. Riwayat penolakan tetap tercatat.'
+                  : 'Proposal masih draf sampai diajukan. Setelah diajukan, status menjadi Menunggu Pembimbing dan pembimbing mendapat notifikasi.'}
               </p>
               <form onSubmit={handleAjukan} className="mt-4 space-y-4">
                 <p className="text-sm text-slate-600">* wajib diisi</p>

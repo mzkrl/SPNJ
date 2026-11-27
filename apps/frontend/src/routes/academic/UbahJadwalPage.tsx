@@ -380,7 +380,7 @@ export default function UbahJadwalPage() {
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="text-base font-semibold text-slate-900">Periksa bentrok dulu</p>
           <p className="mt-1 text-base text-slate-700">
-            Slot baru ({hari}, {formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'} WIB)
+            Jadwal baru ({hari}, {formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'} WIB)
             diperiksa terhadap jadwal aktif, peminjaman yang disetujui/dipakai, event,
             dan perawatan di ruangan tersebut.
           </p>
@@ -398,7 +398,7 @@ export default function UbahJadwalPage() {
               <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
                 <p className="flex items-start gap-2 text-base font-semibold text-red-700">
                   <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden />
-                  Slot ini bentrok ({formatTanggalId(conflictTanggal)}).
+                  Jadwal ini bentrok ({formatTanggalId(conflictTanggal)}).
                 </p>
                 {conflict.penabrak?.length ? (
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-base text-slate-900">
@@ -415,7 +415,7 @@ export default function UbahJadwalPage() {
             ) : (
               <p role="status" className="mt-3 flex items-start gap-2 text-base font-medium text-emerald-800">
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
-                Tidak ada bentrok di slot ini — aman disimpan.
+                Tidak ada bentrok di jadwal ini — aman disimpan.
               </p>
             )
           ) : null}
@@ -474,13 +474,13 @@ function ConflictAlternatives({
   if (!alternatives?.length) {
     return (
       <p className="mt-2 text-base text-slate-900">
-        Tidak ada slot alternatif untuk bentrok ini.
+        Tidak ada jadwal alternatif untuk bentrok ini.
       </p>
     )
   }
   return (
     <div className="mt-3">
-      <p className="text-base font-semibold text-slate-900">Slot kosong terdekat:</p>
+      <p className="text-base font-semibold text-slate-900">Jadwal kosong terdekat:</p>
       <ul className="mt-2 space-y-2">
         {alternatives.map((alt) => (
           <li key={`${alt.tanggal}-${alt.jam_mulai}`} className="flex flex-wrap items-center gap-2">
@@ -488,7 +488,7 @@ function ConflictAlternatives({
               {formatTanggalId(alt.tanggal)} · {formatJamRange(alt.jam_mulai, alt.jam_selesai)} WIB
             </span>
             <Button type="button" variant="outline" size="sm" onClick={() => onPick(alt)}>
-              Pakai slot ini
+              Pakai jadwal ini
             </Button>
           </li>
         ))}

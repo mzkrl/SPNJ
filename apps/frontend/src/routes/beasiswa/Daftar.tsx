@@ -143,7 +143,7 @@ export default function DaftarBeasiswa() {
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
-                      {b.pemberi} · {JENIS_LABEL[b.jenis] ?? b.jenis}
+                      {b.pemberi} · {JENIS_LABEL[b.jenis] ?? 'Jenis tidak diketahui'}
                     </p>
                     <p className="mt-1 text-sm text-slate-600">
                       Kuota: {b.kuota} orang · Batas akhir: {formatTanggal(b.deadline)}

@@ -107,7 +107,7 @@ export default function ProkerDetail() {
   function handleTambahTugas(e: FormEvent) {
     e.preventDefault()
     if (!tugasJudul.trim() || !tugasPj || !tugasDeadline) {
-      setActionError(new Error('Lengkapi judul tugas, penanggung jawab, dan deadline.'))
+      setActionError(new Error('Lengkapi judul tugas, penanggung jawab, dan batas waktu.'))
       return
     }
     void runAction(
@@ -316,14 +316,14 @@ export default function ProkerDetail() {
                         <option value="">— Pilih anggota aktif —</option>
                         {anggotaAktif.map((a) => (
                           <option key={a.id} value={a.mahasiswa_id}>
-                            {a.nama ?? a.mahasiswa_id} — {a.jabatan}
+                            {a.nama ?? 'Nama tidak tersedia'} — {a.jabatan}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div>
                       <label htmlFor="tugas-deadline" className="mb-1 block text-sm font-medium text-slate-900">
-                        Deadline *
+                        Batas waktu *
                       </label>
                       <input
                         id="tugas-deadline"
@@ -352,7 +352,7 @@ export default function ProkerDetail() {
                         <div>
                           <p className="font-medium text-slate-900">{t.judul}</p>
                           <p className="text-sm text-slate-600">
-                            {t.penanggung_jawab_nama ?? t.penanggung_jawab_id} • Deadline {formatTanggalWaktu(t.deadline)} • {labelTugasStatus(t.status)}
+                            {t.penanggung_jawab_nama ?? 'Nama tidak tersedia'} • Batas waktu {formatTanggalWaktu(t.deadline)} • {labelTugasStatus(t.status)}
                           </p>
                         </div>
                         {next && canEditTugas(t) ? (
@@ -383,7 +383,7 @@ export default function ProkerDetail() {
                 <form onSubmit={handleTambahDokumentasi} className="rounded-xl border border-slate-200 bg-white p-4">
                   <h3 className="font-semibold text-slate-900">Arsipkan dokumentasi / LPJ</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    Dokumentasi dicatat sebagai tautan (D14 versi potong, panduan §3.6) — unggah berkas belum tersedia; untuk sekarang tautan saja.
+                    Dokumentasi dicatat sebagai tautan — unggah berkas belum tersedia; untuk sekarang tautan saja.
                   </p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <div>

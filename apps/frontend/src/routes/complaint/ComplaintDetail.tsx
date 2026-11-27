@@ -474,7 +474,7 @@ export function ComplaintDetail() {
 
       {isTerminal && (
         <p className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-base text-slate-600 shadow-sm">
-          Laporan ini sudah {STATUS_LABEL[detail.status].toLowerCase()} — statusnya tidak bisa diubah lagi.
+          Laporan ini sudah {(STATUS_LABEL[detail.status] ?? 'Status tidak diketahui').toLowerCase()} — statusnya tidak bisa diubah lagi.
         </p>
       )}
     </main>

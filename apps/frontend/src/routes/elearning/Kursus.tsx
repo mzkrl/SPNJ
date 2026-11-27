@@ -383,7 +383,7 @@ function FormLab({ kursusId, onSelesai }: { kursusId: string; onSelesai: () => v
           </select>
         </label>
         <label className="flex-1 text-sm text-gray-700">
-          Deadline (opsional)
+          Batas waktu (opsional)
           <input className={inputCls} type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
         </label>
       </div>
@@ -496,7 +496,7 @@ function DetailKursus({ id }: { id: string }) {
                   </p>
                 </div>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${statusBadge(k.status)}`}>
-                  {STATUS_KUIS_LABEL[k.status]}
+                  {STATUS_KUIS_LABEL[k.status] ?? 'Status tidak diketahui'}
                 </span>
               </li>
             ))}
@@ -529,7 +529,7 @@ function DetailKursus({ id }: { id: string }) {
                   </Link>
                   <p className="text-sm text-gray-600">
                     Bahasa: {l.bahasa}
-                    {l.deadline ? ` · Deadline: ${new Date(l.deadline).toLocaleString('id-ID')}` : ''}
+                    {l.deadline ? ` · Batas waktu: ${new Date(l.deadline).toLocaleString('id-ID')}` : ''}
                   </p>
                 </div>
               </li>

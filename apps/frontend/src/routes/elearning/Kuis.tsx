@@ -96,7 +96,7 @@ export default function Kuis() {
       </Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{kuis.judul}</h1>
       <p className="mt-1 text-sm text-gray-600">
-        {kuis.kursus_judul} · {STATUS_KUIS_LABEL[kuis.status]}
+        {kuis.kursus_judul} · {STATUS_KUIS_LABEL[kuis.status] ?? 'Status tidak diketahui'}
         {kuis.durasi_menit ? ` · ${kuis.durasi_menit} menit` : ''}
         {kuis.ditutup_at ? ` · Ditutup: ${new Date(kuis.ditutup_at).toLocaleString('id-ID')}` : ''}
       </p>
@@ -163,7 +163,7 @@ export default function Kuis() {
         <section className="mt-6 space-y-4">
           {kuis.status !== 'dibuka' ? (
             <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-              Kuis ini {kuis.status === 'draft' ? 'masih draft' : 'sudah ditutup'}, jadi belum bisa dijawab.
+              Kuis ini {kuis.status === 'draft' ? 'masih draf' : 'sudah ditutup'}, jadi belum bisa dijawab.
             </p>
           ) : null}
           {kuis.soal.map((s, i) => (

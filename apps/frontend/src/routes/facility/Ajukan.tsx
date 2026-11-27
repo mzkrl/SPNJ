@@ -188,7 +188,7 @@ export default function AjukanPeminjaman() {
             {submitError ? (
               <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
                 <p className="font-medium text-red-800">
-                  {conflict ? 'Slot bentrok — pengajuan tidak disimpan.' : 'Pengajuan gagal.'}
+                  {conflict ? 'Jadwal bentrok — pengajuan tidak disimpan.' : 'Pengajuan gagal.'}
                 </p>
                 <p className="mt-1 text-slate-800">{submitError.message}</p>
                 {submitError.requestId !== 'req_unknown' ? (
@@ -201,7 +201,7 @@ export default function AjukanPeminjaman() {
                 ) : null}
                 {conflict && submitError.alternatives?.length ? (
                   <div className="mt-3">
-                    <p className="text-sm font-medium">Slot kosong terdekat:</p>
+                    <p className="text-sm font-medium">Jadwal kosong terdekat:</p>
                     <ul className="mt-2 flex flex-wrap gap-2">
                       {submitError.alternatives.map((a) => (
                         <li key={`${a.tanggal}-${a.jam_mulai}`}>

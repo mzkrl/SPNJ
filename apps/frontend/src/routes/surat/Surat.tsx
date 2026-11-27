@@ -172,8 +172,8 @@ export default function SuratPage() {
               <li key={s.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold">
-                    {isAdmin ? `${s.pemohon_nama ?? s.pemohon_id} — ` : ''}
-                    Surat {SURAT_JENIS_PILIHAN.find((p) => p.value === s.jenis)?.label.split(' — ')[0] ?? s.jenis}
+                    {isAdmin ? `${s.pemohon_nama ?? 'Nama tidak tersedia'} — ` : ''}
+                    Surat {SURAT_JENIS_PILIHAN.find((p) => p.value === s.jenis)?.label.split(' — ')[0] ?? 'Jenis tidak diketahui'}
                   </p>
                   <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800">
                     {SURAT_STATUS_LABEL[s.status]}

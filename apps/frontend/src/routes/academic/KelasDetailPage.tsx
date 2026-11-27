@@ -101,7 +101,7 @@ export default function KelasDetailPage() {
               </div>
               <div>
                 <dt className="text-slate-500">Pertemuan per minggu</dt>
-                <dd className="mt-1 font-medium text-slate-900">{jadwal.length} slot jadwal</dd>
+                <dd className="mt-1 font-medium text-slate-900">{jadwal.length} jadwal</dd>
               </div>
             </dl>
           </section>
@@ -126,7 +126,7 @@ export default function KelasDetailPage() {
                         <li key={j.id} className={cardCls}>
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <span className="text-base font-semibold text-slate-900">
-                              {j.mata_kuliah_nama ?? j.mata_kuliah_id}
+                              {j.mata_kuliah_nama ?? 'Mata kuliah tidak tersedia'}
                               {matkul.get(j.mata_kuliah_id)?.kode ? ` (${matkul.get(j.mata_kuliah_id)?.kode})` : ''}
                               {matkul.get(j.mata_kuliah_id) ? ` · ${matkul.get(j.mata_kuliah_id)?.sks} SKS` : ''}
                             </span>
@@ -137,7 +137,7 @@ export default function KelasDetailPage() {
                               <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)} WIB
                             </span>
                             <span className="inline-flex items-center gap-1.5">
-                              <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? j.ruangan_id}
+                              <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? 'Ruangan tidak tersedia'}
                             </span>
                             <span className="inline-flex items-center gap-1.5">
                               <User className="size-4" aria-hidden /> {j.dosen_nama ?? 'Dosen belum ditentukan'}

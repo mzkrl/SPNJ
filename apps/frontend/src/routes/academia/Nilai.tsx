@@ -323,7 +323,7 @@ export default function NilaiPage() {
                   <tbody>
                     {rekap.map((n) => (
                       <tr key={n.id} className="border-t border-slate-200">
-                        <td className="px-4 py-2">{n.mahasiswa_nama ?? n.mahasiswa_id}</td>
+                        <td className="px-4 py-2">{n.mahasiswa_nama ?? 'Nama tidak tersedia'}</td>
                         <td className="px-4 py-2">{n.semester}</td>
                         <td className="px-4 py-2 font-semibold">{n.nilai_huruf}</td>
                         <td className="px-4 py-2">{n.nilai_angka.toFixed(2)}</td>

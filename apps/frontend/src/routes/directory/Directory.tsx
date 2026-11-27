@@ -154,7 +154,7 @@ export default function Directory() {
                               : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {STATUS_LABEL[l.status]}
+                        {STATUS_LABEL[l.status] ?? 'Status tidak diketahui'}
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">{l.fungsi}</p>

@@ -215,7 +215,7 @@ const LABEL_JENIS_PENGAJUAN: Record<string, string> = {
 }
 
 export function labelJenisPengajuan(jenis: string): string {
-  return LABEL_JENIS_PENGAJUAN[jenis] ?? jenis
+  return LABEL_JENIS_PENGAJUAN[jenis] ?? 'Jenis tidak diketahui'
 }
 
 const LABEL_STATUS: Record<string, string> = {
@@ -240,7 +240,7 @@ const LABEL_STATUS: Record<string, string> = {
 
 export function labelStatus(status?: string | null): string {
   if (!status) return '—'
-  return LABEL_STATUS[status] ?? status
+  return LABEL_STATUS[status] ?? 'Status tidak diketahui'
 }
 
 /** Pengumuman: `penting` paling atas, lalu terbaru; maks. 3 (§3.1). */
@@ -573,7 +573,7 @@ export default function Dashboard() {
                   <li key={t.id} className="rounded-lg border border-slate-200 px-4 py-3">
                     <p className="text-base font-semibold text-slate-900">{t.judul ?? 'Tugas'}</p>
                     <p className="mt-1 text-base text-slate-600">
-                      {t.mata_kuliah_nama ?? 'Mata kuliah'} · Deadline{' '}
+                      {t.mata_kuliah_nama ?? 'Mata kuliah'} · Batas waktu{' '}
                       {t.deadline ? formatDeadline(t.deadline, sekarang) : '—'}
                     </p>
                   </li>

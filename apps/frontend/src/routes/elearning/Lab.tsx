@@ -234,14 +234,14 @@ export default function Lab() {
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{lab.judul}</h1>
       <p className="mt-1 text-sm text-gray-600">
         {lab.kursus_judul} · Bahasa: {lab.bahasa}
-        {lab.deadline ? ` · Deadline: ${new Date(lab.deadline).toLocaleString('id-ID')}` : ''}
+        {lab.deadline ? ` · Batas waktu: ${new Date(lab.deadline).toLocaleString('id-ID')}` : ''}
       </p>
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
         {isDosen
           ? 'Sebagai dosen, kamu menilai dengan membaca kode yang dikirim — kode mahasiswa tidak dijalankan di browser kamu.'
           : bahasaBisaDijalankan(lab.bahasa)
-            ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — eksekusi tidak memakai server, dan kode async (setTimeout/fetch) tidak ditunggu. Penilaian tetap oleh dosen.'
+            ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — kode async (setTimeout/fetch) tidak ditunggu. Penilaian tetap oleh dosen.'
             : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
       </p>
 
@@ -257,7 +257,7 @@ export default function Lab() {
           ) : (
             <>
               <label className="mt-3 block text-sm text-gray-700">
-                Bahasa (ditentukan lab — server menolak bahasa lain)
+                Bahasa (ditentukan lab — bahasa lain tidak bisa dipilih)
                 <select className={inputCls} value={lab.bahasa} disabled>
                   {BAHASA_OPTIONS.map((b) => (
                     <option key={b} value={b}>
@@ -288,7 +288,7 @@ export default function Lab() {
               {milikku.map((p) => (
                 <div key={p.id} className="mt-2">
                   <p className="text-sm text-gray-700">
-                    Status: {STATUS_PENGUMPULAN_LABEL[p.status]}
+                    Status: {STATUS_PENGUMPULAN_LABEL[p.status] ?? 'Status tidak diketahui'}
                     {p.nilai !== null ? ` · Nilai: ${p.nilai}` : ''}
                   </p>
                   {p.komentar_dosen ? <p className="mt-1 text-sm text-gray-700">Komentar dosen: {p.komentar_dosen}</p> : null}
@@ -312,7 +312,7 @@ export default function Lab() {
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-medium text-gray-900">{p.mahasiswa_nama}</p>
                     <span className="text-sm text-gray-600">
-                      {STATUS_PENGUMPULAN_LABEL[p.status]}
+                      {STATUS_PENGUMPULAN_LABEL[p.status] ?? 'Status tidak diketahui'}
                       {p.nilai !== null ? ` · Nilai: ${p.nilai}` : ''}
                     </span>
                   </div>

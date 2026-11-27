@@ -192,7 +192,7 @@ export default function ProkerForm() {
               <option value="">— Pilih anggota aktif —</option>
               {anggotaAktif.map((a) => (
                 <option key={a.id} value={a.mahasiswa_id}>
-                  {a.nama ?? a.mahasiswa_id} — {a.jabatan}
+                  {a.nama ?? 'Nama tidak tersedia'} — {a.jabatan}
                 </option>
               ))}
             </select>

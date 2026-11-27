@@ -209,7 +209,7 @@ export default function OrganizerDashboard() {
                 <tbody>
                   {regs.map((r) => (
                     <tr key={r.id} className="border-b border-slate-100">
-                      <td className="py-2 pr-3 text-slate-900">{r.nama_mahasiswa ?? r.mahasiswa_id}</td>
+                      <td className="py-2 pr-3 text-slate-900">{r.nama_mahasiswa ?? 'Nama tidak tersedia'}</td>
                       <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
                       <td className="py-2 text-slate-600">{formatWaktu(r.registered_at)}</td>
                     </tr>

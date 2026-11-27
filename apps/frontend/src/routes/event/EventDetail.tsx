@@ -169,7 +169,7 @@ export default function EventDetail() {
                   </div>
                 ) : null}
                 {mine.status === 'batal' ? (
-                  <p className="mt-3 text-base text-slate-600">Pendaftaran ini sudah dibatalkan. Satu mahasiswa satu baris per event — untuk mendaftar ulang, hubungi panitia event.</p>
+                  <p className="mt-3 text-base text-slate-600">Pendaftaran ini sudah dibatalkan. Satu mahasiswa hanya bisa terdaftar sekali per event — untuk mendaftar ulang, hubungi panitia event.</p>
                 ) : null}
               </div>
             ) : canRegister ? (

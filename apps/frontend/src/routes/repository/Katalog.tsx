@@ -206,7 +206,7 @@ export default function KatalogKarya() {
                       <span
                         className={`shrink-0 rounded-full px-2 py-1 text-xs font-medium ${statusBadge(k.status)}`}
                       >
-                        {STATUS_KARYA_LABEL[k.status]}
+                        {STATUS_KARYA_LABEL[k.status] ?? 'Status tidak diketahui'}
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">

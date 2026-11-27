@@ -109,7 +109,7 @@ export default function JadwalPage() {
     <main className={pageWrap}>
       <h1 className="text-2xl font-bold text-slate-900">Jadwal Kuliah</h1>
       <p className="mt-1 text-base text-slate-700">
-        Jadwal mingguan berulang{kelasId ? ` — kelas ${kelasId}` : ''} · Minggu {weekLabel(monday)}
+        Jadwal mingguan berulang{kelasId && jadwal[0]?.kelas_nama ? ` — kelas ${jadwal[0].kelas_nama}` : ''} · Minggu {weekLabel(monday)}
       </p>
 
       {/* Filter: kelas + hari (A01 ?kelas_id=&hari=) */}
@@ -184,7 +184,7 @@ export default function JadwalPage() {
         <div className="mt-4">
           <EmptyState
             title="Belum ada jadwal untuk filter ini."
-            hint="Coba hari lain, minggu lain, atau periksa ID kelas yang dimasukkan."
+            hint="Coba hari lain, minggu lain, atau periksa kode kelas yang dimasukkan."
           />
         </div>
       ) : (
@@ -209,7 +209,7 @@ export default function JadwalPage() {
                       >
                         <span className="flex flex-wrap items-start justify-between gap-2">
                           <span className="text-base font-semibold text-slate-900">
-                            {j.mata_kuliah_nama ?? j.mata_kuliah_id}
+                            {j.mata_kuliah_nama ?? 'Mata kuliah tidak tersedia'}
                             {matkul.get(j.mata_kuliah_id)?.kode ? ` (${matkul.get(j.mata_kuliah_id)?.kode})` : ''}
                           </span>
                           <StatusBadge status={j.status} />
@@ -219,7 +219,7 @@ export default function JadwalPage() {
                             <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)} WIB
                           </span>
                           <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? j.ruangan_id}
+                            <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? 'Ruangan tidak tersedia'}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
                             <User className="size-4" aria-hidden /> {j.dosen_nama ?? 'Dosen belum ditentukan'}
@@ -247,7 +247,7 @@ export default function JadwalPage() {
           <aside aria-label="Detail pertemuan" className="lg:sticky lg:top-4 lg:self-start">
             {selected ? (
               <div className={cardCls}>
-                <h2 className="text-xl font-semibold text-slate-900">{selected.mata_kuliah_nama ?? selected.mata_kuliah_id}</h2>
+                <h2 className="text-xl font-semibold text-slate-900">{selected.mata_kuliah_nama ?? 'Mata kuliah tidak tersedia'}</h2>
                 <p className="mt-1 text-base text-slate-700">
                   {selectedMatkul ? `${selectedMatkul.kode} · ${selectedMatkul.sks} SKS · Semester ${selectedMatkul.semester}` : 'Detail mata kuliah belum tersedia.'}
                 </p>
@@ -262,7 +262,7 @@ export default function JadwalPage() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Ruangan</dt>
-                    <dd className="font-medium text-slate-900">{selected.ruangan_nama ?? selected.ruangan_id}</dd>
+                    <dd className="font-medium text-slate-900">{selected.ruangan_nama ?? 'Ruangan tidak tersedia'}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Dosen</dt>
@@ -270,7 +270,7 @@ export default function JadwalPage() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Kelas</dt>
-                    <dd className="font-medium text-slate-900">{selected.kelas_nama ?? selected.kelas_id}</dd>
+                    <dd className="font-medium text-slate-900">{selected.kelas_nama ?? 'Kelas tidak tersedia'}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Status</dt>
@@ -316,7 +316,7 @@ export default function JadwalPage() {
               </div>
             ) : (
               <div className={cardCls}>
-                <p className="text-base text-slate-700">Pilih satu slot jadwal untuk melihat detail pertemuan.</p>
+                <p className="text-base text-slate-700">Pilih satu jadwal untuk melihat detail pertemuan.</p>
               </div>
             )}
           </aside>

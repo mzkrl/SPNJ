@@ -19,7 +19,7 @@ export function StatusBadge({ status, className }: { status: LaporanStatus; clas
   return (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium', cls, className)}>
       <Icon className="size-4" aria-hidden />
-      {STATUS_LABEL[status]}
+      {STATUS_LABEL[status] ?? 'Status tidak diketahui'}
     </span>
   )
 }

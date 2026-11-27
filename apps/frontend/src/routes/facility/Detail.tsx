@@ -125,7 +125,7 @@ export default function DetailFasilitas() {
   return (
     <PageShell
       title={fasilitas.nama}
-      subtitle={`${fasilitas.kode} · ${JENIS_LABEL[fasilitas.jenis] ?? fasilitas.jenis}${fasilitas.gedung ? ` · Gedung ${fasilitas.gedung}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas ±${fasilitas.kapasitas} orang (belum terverifikasi)` : `Kapasitas ${fasilitas.kapasitas} orang`}`}
+      subtitle={`${fasilitas.kode} · ${JENIS_LABEL[fasilitas.jenis] ?? 'Jenis tidak diketahui'}${fasilitas.gedung ? ` · Gedung ${fasilitas.gedung}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas ±${fasilitas.kapasitas} orang (belum terverifikasi)` : `Kapasitas ${fasilitas.kapasitas} orang`}`}
       actions={
         <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>
@@ -236,7 +236,7 @@ export default function DetailFasilitas() {
                     <td className="px-3 py-2">
                       {formatTanggal(r.tanggal)} · {formatRentangJam(r.jam_mulai, r.jam_selesai)}
                     </td>
-                    <td className="px-3 py-2">{r.peminjam_nama ?? r.peminjam_id}</td>
+                    <td className="px-3 py-2">{r.peminjam_nama ?? 'Nama tidak tersedia'}</td>
                     <td className="px-3 py-2"><StatusBadge status={r.status} /></td>
                     <td className="px-3 py-2">{r.kondisi_kembali ?? '—'}</td>
                   </tr>

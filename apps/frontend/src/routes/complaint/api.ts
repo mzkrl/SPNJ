@@ -25,7 +25,7 @@ import type { AddUpdateInput, Laporan, LaporanCreateInput, LaporanDetail, Lapora
 
 export class UploadUnavailableError extends Error {
   constructor() {
-    super('Layanan unggah foto belum tersedia di backend — laporan tetap bisa dibuat tanpa foto.')
+    super('Layanan unggah foto belum tersedia — laporan tetap bisa dibuat tanpa foto.')
     this.name = 'UploadUnavailableError'
   }
 }
@@ -113,6 +113,6 @@ export async function uploadPhoto(file: File): Promise<string> {
   }
   const data = body?.data ?? {}
   const url = data['url'] ?? data['file_url'] ?? data['key']
-  if (typeof url !== 'string' || !url) throw new ApiError(200, 'UPLOAD_FAILED', 'req_unknown', 'Backend tidak mengembalikan alamat foto.')
+  if (typeof url !== 'string' || !url) throw new ApiError(200, 'UPLOAD_FAILED', 'req_unknown', 'Unggah foto gagal — alamat foto tidak diterima. Coba lagi.')
   return url
 }

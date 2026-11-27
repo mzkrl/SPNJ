@@ -128,7 +128,7 @@ export default function PinjamanSaya() {
                           : 'bg-red-100 text-red-800'
                     }`}
                   >
-                    {STATUS_PINJAMAN_LABEL[l.status]}
+                    {STATUS_PINJAMAN_LABEL[l.status] ?? 'Status tidak diketahui'}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600">
@@ -181,7 +181,7 @@ export default function PinjamanSaya() {
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-semibold">{s.judul}</h3>
                   <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-xs font-medium">
-                    {STATUS_USULAN_LABEL[s.status]}
+                    {STATUS_USULAN_LABEL[s.status] ?? 'Status tidak diketahui'}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600">

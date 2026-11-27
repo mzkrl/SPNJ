@@ -70,7 +70,7 @@ export default function AntreanPersetujuan() {
       })
       if (c.bentrok) {
         setConflictWarn(
-          `Peringatan: slot ini kini bentrok (${c.penabrak?.map((x) => x.label).join(', ') ?? 'ada pemakaian lain'}). Menyetujui kemungkinan ditolak karena slot sudah dipakai orang lain.`,
+          `Peringatan: jadwal ini kini bentrok (${c.penabrak?.map((x) => x.label).join(', ') ?? 'ada pemakaian lain'}). Menyetujui kemungkinan ditolak karena jadwal sudah dipakai orang lain.`,
         )
       }
     } catch {
@@ -93,7 +93,7 @@ export default function AntreanPersetujuan() {
       })
       setActionOk(
         keputusan === 'disetujui'
-          ? `Peminjaman ${p.fasilitas_nama ?? ''} disetujui — slot terblokir di kalender.`
+          ? `Peminjaman ${p.fasilitas_nama ?? ''} disetujui — jadwal terblokir di kalender.`
           : `Peminjaman ${p.fasilitas_nama ?? ''} ditolak dengan alasan tercatat.`,
       )
       setOpenId(null)
@@ -139,13 +139,13 @@ export default function AntreanPersetujuan() {
               <tr key={p.id} className="border-t border-slate-200 align-top">
                 <td className="px-3 py-2">
                   <Link to={peminjamanDetail(p.id)} className="font-medium text-primary-700 hover:underline">
-                    {p.fasilitas_nama ?? p.fasilitas_id}
+                    {p.fasilitas_nama ?? 'Fasilitas tidak tersedia'}
                   </Link>
                   <p className="text-sm text-slate-600">
                     {formatTanggal(p.tanggal)} · {formatRentangJam(p.jam_mulai, p.jam_selesai)}
                   </p>
                 </td>
-                <td className="px-3 py-2">{p.peminjam_nama ?? p.peminjam_id} · {p.jumlah_orang} orang</td>
+                <td className="px-3 py-2">{p.peminjam_nama ?? 'Nama tidak tersedia'} · {p.jumlah_orang} orang</td>
                 <td className="px-3 py-2">{p.keperluan}</td>
                 <td className="px-3 py-2">
                   {openId === p.id ? (

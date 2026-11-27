@@ -47,7 +47,7 @@ export function ApiErrorBox({ error }: { error: unknown }) {
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const label = EVENT_STATUS_LABEL[status] ?? REGISTRASI_STATUS_LABEL[status] ?? status
+  const label = EVENT_STATUS_LABEL[status] ?? REGISTRASI_STATUS_LABEL[status] ?? 'Status tidak diketahui'
   const color: Record<string, string> = {
     draft: 'bg-slate-100 text-slate-700',
     publikasi: 'bg-primary-50 text-primary-700',

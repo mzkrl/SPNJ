@@ -59,8 +59,8 @@ const STATUS_CLASS: Record<PeminjamanStatus, string> = {
 
 export function StatusBadge({ status }: { status: PeminjamanStatus }) {
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-sm font-medium ${STATUS_CLASS[status]}`}>
-      {STATUS_LABEL[status]}
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-sm font-medium ${STATUS_CLASS[status] ?? 'bg-slate-100 text-slate-700'}`}>
+      {STATUS_LABEL[status] ?? 'Status tidak diketahui'}
     </span>
   )
 }
@@ -79,8 +79,8 @@ const FASILITAS_STATUS_LABEL: Record<FasilitasStatus, string> = {
 
 export function FasilitasStatusBadge({ status }: { status: FasilitasStatus }) {
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-sm font-medium ${FASILITAS_STATUS_CLASS[status]}`}>
-      {FASILITAS_STATUS_LABEL[status]}
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-sm font-medium ${FASILITAS_STATUS_CLASS[status] ?? 'bg-slate-100 text-slate-700'}`}>
+      {FASILITAS_STATUS_LABEL[status] ?? 'Status tidak diketahui'}
     </span>
   )
 }
@@ -141,7 +141,7 @@ export function SlotGrid({
   slots: Array<{ jam_mulai: string; jam_selesai: string; status: 'kosong' | 'terisi'; penyebab: string | null }>
   onPickEmpty?: (slot: { jam_mulai: string; jam_selesai: string }) => void
 }) {
-  if (slots.length === 0) return <p className="text-slate-600">Tidak ada slot untuk tanggal ini.</p>
+  if (slots.length === 0) return <p className="text-slate-600">Tidak ada jadwal untuk tanggal ini.</p>
   return (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4" aria-label="Ketersediaan per jam">
       {slots.map((s) => (

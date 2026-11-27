@@ -60,7 +60,7 @@ export default function Status() {
         if (cancelled) return
         if (!h && !r) {
           setError(
-            new ApiError(0, 'UPSTREAM_UNAVAILABLE', 'req_unknown', 'Tidak bisa terhubung ke server.'),
+            new ApiError(0, 'UPSTREAM_UNAVAILABLE', 'req_unknown', 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.'),
           )
         } else {
           setHealth(h)
@@ -95,12 +95,12 @@ export default function Status() {
       ) : (
         <ul className="mt-6 space-y-2">
           <StatusRow name="Layanan utama" value={health?.status ?? (health?.ok ? 'ok' : 'tidak diketahui')} />
-          <StatusRow name="Readiness" value={ready?.status ?? (ready?.ok ? 'ok' : 'tidak diketahui')} />
+          <StatusRow name="Kesiapan" value={ready?.status ?? (ready?.ok ? 'ok' : 'tidak diketahui')} />
           {Object.entries(components).map(([name, value]) => (
             <StatusRow key={name} name={componentLabel(name)} value={String(value)} />
           ))}
           {health?.uptime_s !== undefined ? (
-            <StatusRow name="Uptime" value={`${Math.round(health.uptime_s)} detik`} />
+            <StatusRow name="Waktu aktif" value={`${Math.round(health.uptime_s)} detik`} />
           ) : null}
           {health?.version ? <StatusRow name="Versi" value={String(health.version)} /> : null}
         </ul>

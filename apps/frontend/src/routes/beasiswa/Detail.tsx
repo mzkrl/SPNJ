@@ -109,7 +109,7 @@ export default function DetailBeasiswa() {
           </div>
           <div className="flex gap-2">
             <dt className="w-32 shrink-0 font-medium">Jenis</dt>
-            <dd>{JENIS_LABEL[item.jenis] ?? item.jenis}</dd>
+            <dd>{JENIS_LABEL[item.jenis] ?? 'Jenis tidak diketahui'}</dd>
           </div>
           <div className="flex gap-2">
             <dt className="w-32 shrink-0 font-medium">Kuota</dt>

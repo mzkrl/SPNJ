@@ -41,6 +41,8 @@ export function labelProposalStatus(status: ProposalStatus, jenis?: OrganisasiJe
       return 'Disetujui'
     case 'ditolak':
       return 'Ditolak'
+    default:
+      return 'Status tidak diketahui'
   }
 }
 
@@ -54,6 +56,8 @@ export function labelProkerStatus(status: ProkerStatus): string {
       return 'Selesai'
     case 'dibatalkan':
       return 'Dibatalkan'
+    default:
+      return 'Status tidak diketahui'
   }
 }
 
@@ -65,6 +69,8 @@ export function labelTugasStatus(status: TugasProkerStatus): string {
       return 'Sedang dikerjakan'
     case 'selesai':
       return 'Selesai'
+    default:
+      return 'Status tidak diketahui'
   }
 }
 
@@ -308,7 +314,7 @@ export function ProposalTimeline({
               Alasan: {catatan ?? riwayatByStatus.get('ditolak')?.catatan ?? 'tidak dicantumkan'}
             </p>
             <p className="text-sm text-slate-500">
-              Perbaiki proposal, lalu ajukan ulang sebagai draft baru — riwayat penolakan ini tetap tercatat.
+              Perbaiki proposal, lalu ajukan ulang sebagai draf baru — riwayat penolakan ini tetap tercatat.
             </p>
           </div>
         </li>

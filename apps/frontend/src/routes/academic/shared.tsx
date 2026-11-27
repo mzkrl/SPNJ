@@ -7,7 +7,7 @@
 // Bila shadcn/ui ditambah (bunx shadcn add badge card input select skeleton),
 // ganti potongan di file ini — layar tidak berubah.
 
-import { AlertTriangle, CalendarClock, CheckCircle2, CircleSlash, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, CircleDashed, CircleSlash, RefreshCw } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { CalendarJenis, JadwalStatus } from './types'
 
@@ -28,7 +28,7 @@ const STATUS_META: Record<JadwalStatus, { label: string; cls: string; Icon: type
 }
 
 export function StatusBadge({ status }: { status: JadwalStatus }) {
-  const meta = STATUS_META[status] ?? STATUS_META.aktif
+  const meta = STATUS_META[status] ?? { label: 'Status tidak diketahui', cls: 'bg-slate-100 text-slate-700', Icon: CircleDashed }
   const { Icon } = meta
   return (
     <span
@@ -48,7 +48,7 @@ const JENIS_META: Record<CalendarJenis, { label: string; cls: string }> = {
 }
 
 export function JenisBadge({ jenis }: { jenis: CalendarJenis }) {
-  const meta = JENIS_META[jenis] ?? JENIS_META.jadwal_kuliah
+  const meta = JENIS_META[jenis] ?? { label: 'Jenis tidak diketahui', cls: 'bg-slate-100 text-slate-700' }
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-sm font-medium ${meta.cls}`}>
       {meta.label}

@@ -75,7 +75,7 @@ export default function PeminjamanSaya() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <Link to={peminjamanDetail(p.id)} className="text-lg font-semibold text-primary-700 hover:underline">
-                      {p.fasilitas_nama ?? p.fasilitas_id}
+                      {p.fasilitas_nama ?? 'Fasilitas tidak tersedia'}
                     </Link>
                     <p className="mt-1 text-slate-700">
                       {formatTanggal(p.tanggal)} · {formatRentangJam(p.jam_mulai, p.jam_selesai)} · {p.jumlah_orang} orang

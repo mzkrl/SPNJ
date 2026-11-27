@@ -114,7 +114,7 @@ export default function PeminjamanDetail() {
           <dl className="mt-3 flex flex-col gap-2 text-slate-700">
             <div className="flex justify-between gap-4"><dt>Keperluan</dt><dd className="text-right font-medium text-slate-900">{item.keperluan}</dd></div>
             <div className="flex justify-between gap-4"><dt>Jumlah orang</dt><dd className="text-right">{item.jumlah_orang} orang</dd></div>
-            <div className="flex justify-between gap-4"><dt>Peminjam</dt><dd className="text-right">{item.peminjam_nama ?? item.peminjam_id}</dd></div>
+            <div className="flex justify-between gap-4"><dt>Peminjam</dt><dd className="text-right">{item.peminjam_nama ?? 'Nama tidak tersedia'}</dd></div>
             <div className="flex justify-between gap-4"><dt>Disetujui oleh</dt><dd className="text-right">{item.disetujui_oleh ?? '—'}</dd></div>
             <div className="flex justify-between gap-4"><dt>Catatan pengelola</dt><dd className="text-right">{item.catatan_pengelola ?? '—'}</dd></div>
             <div className="flex justify-between gap-4"><dt>Kondisi kembali</dt><dd className="text-right">{item.kondisi_kembali ?? '—'}</dd></div>

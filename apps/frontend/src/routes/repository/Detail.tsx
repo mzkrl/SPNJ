@@ -72,7 +72,7 @@ export default function DetailKarya() {
     try {
       const updated = await kurasiKarya(id, { status })
       setKarya(updated)
-      setKurasiMsg(`Status karya diubah menjadi ${STATUS_KARYA_LABEL[updated.status]}.`)
+      setKurasiMsg(`Status karya diubah menjadi ${STATUS_KARYA_LABEL[updated.status] ?? 'Status tidak diketahui'}.`)
     } catch (e) {
       setKurasiErr(errMessage(e))
     } finally {
@@ -120,7 +120,7 @@ export default function DetailKarya() {
         </div>
         <div>
           <dt className="text-sm font-medium text-slate-500">Status kurasi</dt>
-          <dd>{STATUS_KARYA_LABEL[karya.status]}</dd>
+          <dd>{STATUS_KARYA_LABEL[karya.status] ?? 'Status tidak diketahui'}</dd>
         </div>
         <div>
           <dt className="text-sm font-medium text-slate-500">Berkas</dt>

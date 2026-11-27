@@ -183,13 +183,13 @@ export default function JurusanDetail() {
                 {items.map((j) => (
                   <li key={j.id} className="rounded-lg border border-slate-100 p-3">
                     <p className="text-base font-medium text-slate-900">
-                      {j.mata_kuliah_nama ?? j.mata_kuliah_id}
+                      {j.mata_kuliah_nama ?? 'Mata kuliah tidak tersedia'}
                       {j.mata_kuliah_kode ? ` (${j.mata_kuliah_kode})` : ''}
                     </p>
                     <p className="mt-0.5 text-base text-slate-700">
                       {formatJamRange(j.jam_mulai, j.jam_selesai)}
                       {j.dosen_nama ? ` · ${j.dosen_nama}` : ''}
-                      {` · ${STATUS_LABEL[j.status] ?? j.status}`}
+                      {` · ${STATUS_LABEL[j.status] ?? 'Status tidak diketahui'}`}
                     </p>
                     {j.alasan ? <p className="mt-0.5 text-sm text-slate-600">{j.alasan}</p> : null}
                   </li>

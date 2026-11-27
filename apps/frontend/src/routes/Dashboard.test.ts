@@ -100,7 +100,7 @@ describe('labelStatus & labelJenisPengajuan (§4.4: Bahasa Indonesia, tanpa jarg
   })
   test('status kosong dan tak dikenal tidak crash', () => {
     expect(labelStatus(null)).toBe('—')
-    expect(labelStatus('aneh')).toBe('aneh')
+    expect(labelStatus('aneh')).toBe('Status tidak diketahui')
   })
   test('jenis pengajuan', () => {
     expect(labelJenisPengajuan('peminjaman')).toBe('Peminjaman')

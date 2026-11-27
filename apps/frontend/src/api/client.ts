@@ -74,7 +74,7 @@ function fromProblemJson(body: Record<string, unknown>, status: number): { code:
     return { code: 'VALIDATION_ERROR', message: detail ?? title ?? 'Data tidak valid' }
   if (status === 401) return { code: 'UNAUTHORIZED', message: detail ?? title ?? 'Belum login' }
   if (status === 403) return { code: 'FORBIDDEN', message: detail ?? title ?? 'Tidak punya izin' }
-  return { code: 'INTERNAL_ERROR', message: detail ?? title ?? 'Terjadi kesalahan di server' }
+  return { code: 'INTERNAL_ERROR', message: detail ?? title ?? 'Terjadi kesalahan. Coba lagi nanti.' }
 }
 
 function parseErrorBody(body: unknown, status: number): {
@@ -99,7 +99,7 @@ function parseErrorBody(body: unknown, status: number): {
       return fromProblemJson(body as Record<string, unknown>, status)
     }
   }
-  return { code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan di server' }
+  return { code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan. Coba lagi nanti.' }
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -118,7 +118,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     })
   } catch {
     // Gagal jaringan (backend mati / CORS / offline) — bukan respons HTTP.
-    throw new ApiError(0, 'UPSTREAM_UNAVAILABLE', clientRequestId, 'Tidak bisa terhubung ke server. Periksa koneksi internet.')
+    throw new ApiError(0, 'UPSTREAM_UNAVAILABLE', clientRequestId, 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.')
   }
 
   const requestId =

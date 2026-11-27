@@ -106,7 +106,7 @@ export default function SuratDetailPage() {
               <div className="flex gap-2">
                 <dt className="w-32 shrink-0 font-medium text-slate-600">Pemohon</dt>
                 <dd>
-                  {surat.pemohon_nama ?? surat.pemohon_id}
+                  {surat.pemohon_nama ?? 'Nama tidak tersedia'}
                   {surat.nim ? ` (NIM ${surat.nim})` : ''}
                 </dd>
               </div>
