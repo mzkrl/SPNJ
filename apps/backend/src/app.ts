@@ -83,7 +83,7 @@ function isKnownRoute(method: string, pathname: string): boolean {
 }
 
 export const app = new Elysia()
-  // --- onRequest: request-id + CSRF Origin check (D-2) + pra-cek auth ---
+  // --- onRequest: request-id + pra-cek auth ---
   // JANGAN return error/auth dari onRequest (bug #2037 -> 500) — yang
   // dilarang adalah `status()`/throw; mengembalikan `new Response(...)`
   // polos TERBUKTI jalan di rc.4 (probe 25 Nov 2026: 401 bersih, route lain
