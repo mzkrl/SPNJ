@@ -1,6 +1,6 @@
 # SuperPNJ — Submission Checklist (26 Nov 2026, ~18.35 WIB)
 
-> **Update 27 Nov 2026 (W1 — sinkronisasi angka saja):** submission 26 Nov sudah lewat (di tangan rekan tim); dokumen ini dipertahankan sebagai arsip + acuan final 28 Nov. Keadaan akhir: repo 49 commit, HEAD `1277107` (final sore 27 Nov: W2 seed CCIT + W3 CodeRunner); **9 modul LIVE** (A–E + F Perpustakaan 11 endpoint, G Academia 14 endpoint, H Repository 6 endpoint, I E-Learning 16 endpoint); OpenAPI live **112 paths**; Neon **54 entri (50 tabel + 4 view)**; direktori layanan **10 terintegrasi / 15 sebagian / 49 tautan**; data demo IPK **3,63**, kuis **80**, lab **85**. **Update 27 Nov 2026 malam (audit independen):** 54 commit, HEAD `0a9214e` (audit selesai, 0 kritis terbuka; temuan CodeRunner diperbaiki `520ad70`; Lab 2 JavaScript live; Neon = 54 entri — 50 tabel + 4 view; usulan buku live = 2). Harness 872 pass di bawah adalah angka terakhir terverifikasi 26 Nov 19.35 WIB (sebelum modul F–I) — harness ulang belum dijalankan di W1 (stack lokal sedang mati, RAM VM ~97%).
+> **Update 27 Nov 2026 (W1 — sinkronisasi angka saja):** submission 26 Nov sudah lewat (di tangan rekan tim); dokumen ini dipertahankan sebagai arsip + acuan final 28 Nov. Keadaan akhir: repo 49 commit, HEAD `1277107` (final sore 27 Nov: W2 seed CCIT + W3 CodeRunner); **9 modul LIVE** (A–E + F Perpustakaan 11 endpoint, G Academia 14 endpoint, H Repository 6 endpoint, I E-Learning 16 endpoint); OpenAPI live **112 paths**; Neon **54 entri (50 tabel + 4 view)**; direktori layanan **10 terintegrasi / 15 sebagian / 49 tautan**; data demo IPK **3,63**, kuis **80**, lab **85**. **Update 27 Nov 2026 malam (audit independen):** 54 commit, HEAD `0a9214e` (audit selesai, 0 kritis terbuka; temuan CodeRunner diperbaiki `520ad70`; Lab 2 JavaScript live; Neon = 54 entri — 50 tabel + 4 view; usulan buku live = 2). Harness 872 pass di bawah adalah angka terakhir terverifikasi 26 Nov 19.35 WIB (sebelum modul F–I) — harness ulang belum dijalankan di W1 (stack lokal sedang mati, RAM VM ~97%). **Update 27 Nov 2026 malam (CI hijau):** harness 999 pass / 2 skip / 0 fail (1001 test, 45 file), GitHub Actions run 46027883831, HEAD `0b38a22`; CI menemukan + memperbaiki bug rate-limit publik yang bocor ke semua modul (`abe49f3`), sudah di-deploy ke VPS + terverifikasi live.
 
 Tenggat penyisihan: **Kamis 26 Nov 2026, 23.59 WIB** (portal
 https://hackathon-csfest26.ritsu.my.id/). Juknis mensyaratkan repo
@@ -12,7 +12,7 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 | Item | Bukti |
 |---|---|
-| Harness | **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect) — `bash scripts/test-with-fixtures.sh` — terakhir terverifikasi 26 Nov 19.35 WIB, sebelum modul F–I |
+| Harness | **999 pass / 2 skip / 0 fail** (1001 test, 45 file) — `bash scripts/test-with-fixtures.sh` di GitHub Actions (Postgres + MinIO sebagai service) — terakhir terverifikasi 27 Nov 2026 22.49 WIB, run 46027883831, HEAD `0b38a22` |
 | Typecheck backend + frontend | 0 error / 0 error |
 | Build backend + frontend | 0 error (frontend ±4,3 dtk) |
 | Batas modul L1–L6 | `bun run check:boundaries` LOLOS |
