@@ -1,0 +1,174 @@
+// SuperPNJ — Modul API Keys per-user — ROUTES ONLY.
+// Kontrak: kelola kunci API sendiri — 3 endpoint.
+//
+// BATAS FILE INI (routes + validasi saja):
+// - TIDAK ADA query SQL / Drizzle di sini — semua logika bisnis ada di
+//   service.ts. TIDAK ADA penulisan langsung ke audit_log (lihat service.ts:
+//   aksi audit belum ada di daftar tertutup core/audit.ts).
+// - Endpoint manajemen ini HANYA lewat cookie session (.use(auth)):
+//   pembuatan / pencabutan key adalah aksi akun yang sensitif — key yang
+//   sudah ada TIDAK BISA membuat key baru (tidak ada eskalasi lewat key).
+//   Pemakaian key sebagai Bearer di endpoint LAIN ditangani derive
+//   core/auth.ts + pra-cek app.ts (wiring koordinator, lihat laporan).
+//
+// SERVICE YANG DIASUMSIKAN (service.ts): mengekspor
+//   export const apiKeysService: ApiKeysService
+// dengan interface persis seperti di bawah.
+// Kontrak perilaku per method:
+// - createApiKey: nama 1–100 karakter; >10 pembuatan/jam/user -> 429
+//   RATE_LIMITED; >=5 key aktif -> 409 CONFLICT_DETECTED. Mengembalikan
+//   metadata + key LENGKAP — key lengkap HANYA ADA di respons ini.
+// - listApiKeys: HANYA milik user pemanggil, terbaru dulu; TIDAK PERNAH
+//   memuat key / key_hash (bahkan di DTO service).
+// - revokeApiKey: null bila baris tidak ada ATAU bukan milik pemanggil
+//   (kecuali super_admin) — route mengubahnya menjadi 404. Sudah dicabut
+//   -> kembalikan baris apa adanya (idempotent).
+
+import { Elysia, t } from 'elysia'
+import { auth, type Role } from '../../core/auth'
+import { AppError, notFound } from '../../errors'
+import { apiKeysService } from './service'
+import { DataEnvelope, PagedEnvelope } from '../../lib/response-schemas'
+
+// ---------------------------------------------------------------------------
+// DTO + kontrak service
+// ---------------------------------------------------------------------------
+
+/** Metadata key — SATU-SATUNYA bentuk key yang boleh keluar selain create. */
+export interface ApiKeyMetaDTO {
+  id: string
+  nama: string
+  key_prefix: string
+  expires_at: string | null
+  last_used_at: string | null
+  revoked_at: string | null
+  created_at: string // ISO 8601 UTC
+}
+
+/** Respons create — meta + key LENGKAP (hanya sekali, hanya di sini). */
+export interface ApiKeyCreatedDTO extends ApiKeyMetaDTO {
+  key: string
+}
+
+/** Konteks auth minimal yang diteruskan ke service. */
+export interface ServiceAuth {
+  userId: string
+  activeRole: Role
+}
+
+export interface ApiKeysService {
+  createApiKey(auth: ServiceAuth, input: { nama: string }): Promise<ApiKeyCreatedDTO>
+  listApiKeys(auth: ServiceAuth): Promise<ApiKeyMetaDTO[]>
+  revokeApiKey(auth: ServiceAuth, id: string): Promise<ApiKeyMetaDTO | null>
+}
+
+// ---------------------------------------------------------------------------
+// TypeBox — body / params + skema respons (lokal: TIDAK ADA di
+// lib/response-schemas.ts — file itu di luar area modul ini).
+// ---------------------------------------------------------------------------
+
+const Uuid = t.String({ format: 'uuid' })
+const IdParam = t.Object({ id: Uuid })
+const NullableString = t.Union([t.String(), t.Null()])
+
+const ApiKeyMeta = t.Object({
+  id: t.String(),
+  nama: t.String(),
+  key_prefix: t.String(),
+  expires_at: NullableString,
+  last_used_at: NullableString,
+  revoked_at: NullableString,
+  created_at: t.String(),
+})
+
+const ApiKeyDibuat = t.Object({
+  id: t.String(),
+  nama: t.String(),
+  key_prefix: t.String(),
+  expires_at: NullableString,
+  last_used_at: NullableString,
+  revoked_at: NullableString,
+  created_at: t.String(),
+  key: t.String(),
+})
+
+const ApiKeyCreateBody = t.Object({
+  nama: t.String({ minLength: 1, maxLength: 100 }),
+})
+
+// ---------------------------------------------------------------------------
+// Routes — semua peran login boleh mengelola key-nya sendiri.
+// ---------------------------------------------------------------------------
+
+export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
+  .use(auth)
+  // POST /api/v1/api-keys — buat key baru (key lengkap hanya di respons ini)
+  .post(
+    '/api-keys',
+    {
+      detail: {
+        tags: ['Kunci API'],
+        summary: 'Buat kunci API baru (key lengkap hanya tampil sekali di sini)',
+        security: [{ cookieAuth: [] }],
+      },
+      body: ApiKeyCreateBody,
+      response: { 201: DataEnvelope(ApiKeyDibuat) },
+    },
+    async ({ user, activeRole, body, set }) => {
+      try {
+        const created = await apiKeysService.createApiKey(
+          { userId: user.id, activeRole },
+          { nama: body.nama },
+        )
+        set.status = 201
+        return { data: created }
+      } catch (err) {
+        // Rate-limit: beri tahu klien kapan boleh mencoba lagi.
+        if (err instanceof AppError && err.status === 429) {
+          set.headers['retry-after'] = '3600'
+        }
+        throw err
+      }
+    },
+  )
+  // GET /api/v1/api-keys — daftar key sendiri (metadata saja, tanpa key)
+  .get(
+    '/api-keys',
+    {
+      detail: {
+        tags: ['Kunci API'],
+        summary: 'Daftar kunci API saya (metadata saja — tanpa nilai key)',
+        security: [{ cookieAuth: [] }],
+      },
+      response: { 200: PagedEnvelope(ApiKeyMeta) },
+    },
+    async ({ user, activeRole }) => {
+      const items = await apiKeysService.listApiKeys({ userId: user.id, activeRole })
+      return {
+        data: items,
+        meta: { page: 1, per_page: 100, total: items.length, total_pages: 1 },
+      }
+    },
+  )
+  // DELETE /api/v1/api-keys/:id — cabut key (langsung efektif)
+  .delete(
+    '/api-keys/:id',
+    {
+      detail: {
+        tags: ['Kunci API'],
+        summary: 'Cabut kunci API (langsung tidak bisa dipakai lagi)',
+        security: [{ cookieAuth: [] }],
+      },
+      params: IdParam,
+      response: { 200: DataEnvelope(ApiKeyMeta) },
+    },
+    async ({ user, activeRole, params }) => {
+      const revoked = await apiKeysService.revokeApiKey(
+        { userId: user.id, activeRole },
+        params.id,
+      )
+      if (!revoked) throw notFound('Kunci API')
+      return { data: revoked }
+    },
+  )
+  .as('plugin')
