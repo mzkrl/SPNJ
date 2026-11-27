@@ -838,20 +838,31 @@ export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: 
 
 export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/api/v1' })
   // Rate limit publik untuk SEMUA route plugin ini (60/menit/IP).
-  .onBeforeHandle(({ request, set, status }) => {
-    const check = takeFromWindow(`publik:${clientIp(request)}`, 60, 60_000)
-    if (!check.allowed) {
-      set.headers['retry-after'] = String(check.retryAfterSec)
-      return status(429, {
-        error: {
-          code: 'RATE_LIMITED',
-          message: 'Terlalu banyak permintaan, coba lagi sebentar.',
-          request_id: requestIdOf(request),
-        },
-      })
-    }
-  })
-  .guard({ schema: 'merge' }, (app) =>
+  // PENTING: hook HARUS di dalam .guard() — .onBeforeHandle di level plugin
+  // bocor ke route parent yang didaftarkan SETELAH .use(eventModule)
+  // (library/academia/repository/e-learning/auth, app.ts) karena scoping
+  // hook Elysia, sehingga 1 IP yang memakai >60 req/menit di semua modul
+  // itu ikut 429. Di CI semua request test berbagi IP 'unknown' -> 51 test
+  // gagal 429 (run 46026378960, 27 Nov 2026). Di dalam guard, limiter hanya
+  // berlaku untuk 2 route publik ini (batas + pesan + perilaku tidak berubah).
+  .guard(
+    {
+      schema: 'merge',
+      beforeHandle: ({ request, set, status }) => {
+        const check = takeFromWindow(`publik:${clientIp(request)}`, 60, 60_000)
+        if (!check.allowed) {
+          set.headers['retry-after'] = String(check.retryAfterSec)
+          return status(429, {
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Terlalu banyak permintaan, coba lagi sebentar.',
+              request_id: requestIdOf(request),
+            },
+          })
+        }
+      },
+    },
+    (app) =>
     app
       // Daftar event publik — hanya publikasi/berlangsung/selesai, tanpa data pendaftar.
       .get(

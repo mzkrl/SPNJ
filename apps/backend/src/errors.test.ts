@@ -100,12 +100,21 @@ describe('helper lama — tetap kompatibel', () => {
     expect(err.code).toBe('CONFLICT_DETECTED')
   })
 
-  test('mapPgError: 23P01 -> roomConflict, kode lain diteruskan apa adanya', () => {
+  test('mapPgError: 23P01 -> roomConflict, 23505 -> ConflictError, kode lain diteruskan apa adanya', () => {
     const pgErr = Object.assign(new Error('exclude'), { code: '23P01' })
     const mapped = mapPgError(pgErr)
     expect(mapped).toBeInstanceOf(AppError)
     expect((mapped as AppError).code).toBe('CONFLICT_DETECTED')
-    const other = Object.assign(new Error('unique'), { code: '23505' })
+    // 23505 (unique_violation) dipetakan ke ConflictError 409 — sesuai
+    // docstring mapPgError di errors.ts; ekspektasi lama (diteruskan apa
+    // adanya) sudah basi sejak pemetaan 23505 ditambahkan.
+    const dup = Object.assign(new Error('unique'), { code: '23505' })
+    const mappedDup = mapPgError(dup)
+    expect(mappedDup).toBeInstanceOf(AppError)
+    expect((mappedDup as AppError).code).toBe('CONFLICT_DETECTED')
+    expect((mappedDup as AppError).status).toBe(409)
+    // Kode yang memang tidak dipetakan tetap diteruskan apa adanya.
+    const other = Object.assign(new Error('other'), { code: '42601' })
     expect(mapPgError(other)).toBe(other)
   })
 
