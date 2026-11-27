@@ -9,6 +9,13 @@ import { statfsSync } from 'node:fs'
 // Enam metrik (§2.2.1) — dan HANYA enam, jangan tambah sebelum final:
 //   M1 error rate 5 menit | M2 latensi p50/p95 per route | M3 DB pool
 //   M4 RSS backend | M5 disk bebas | M6 uptime + restart.
+// PLUS satu counter kumulatif di luar M1–M6 (putaran 7, LOW #3):
+// `audit_write_failed` — jumlah kegagalan tulis audit auth (login/logout/
+// switch-role) sejak proses start. BUKAN metrik ketujuh §2.2.1 — ia
+// kumulatif seperti `status_counts` (bukan jendela 5 menit), karena
+// kegagalan audit harus bisa diaudit kapan pun, bukan hanya 5 menit
+// terakhir. Discord hanya alert status >=500, jadi tanpa counter ini
+// audit yang hilang tidak terpantau sama sekali.
 // Dibaca lewat GET /api/v1/admin/metrics — HANYA Super Admin (koordinasi dengan
 // agen admin.ts: endpoint itu memanggil `getMetricsSnapshot()` dari sini).
 // Metrik hilang saat restart — dan itu tidak apa-apa: metrik adalah cermin
@@ -86,6 +93,14 @@ export interface MetricsSnapshot {
    */
   status_counts: Record<string, number>
   recent_errors: RecentError[]
+  /**
+   * Jumlah kegagalan tulis audit auth sejak proses start (putaran 7,
+   * LOW #3) — KUMULATIF, bukan jendela 5 menit (seperti status_counts).
+   * Dinaikkan pgAuditSink (core/auth/index.ts) + service.logout saat
+   * sink melempar. Discord hanya alert >=500: kegagalan audit dicek
+   * lewat angka ini / log warn 'audit write failed (auth)'.
+   */
+  audit_write_failed: number
 }
 
 export interface RecordInput {
@@ -120,6 +135,8 @@ export class MetricsStore {
   private errors: RecentError[] = []
   private dbPool: DbPoolStats = { total: 0, idle: 0, waiting: 0, max: 5 }
   private diskFreePct: number | null = null
+  /** Kegagalan tulis audit auth sejak start (putaran 7, LOW #3). */
+  private auditWriteFailed = 0
 
   /**
    * Catat satu request selesai. Dipanggil SATU kali per request — dari
@@ -152,6 +169,11 @@ export class MetricsStore {
       })
       if (this.errors.length > MAX_RECENT_ERRORS) this.errors.shift()
     }
+  }
+
+  /** Kegagalan tulis audit auth (putaran 7, LOW #3) — counter kumulatif. */
+  recordAuditWriteFailed(): void {
+    this.auditWriteFailed += 1
   }
 
   /** Statistik pool DB — diisi pemanggil (driver Postgres); default max 5. */
@@ -231,6 +253,7 @@ export class MetricsStore {
       slowest_routes_p95_ms: this.slowestRoutes(),
       status_counts: this.getStatusCounts(),
       recent_errors: this.getRecentErrors(10),
+      audit_write_failed: this.auditWriteFailed,
     }
   }
 
@@ -240,6 +263,7 @@ export class MetricsStore {
     this.latencies.clear()
     this.statusCounts = {}
     this.errors = []
+    this.auditWriteFailed = 0
   }
 
   private pruneWindow(nowMs: number): void {

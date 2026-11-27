@@ -25,7 +25,7 @@
 import { createHash } from 'node:crypto'
 import { write as auditWrite, type AuditTx } from '../../core/audit'
 import { getSql } from '../../core/db'
-import { idempotencyGet, idempotencyPut } from '../../core/idempotency'
+import { idempotencyGet, idempotencyPutBestEffort } from '../../core/idempotency'
 import { dispatchDomainEvent, type Tx as CoreTx } from '../../core/notifications'
 import { AppError, notFound } from '../../errors'
 import type {
@@ -275,8 +275,10 @@ export const complaintService: ComplaintService = {
       return lap
     })
     const out = toLaporan(created)
+    // Putaran 7 (L-2, pola sama dengan E06): simpan replay BEST-EFFORT —
+    // laporan sudah sukses; PUT yang gagal tidak boleh mengubah 201 jadi 500.
     if (args.idempotencyKey) {
-      await idempotencyPut('laporan', args.pelaporUserId, 'create', args.idempotencyKey, {
+      await idempotencyPutBestEffort('laporan', args.pelaporUserId, 'create', args.idempotencyKey, {
         status: 201,
         body: out,
       })

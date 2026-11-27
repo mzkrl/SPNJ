@@ -50,18 +50,23 @@
 //  (b) (DITUTUP 25 Nov 2026, rekonsiliasi): kolom INSERT kini persis skema
 //      — `aktor_role`/`meta` dilipat ke `sesudah`, `modul` diisi dari entitas.
 //  (c) (DITUTUP putaran 6 Fase 2, migrasi 015 — db/migrations/
-//      015-audit-log-no-truncate.sql): trigger `audit_no_truncate`
-//      (BEFORE TRUNCATE, fungsi public.forbid_audit_mutation) + REVOKE
-//      UPDATE, DELETE, TRUNCATE + GRANT SELECT, INSERT untuk superpnj_app
-//      (dan superpnj_test, peran aplikasi di test-DB) kini ADA.
-//      SATU penyimpangan dari SQL di bawah yang DITULIS di header migrasi:
-//      fungsi trigger mengecualikan PEMILIK TABEL — tanpa itu, harness test
-//      (TRUNCATE ... CASCADE termasuk audit_log sebagai owner di tiap run)
-//      patah (dibuktikan empiris: trigger literal menolak TRUNCATE owner).
-//      Peran aplikasi tetap diblokir trigger + REVOKE; trigger UPDATE/DELETE
-//      lama (trg_audit_log_immutable) tidak disentuh. SQL di bawah ini
-//      dipertahankan sebagai rujukan historis — JANGAN dijalankan dari
-//      aplikasi; migrasi 015 adalah sumber kebenarannya.
+//      015-audit-log-no-truncate.sql; DIPERKETAT putaran 7 Fase 2, migrasi
+//      016 — db/migrations/016-audit-log-no-truncate-owner.sql): trigger
+//      `audit_no_truncate` (BEFORE TRUNCATE, fungsi
+//      public.forbid_audit_mutation) + REVOKE UPDATE, DELETE, TRUNCATE +
+//      GRANT SELECT, INSERT untuk superpnj_app (dan superpnj_test, peran
+//      aplikasi di test-DB) kini ADA. SATU penyimpangan dari SQL di bawah
+//      yang DITULIS di header migrasi 015: fungsi trigger mengecualikan
+//      PEMILIK TABEL — pengecualian itu DICABUT 016, karena di Neon backend
+//      connect sebagai neondb_owner = tableowner sehingga TRUNCATE lolos
+//      dengan kredensial aplikasi (dibuktikan scanner putaran 7). Sejak
+//      016, fungsi SELALU melempar — tanpa pengecualian siapa pun. Harness
+//      putaran 7 tidak lagi me-TRUNCATE audit_log (RESET_TABLES di
+//      scripts/test-fixtures.ts), jadi pencabutan ini tidak mematahkan
+//      reset. Trigger UPDATE/DELETE lama (trg_audit_log_immutable) tidak
+//      disentuh. SQL di bawah ini dipertahankan sebagai rujukan historis —
+//      JANGAN dijalankan dari aplikasi; migrasi 016 adalah sumber
+//      kebenarannya.
 //  (d) Seed reset TIDAK PERNAH me-truncate `audit_log` (panduan §2e
 //      butir 5; sudah ditegakkan di core/seed.ts) — audit dari demo
 //      sebelumnya tetap ada.

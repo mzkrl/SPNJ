@@ -3,6 +3,14 @@
 -- Idempotent (CREATE OR REPLACE / DROP TRIGGER IF EXISTS / DO bersyarat)
 -- supaya aman dijalankan ulang.
 --
+-- CATATAN PUTARAN 7 (JANGAN ubah isi SQL di bawah — sudah ter-apply live):
+-- pengecualian pemilik tabel di fungsi ini DICABUT oleh migrasi 016
+-- (db/migrations/016-audit-log-no-truncate-owner.sql): di Neon backend
+-- connect sebagai neondb_owner = tableowner, jadi pengecualian itu membuat
+-- TRUNCATE lolos dengan kredensial aplikasi. 016 mengganti fungsi ini
+-- dengan versi tanpa pengecualian; file ini dipertahankan apa adanya
+-- sebagai riwayat.
+--
 -- ALASAN (temuan putaran 6 Fase 2, MEDIUM — security):
 -- - Trigger append-only yang ada (trg_audit_log_immutable, BEFORE UPDATE OR
 --   DELETE) TIDAK mencakup TRUNCATE — TRUNCATE tidak memicu trigger baris.

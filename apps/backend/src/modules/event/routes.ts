@@ -94,7 +94,7 @@
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { getSql } from '../../core/db'
-import { idempotencyGet, idempotencyPut } from '../../core/idempotency'
+import { idempotencyGet, idempotencyPutBestEffort } from '../../core/idempotency'
 import { streamFromMinio } from '../../core/upload'
 import { AppError, forbidden, notFound } from '../../errors'
 import {
@@ -601,7 +601,10 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           }
           set.status = 201
           const body = { data: { ...toSnakeRegistrasi(result.registrasi), posisi_antrean: result.posisiAntrean } }
-          if (idemKey) await idempotencyPut('event-register', actor.userId, params.id, idemKey, { status: 201, body })
+          // Putaran 7 (L-2): simpan replay BEST-EFFORT — registrasi sudah
+          // sukses; PUT yang gagal tidak boleh mengubah 201 ini jadi 500
+          // (retry klien lalu 409 padahal sudah terdaftar).
+          if (idemKey) await idempotencyPutBestEffort('event-register', actor.userId, params.id, idemKey, { status: 201, body })
           return body
         })
       // E07 — batalkan pendaftaran saya (terdaftar/waiting_list -> batal).

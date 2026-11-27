@@ -18,6 +18,7 @@ import { MAX_FAILED_LOGINS, LOCKOUT_MINUTES, SESSION_MAX_AGE_SECONDS } from './s
 import type {
   AuthStore,
   CreateSessionInput,
+  LoginFailureBothResult,
   LoginFailureResult,
   OwnedRole,
   Role,
@@ -53,6 +54,70 @@ function toSessionContext(r: Record<string, unknown>): SessionContext {
     })),
     expiresAt: new Date(r.expires_at as string),
   }
+}
+
+/**
+ * Pencatat gagal per baris users — dipakai recordLoginFailure (langsung)
+ * maupun recordLoginFailureBoth (di dalam sql.begin). `db` adalah pool
+ * `sql` ATAU client transaksi `tx` (postgres.js: keduanya bisa dipakai
+ * sebagai tag template; tx dicast `as unknown as Sql` di pemanggil —
+ * pola yang sama dipakai auditWrite/notifications untuk tx).
+ * Semantik (putaran 5): kunci kedaluwarsa -> hitungan mulai dari 1;
+ * masih terkunci -> hitungan + kunci tidak berubah (tidak diperpanjang).
+ */
+async function recordFailureUsers(db: Sql, userId: string): Promise<LoginFailureResult> {
+  // Putaran 5 — reset hitungan bila kunci LAMA sudah kedaluwarsa: tanpa
+  // cabang ini, 1 password salah setelah lockout kedaluwarsa langsung
+  // mengunci lagi 15 menit (lockout-DoS murah). Semantik CASE:
+  // - masih terkunci (locked_until > now()): hitungan + kunci TIDAK
+  //   berubah — percobaan gagal saat terkunci tidak memperpanjang kunci;
+  // - kunci sudah kedaluwarsa: hitungan mulai lagi dari 1, kunci dibersihkan;
+  // - belum pernah terkunci: +1, kunci bila mencapai MAX_FAILED_LOGINS.
+  // Semua ekspresi SET memakai nilai baris LAMA (aturan UPDATE Postgres).
+  const rows = (await db`
+    UPDATE users
+    SET failed_login_attempts = CASE
+          WHEN locked_until > now() THEN failed_login_attempts
+          WHEN locked_until IS NOT NULL THEN 1
+          ELSE failed_login_attempts + 1 END,
+        locked_until = CASE
+          WHEN locked_until > now() THEN locked_until
+          WHEN locked_until IS NOT NULL THEN NULL
+          WHEN failed_login_attempts + 1 >= ${MAX_FAILED_LOGINS}
+          THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval
+          ELSE locked_until END,
+        updated_at = now()
+    WHERE id = ${userId}
+    RETURNING failed_login_attempts, locked_until
+  `) as Record<string, unknown>[]
+  const row = rows[0]
+  const failed = (row?.failed_login_attempts as number) ?? 0
+  const lockedUntil = row?.locked_until ? new Date(row.locked_until as string) : null
+  return { justLocked: failed >= MAX_FAILED_LOGINS && !!lockedUntil, lockedUntil }
+}
+
+/**
+ * Pencatat gagal per identifier — dipakai recordLoginFailureByEmail
+ * (langsung) maupun recordLoginFailureBoth (di dalam sql.begin).
+ * Semantik SAMA dengan recordFailureUsers di atas (putaran 5).
+ */
+async function recordFailureEmail(db: Sql, email: string): Promise<boolean> {
+  const rows = (await db`
+    INSERT INTO login_attempts (identifier, failed_count) VALUES (${email}, 1)
+    ON CONFLICT (identifier) DO UPDATE SET
+      failed_count = CASE
+        WHEN login_attempts.locked_until > now() THEN login_attempts.failed_count
+        WHEN login_attempts.locked_until IS NOT NULL THEN 1
+        ELSE login_attempts.failed_count + 1 END,
+      locked_until = CASE
+        WHEN login_attempts.locked_until > now() THEN login_attempts.locked_until
+        WHEN login_attempts.locked_until IS NOT NULL THEN NULL
+        WHEN login_attempts.failed_count + 1 >= ${MAX_FAILED_LOGINS}
+        THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval
+        ELSE NULL END
+    RETURNING locked_until
+  `) as Record<string, unknown>[]
+  return rows[0]?.locked_until != null
 }
 
 /** Store Postgres. `sql` bisa di-inject (dipakai test SQL dengan mock tag). */
@@ -171,34 +236,19 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
     },
 
     async recordLoginFailure(userId: string): Promise<LoginFailureResult> {
-      // Putaran 5 — reset hitungan bila kunci LAMA sudah kedaluwarsa: tanpa
-      // cabang ini, 1 password salah setelah lockout kedaluwarsa langsung
-      // mengunci lagi 15 menit (lockout-DoS murah). Semantik CASE:
-      // - masih terkunci (locked_until > now()): hitungan + kunci TIDAK
-      //   berubah — percobaan gagal saat terkunci tidak memperpanjang kunci;
-      // - kunci sudah kedaluwarsa: hitungan mulai lagi dari 1, kunci dibersihkan;
-      // - belum pernah terkunci: +1, kunci bila mencapai MAX_FAILED_LOGINS.
-      // Semua ekspresi SET memakai nilai baris LAMA (aturan UPDATE Postgres).
-      const rows = (await sql`
-        UPDATE users
-        SET failed_login_attempts = CASE
-              WHEN locked_until > now() THEN failed_login_attempts
-              WHEN locked_until IS NOT NULL THEN 1
-              ELSE failed_login_attempts + 1 END,
-            locked_until = CASE
-              WHEN locked_until > now() THEN locked_until
-              WHEN locked_until IS NOT NULL THEN NULL
-              WHEN failed_login_attempts + 1 >= ${MAX_FAILED_LOGINS}
-              THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval
-              ELSE locked_until END,
-            updated_at = now()
-        WHERE id = ${userId}
-        RETURNING failed_login_attempts, locked_until
-      `) as Record<string, unknown>[]
-      const row = rows[0]
-      const failed = (row?.failed_login_attempts as number) ?? 0
-      const lockedUntil = row?.locked_until ? new Date(row.locked_until as string) : null
-      return { justLocked: failed >= MAX_FAILED_LOGINS && !!lockedUntil, lockedUntil }
+      return recordFailureUsers(sql, userId)
+    },
+
+    // Putaran 7 — kedua counter gagal dalam SATU transaksi: bila statement
+    // kedua gagal, statement pertama ikut batal (rollback) — tidak ada
+    // counter yang maju sendirian (residual desync putaran 6).
+    async recordLoginFailureBoth(userId: string, email: string): Promise<LoginFailureBothResult> {
+      return await sql.begin(async (tx) => {
+        const db = tx as unknown as Sql
+        const userRes = await recordFailureUsers(db, userId)
+        const emailLocked = await recordFailureEmail(db, email)
+        return { userJustLocked: userRes.justLocked, emailJustLocked: emailLocked }
+      })
     },
 
     // ---- Lockout per identifier (A-03) — SATU-SATUNYA implementasi lockout
@@ -216,25 +266,7 @@ export function createPgStore(sql: Sql = getSql()): AuthStore {
     },
 
     async recordLoginFailureByEmail(email: string): Promise<boolean> {
-      // Putaran 5 — semantik SAMA dengan recordLoginFailure di atas: kunci
-      // kedaluwarsa -> hitungan mulai dari 1 (bukan langsung kunci lagi);
-      // masih terkunci -> hitungan + kunci tidak berubah (tidak diperpanjang).
-      const rows = (await sql`
-        INSERT INTO login_attempts (identifier, failed_count) VALUES (${email}, 1)
-        ON CONFLICT (identifier) DO UPDATE SET
-          failed_count = CASE
-            WHEN login_attempts.locked_until > now() THEN login_attempts.failed_count
-            WHEN login_attempts.locked_until IS NOT NULL THEN 1
-            ELSE login_attempts.failed_count + 1 END,
-          locked_until = CASE
-            WHEN login_attempts.locked_until > now() THEN login_attempts.locked_until
-            WHEN login_attempts.locked_until IS NOT NULL THEN NULL
-            WHEN login_attempts.failed_count + 1 >= ${MAX_FAILED_LOGINS}
-            THEN now() + (${LOCKOUT_MINUTES} || ' minutes')::interval
-            ELSE NULL END
-        RETURNING locked_until
-      `) as Record<string, unknown>[]
-      return rows[0]?.locked_until != null
+      return recordFailureEmail(sql, email)
     },
 
     async clearLoginFailuresByEmail(email: string): Promise<void> {

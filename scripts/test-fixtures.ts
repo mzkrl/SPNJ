@@ -19,6 +19,11 @@
 //      DELETE karena trigger immutable T-01–T-03 menolak DELETE baris untuk
 //      siapa pun dan peran test tidak punya hak di audit_log; TRUNCATE tidak
 //      memicu trigger baris.
+//      PENGECUALIAN (putaran 7, migrasi 016): audit_log TIDAK di-TRUNCATE
+//      lagi — trigger audit_no_truncate sejak 016 menolak TRUNCATE untuk
+//      SIAPA PUN termasuk owner, jadi reset yang memuatnya akan DITOLAK.
+//      audit_log tanpa FK pasca-014, jadi CASCADE tabel lain tidak
+//      menyentuhnya; asersi audit sudah berbasis delta sejak putaran 6.
 //   2. SEED: jalankan db/seed.sql (8 akun demo, TI-1A, LAB/AULA, 1 jadwal +
 //      2 pertemuan, 1 peminjaman, 1 event, 1 laporan) lalu ganti SEMUA
 //      password_hash placeholder dengan hash bcrypt cost 10 dari 'Demo1234!'.
@@ -31,8 +36,9 @@
 //        - baris anggota_organisasi seed (Rani anggota HMJ, periode 2026/2027)
 //          DIHAPUS — kontrak test organisasi: Rani bukan anggota org mana pun
 //          (anggota org A adalah anggota_a; MAHASISWA_LUAR bukan anggota).
-//   4. SESI: createSession() (core/auth.ts — kontrak sesi yang sama dipakai
-//      produk) per persona; token mentah dicetak sebagai SUPERPNJ_TEST_COOKIE_*.
+//   4. SESI: AuthStore.createSession() (createPgStore, core/auth/session.ts
+//      — kontrak sesi yang sama dipakai produk: 24 jam + rotasi) per persona;
+//      token mentah dicetak sebagai SUPERPNJ_TEST_COOKIE_*.
 //
 // KEAMANAN (jangan dilonggarkan):
 //   - Script MENOLAK berjalan bila DATABASE_URL bukan localhost DAN/ATAU nama
@@ -62,7 +68,7 @@
 //     (a0a0a0a0/e2e2e2e2/e3e3e3e3) supaya seed.sql bisa dijalankan harness;
 //     admin_jurusan harness = akun demo seed aaaaaaaa (adminjurusan@).
 import postgres from 'postgres'
-import { createSession } from '../apps/backend/src/core/auth.ts'
+import { createPgStore } from '../apps/backend/src/core/auth/session.ts'
 
 // ---------------------------------------------------------------------------
 // Konfigurasi + guard keamanan
@@ -70,13 +76,19 @@ import { createSession } from '../apps/backend/src/core/auth.ts'
 
 const TEST_DB_URL =
   process.env.DATABASE_URL ??
-  'postgres://superpnj_test:superpnj_test@127.0.0.1:5434/superpnj_test'
-// Koneksi RESET memakai peran OWNER (bukan peran test): TRUNCATE audit_log
+  `postgres://superpnj_test:superpnj_test@127.0.0.1:${process.env.SUPERPNJ_TEST_PGPORT ?? '5432'}/superpnj_test`
+// Port test terkonfigurasi (putaran 7, L-3): SUPERPNJ_TEST_PGPORT, default
+// 5432 (sama dengan CI). test-with-fixtures.sh mengekspornya; pemakaian
+// langsung file ini tanpa wrapper ikut aturan yang sama.
+// Koneksi RESET memakai peran OWNER (bukan peran test): TRUNCATE
 // (+ laporan_update, presensi_event) tidak bisa dilakukan peran test —
 // (a) REVOKE DELETE/TRUNCATE untuk peran test, dan (b) trigger immutable
 // T-01–T-03 menolak DELETE baris untuk SIAPA PUN (termasuk owner).
 // TRUNCATE tidak memicu trigger baris, jadi ia satu-satunya jalan reset
-// yang sah di test-DB. Wrapper test-with-fixtures.sh menurunkan URL ini
+// yang sah di test-DB — KECUALI audit_log (putaran 7, migrasi 016:
+// trigger audit_no_truncate menolak TRUNCATE untuk siapa pun termasuk
+// owner, jadi audit_log TIDAK masuk RESET_TABLES di bawah).
+// Wrapper test-with-fixtures.sh menurunkan URL ini
 // dari .env (MIGRATION_DATABASE_URL demo-DB, nama DB diganti superpnj_test).
 const RESET_DB_URL = process.env.MIGRATION_DATABASE_URL ?? TEST_DB_URL
 const DEMO_PASSWORD = 'Demo1234!'
@@ -253,6 +265,11 @@ const log = (msg: string) => console.error(`test-fixtures: ${msg}`)
 //    tidak punya hak DELETE/TRUNCATE di audit_log; TRUNCATE tidak memicu
 //    trigger baris sehingga ia satu-satunya reset yang sah di test-DB.
 //    Hanya dijalankan dengan peran OWNER via RESET_DB_URL (lihat guard di atas).
+//    audit_log SENGAJA TIDAK di sini (putaran 7, migrasi 016): trigger
+//    audit_no_truncate menolak TRUNCATE audit_log untuk siapa pun termasuk
+//    owner — audit_log dibiarkan menumpuk antar run (append-only; asersi
+//    audit berbasis delta, dan test security P0-09 membuat baris probe-nya
+//    sendiri bila perlu).
 const RESET_TABLES = [
   'idempotency_keys',
   'room_reservations',
@@ -288,7 +305,8 @@ const RESET_TABLES = [
   'mata_kuliah',
   'fasilitas',
   'organisasi',
-  'audit_log',
+  // audit_log SENGAJA TIDAK di sini (putaran 7, migrasi 016 — lihat
+  // komentar RESET di atas): TRUNCATE audit_log ditolak untuk siapa pun.
   // Modul F Perpustakaan (migrasi 005) — WAJIB di sini: bila tidak ada,
   // TRUNCATE ... CASCADE memancarkan NOTICE per tabel (lihat onnotice di
   // atas) dan reset bergantung pada efek samping cascade.
@@ -533,27 +551,38 @@ await sql`
 `
 log('fixture harness dimuat (kelas, jadwal, tugas, org B, proker x7)')
 
-// 5. SESI — createSession() (kontrak yang sama dipakai produk; token mentah
-//    dicetak sebagai cookie env — JANGAN commit output ini).
-const cookie = async (userId: string, role: string) => createSession(userId, role as never)
+// 5. SESI — AuthStore.createSession() (kontrak yang sama dipakai produk:
+//    24 jam + rotasi DELETE sesi lama; token mentah dicetak sebagai cookie
+//    env — JANGAN commit output ini). Putaran 7 (L-4): createSession legacy
+//    core/auth.ts (7 hari, tanpa rotasi) SUDAH DIHAPUS — jangan kembalikan.
+//    ROTASI BERARTI SATU SESI HIDUP PER USER: dua nama cookie untuk user
+//    yang SAMA (ADMIN + ADMIN_JURUSAN = aaaaaaaa; PENGURUS + PENGURUS_A =
+//    bbbbbbbb) HARUS berbagi SATU token — membuat sesi kedua akan
+//    mencabut yang pertama (dulu legacy tanpa rotasi membiarkan keduanya
+//    hidup). Jangan "perbaiki" ini dengan membuat sesi kedua.
+const pgStore = createPgStore()
+const cookie = async (userId: string, role: string) =>
+  (await pgStore.createSession({ userId, activeRole: role as never, ip: null, device: null })).token
+const adminJurusanToken = await cookie(U.adminJurusan, 'admin_jurusan')
+const pengurusAToken = await cookie(U.pengurusA, 'pengurus_ormawa')
 const C = {
   MAHASISWA: await cookie(U.mahasiswa, 'mahasiswa'),
   MAHASISWA_2: await cookie(U.mahasiswa2, 'mahasiswa'),
   DOSEN: await cookie(U.dosen, 'dosen'),
   DOSEN_2: await cookie(U.dosen2, 'dosen'),
-  ADMIN: await cookie(U.adminJurusan, 'admin_jurusan'),
+  ADMIN: adminJurusanToken,
   PENGELOLA: await cookie(U.pengelola, 'pengelola_fasilitas'),
-  PENGURUS: await cookie(U.pengurusA, 'pengurus_ormawa'),
+  PENGURUS: pengurusAToken,
   PANITIA: await cookie(U.panitia, 'panitia_event'),
   PANITIA_2: await cookie(U.panitia2, 'panitia_event'),
   SUPERADMIN: await cookie(U.superAdmin, 'super_admin'),
-  PENGURUS_A: await cookie(U.pengurusA, 'pengurus_ormawa'),
+  PENGURUS_A: pengurusAToken,
   PENGURUS_B: await cookie(U.pengurusB, 'pengurus_ormawa'),
   ANGGOTA_A: await cookie(U.anggotaA, 'mahasiswa'),
   MAHASISWA_LUAR: await cookie(U.mahasiswaLuar, 'mahasiswa'),
   PEMBIMBING: await cookie(U.pembimbing, 'dosen'),
   DOSEN_LAIN: await cookie(U.dosenLain, 'dosen'),
-  ADMIN_JURUSAN: await cookie(U.adminJurusan, 'admin_jurusan'),
+  ADMIN_JURUSAN: adminJurusanToken,
 }
 await sql.end()
 log('sesi dibuat (17 cookie)')

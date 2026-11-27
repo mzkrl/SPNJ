@@ -108,6 +108,16 @@ describe('ring buffer error maks. 50 + counters per status', () => {
     expect(s.getStatusCounts()).toEqual({ '404': 1 })
   })
 
+  test('audit_write_failed: counter kumulatif naik per kegagalan audit, reset mengosongkan (putaran 7, LOW #3)', () => {
+    const s = new MetricsStore()
+    expect(s.snapshot(NOW).audit_write_failed).toBe(0)
+    s.recordAuditWriteFailed()
+    s.recordAuditWriteFailed()
+    expect(s.snapshot(NOW).audit_write_failed).toBe(2)
+    s.reset()
+    expect(s.snapshot(NOW).audit_write_failed).toBe(0)
+  })
+
   test('snapshot berisi 6 metrik (§2.2.2) dengan bentuk yang diharapkan admin.ts', () => {
     const s = storeWith(2, 8)
     s.setDbPool({ total: 6, idle: 4, waiting: 0, max: 5 })

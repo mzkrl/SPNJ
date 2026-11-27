@@ -18,6 +18,8 @@
 
 import { AppError } from '../../errors'
 import { sha256Hex } from '../crypto'
+import { log } from '../logger'
+import { metrics } from '../metrics'
 import type { AuditSink, AuthStore, OwnedRole, Role, SessionContext } from './types'
 
 export const SESSION_MAX_AGE_SECONDS = 86400 // 24 jam (A-05)
@@ -85,7 +87,18 @@ export async function login(
 
   if (!ok || !user || !user.isActive) {
     if (user) {
-      const res = await store.recordLoginFailure(user.id)
+      // Putaran 7 — DESYNC RESIDUAL (LOW #2): kedua counter gagal dicatat
+      // dalam SATU transaksi store (recordLoginFailureBoth). Sebelumnya
+      // dua statement terpisah (users, lalu audit, lalu identifier):
+      // bila statement kedua gagal, counter users maju sendirian dan
+      // gejala putaran 6 kembali satu siklus. Store lama tanpa metode
+      // gabungan memakai jalur dua panggilan (fallback di bawah).
+      const { userJustLocked, emailJustLocked } = store.recordLoginFailureBoth
+        ? await store.recordLoginFailureBoth(user.id, email)
+        : await (async () => {
+            const res = await store.recordLoginFailure(user.id)
+            return { userJustLocked: res.justLocked, emailJustLocked: await store.recordLoginFailureByEmail(email) }
+          })()
       await audit
         .write('LOGIN_FAILED', {
           actorId: user.id,
@@ -95,15 +108,15 @@ export async function login(
           ip: input.ip,
         })
         .catch(() => {})
-      // Putaran 6 — DESYNC DUA COUNTER (temuan HIGH): recordLoginFailureByEmail
-      // WAJIB dipanggil SEBELUM cabang justLocked melempar 429. Sebelumnya
-      // throw di atas terjadi dulu, sehingga counter identifier tertinggal di
-      // 4 (tidak pernah terkunci) sementara baris users terkunci di 5 — setelah
-      // kunci users kedaluwarsa, 1× gagal lagi mengunci ulang lewat identifier
-      // (429 padahal seharusnya 401 + hitungan baru). Kini kedua counter
-      // selalu bergerak bersama: gagal ke-5 mengunci keduanya sekaligus.
-      const justLockedByEmail = await store.recordLoginFailureByEmail(email)
-      if (res.justLocked || justLockedByEmail) {
+      // Putaran 6 — DESYNC DUA COUNTER (temuan HIGH): pencatatan identifier
+      // WAJIB selesai SEBELUM cabang justLocked melempar 429. Sebelumnya
+      // throw terjadi dulu, sehingga counter identifier tertinggal di 4
+      // (tidak pernah terkunci) sementara baris users terkunci di 5 —
+      // setelah kunci users kedaluwarsa, 1× gagal lagi mengunci ulang
+      // lewat identifier (429 padahal seharusnya 401 + hitungan baru).
+      // Kini kedua counter selalu bergerak bersama: gagal ke-5 mengunci
+      // keduanya sekaligus (putaran 7: dalam satu transaksi).
+      if (userJustLocked || emailJustLocked) {
         throw new AppError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan login. Coba lagi nanti.')
       }
     } else {
@@ -185,9 +198,14 @@ export async function login(
  *  Idempotent: token tidak dikenal pun tetap "sukses" (cookie tetap
  *  dibersihkan handler) dan TIDAK menulis baris audit (tidak ada aktor yang
  *  bisa dipertanggungjawabkan). Sesi di-resolve dulu best-effort supaya
- *  baris LOGOUT membawa actorId/userId yang benar; audit best-effort
- *  `.catch(()=>{})` seperti LOGIN_SUCCESS — kegagalan audit tidak
- *  menggagalkan logout. */
+ *  baris LOGOUT membawa actorId/userId yang benar.
+ *  Audit LOGOUT tetap best-effort — revoke + audit TIDAK digabung dalam
+ *  satu transaksi (putaran 7, LOW #3: bila tx gagal, sesi tidak tercabut
+ *  sementara klien mengira logout berhasil). Tapi kegagalan audit kini
+ *  meninggalkan jejak yang memadai (bukan `.catch(()=>{})` diam-diam):
+ *  warn DENGAN actorId + counter `audit_write_failed` (core/metrics.ts).
+ *  Discord hanya alert status >=500, jadi kegagalan audit TIDAK memicu
+ *  alert — cek via metric / log warn 'audit write failed (auth)'. */
 export async function logout(
   store: AuthStore,
   audit: AuditSink,
@@ -196,18 +214,39 @@ export async function logout(
 ): Promise<boolean> {
   if (!token) return false
   const tokenHash = sha256Hex(token)
-  const ctx = await store.findSessionByTokenHash(tokenHash).catch(() => null)
+  // Putaran 7 (LOW #3): resolve yang gagal DULU diam-diam (catch -> null
+  // tanpa jejak). Kini dicatat warn — tanpa itu, logout yang gagal resolve
+  // (DB hiccup sesaat) tidak bisa dibedakan dari token tak dikenal.
+  const ctx = await store.findSessionByTokenHash(tokenHash).catch((err) => {
+    log('warn', 'logout session resolve failed', {
+      module: 'auth',
+      route: 'logout',
+      error_code: 'LOGOUT_RESOLVE_FAILED',
+      message: err instanceof Error ? err.message : String(err),
+    })
+    return null
+  })
   const revoked = await store.revokeSessionByTokenHash(tokenHash)
   if (ctx) {
-    await audit
-      .write('LOGOUT', {
+    try {
+      await audit.write('LOGOUT', {
         actorId: ctx.userId,
         actorName: ctx.userNama,
         actorRole: ctx.activeRole,
         entityId: ctx.userId,
         ip,
       })
-      .catch(() => {})
+    } catch (err) {
+      metrics.recordAuditWriteFailed()
+      log('warn', 'audit write failed (auth)', {
+        module: 'auth',
+        route: 'logout',
+        action: 'LOGOUT',
+        user_id: ctx.userId,
+        error_code: 'AUDIT_WRITE_FAILED',
+        message: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
   return revoked
 }

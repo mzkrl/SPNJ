@@ -74,6 +74,14 @@ export interface LoginFailureResult {
   lockedUntil: Date | null
 }
 
+/** Hasil recordLoginFailureBoth — kedua counter bergerak bersama. */
+export interface LoginFailureBothResult {
+  /** true bila percobaan ini mengunci baris users (5×). */
+  userJustLocked: boolean
+  /** true bila percobaan ini mengunci catatan identifier (5×). */
+  emailJustLocked: boolean
+}
+
 /** Kontrak penyimpanan auth. Implementasi Postgres: session.ts.
  *  Implementasi tes: fake in-memory di auth.test.ts. */
 export interface AuthStore {
@@ -102,6 +110,15 @@ export interface AuthStore {
   recordLoginSuccess(userId: string): Promise<void>
   /** Login gagal: +1 percobaan; kunci 15 menit bila mencapai 5× (A-03). */
   recordLoginFailure(userId: string): Promise<LoginFailureResult>
+  /** Putaran 7 — gabungan ATOMIK recordLoginFailure + recordLoginFailureByEmail
+   *  dalam SATU transaksi store: kedua counter gagal harus bergerak bersama
+   *  atau tidak sama sekali. Dua statement terpisah (jalur putaran 6) masih
+   *  menyisakan jendela desync: bila statement kedua gagal, counter users
+   *  maju sendirian dan gejala putaran 6 kembali satu siklus. Opsional
+   *  supaya store lama/fake lain tetap jalan lewat dua panggilan di
+   *  service.login(); pgStore + FakeStore auth.test.ts mengimplementasikannya.
+   *  `email` = identifier lowercase (sama seperti recordLoginFailureByEmail). */
+  recordLoginFailureBoth?(userId: string, email: string): Promise<LoginFailureBothResult>
   // ---- Lockout per identifier (A-03) — tabel login_attempts (migrasi 002).
   // Berbeda dari recordLoginFailure(userId): kunci per EMAIL (lowercase),
   // sehingga email yang TIDAK ADA pun ikut terkunci setelah 5× gagal —

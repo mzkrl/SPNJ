@@ -51,18 +51,24 @@ export const LOGIN_IP_WINDOW_MS = 60_000
  * IP reverse-proxy, sehingga semua user berbagi satu limit (panduan §2f
  * butir 5).
  *
- * KEPERCAYAAN HEADER (temuan putaran 5, DIVERIFIKASI 28 Nov 2026):
+ * KEPERCAYAAN HEADER (temuan putaran 5, DIVERIFIKASI 28 Nov 2026;
+ * penalaran diperbaiki putaran 7 — komentar lama di sini SALAH):
  * Header-header ini hanya tepercaya KARENA satu-satunya ingress adalah
  * Cloudflare Tunnel -> backend — diverifikasi read-only di VPS:
  * `cloudflared tunnel run` aktif dan config-nya me-route `api.ajsb.tech`
- * -> http://localhost:3000; backend listen 0.0.0.0:3000 (app.listen tanpa
- * hostname di src/index.ts) TAPI koneksi langsung dari internet ke :3000
- * timeout (security group Tencent hanya membuka SSH; semua HTTP lewat
- * tunnel). Cloudflare menimpa CF-Connecting-IP dengan IP asli klien,
- * jadi header spoofed dari luar tidak pernah sampai ke backend.
+ * -> http://localhost:3000. Backend TIDAK listen 0.0.0.0:3000 — sejak
+ * putaran 6 ia bind LOOPBACK SAJA (`app.listen({ hostname: '127.0.0.1',
+ * port: env.port })` di src/index.ts), jadi koneksi langsung dari luar
+ * ke :3000 DITOLAK di level socket (bukan cuma timeout) — satu-satunya
+ * yang bisa mencapai backend adalah proses di localhost itu sendiri
+ * (cloudflared). Security group Tencent yang hanya membuka SSH adalah
+ * pertahanan kedua, bukan yang utama. Cloudflare menimpa
+ * CF-Connecting-IP dengan IP asli klien, jadi header spoofed dari luar
+ * tidak pernah sampai ke backend.
  * JANGAN percaya header ini bila backend diekspos langsung ke internet
- * (mis. security group dibuka untuk :3000): penyerang bisa memalsukan
- * CF-Connecting-IP dan melewati limiter per-IP maupun lockout per-IP.
+ * (mis. bind diubah ke 0.0.0.0 DAN security group dibuka untuk :3000):
+ * penyerang bisa memalsukan CF-Connecting-IP dan melewati limiter
+ * per-IP maupun lockout per-IP.
  * Bila itu terjadi, batasi trust ke IP Cloudflare / hapus kepercayaan
  * header ini — JANGAN diam-diam mengandalkan header dari klien langsung.
  */

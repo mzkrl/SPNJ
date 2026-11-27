@@ -13,11 +13,16 @@
 # PENTING: harness (scripts/test-fixtures.ts) HANYA mau jalan terhadap DB
 # `superpnj_test` di localhost — ia menolak DB demo/VPS. Pastikan Postgres
 # lokal jalan (scripts/local-start.sh) sebelum memakai script ini.
+# PORT (putaran 7, L-3): SUPERPNJ_TEST_PGPORT, default 5432 (sama dengan
+# CI — service Postgres di 5432). Stack lokal di VM ini jalan di 5434,
+# jadi lokal pakai SUPERPNJ_TEST_PGPORT=5434. Port yang sama dipakai
+# DATABASE_URL (di atas) + URL owner di bawah.
 # Token sesi yang dicetak harness adalah DUMMY LOKAL — jangan commit outputnya.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export DATABASE_URL="${DATABASE_URL:-postgres://superpnj_test:superpnj_test@127.0.0.1:5434/superpnj_test}"
+export SUPERPNJ_TEST_PGPORT="${SUPERPNJ_TEST_PGPORT:-5432}"
+export DATABASE_URL="${DATABASE_URL:-postgres://superpnj_test:superpnj_test@127.0.0.1:${SUPERPNJ_TEST_PGPORT}/superpnj_test}"
 # URL owner test-DB (untuk TRUNCATE reset): diturunkan dari .env — ambil
 # MIGRATION_DATABASE_URL (owner, DB demo `superpnj`) lalu ganti nama DB-nya
 # menjadi `superpnj_test`. Bila .env tidak punya, harness memakai
@@ -27,6 +32,10 @@ if [ -f .env ]; then
   case "$_owner_url" in
     */superpnj)
       export MIGRATION_DATABASE_URL="${_owner_url%/superpnj}/superpnj_test"
+      # Samakan port URL owner dengan SUPERPNJ_TEST_PGPORT (tanpa ini,
+      # DATABASE_URL :5432 + owner :5434 dari .env tidak konsisten).
+      MIGRATION_DATABASE_URL="$(printf '%s' "$MIGRATION_DATABASE_URL" | sed -E "s#^(.*):[0-9]+/#\1:${SUPERPNJ_TEST_PGPORT}/#")"
+      export MIGRATION_DATABASE_URL
       ;;
   esac
   unset _owner_url
@@ -56,6 +65,26 @@ export STATUS_KEY=test-status-key-dummy
 export APP_ORIGIN=http://localhost:5173
 export NODE_ENV=test
 export SEED_RESET_KEY=0123456789abcdef0123456789abcdef
+
+# GATE (putaran 7, L-3): Postgres test HARUS merespons di port DATABASE_URL
+# SEBELUM fixture jalan. Dulu, DB yang mati membuat semua test DB diam-diam
+# SKIP dan suite terlihat hijau palsu (scanner putaran 7: `bun test` polos
+# 29 pass / 4 skip karena port 5432 mati). Kini harness GAGAL KERAS dengan
+# pesan yang jelas — jangan ubah gate ini menjadi warning.
+_db_port="$(printf '%s' "$DATABASE_URL" | sed -E 's#^.*@[^:]*:([0-9]+)/.*$#\1#')"
+if command -v pg_isready >/dev/null 2>&1; then
+  if ! pg_isready -h 127.0.0.1 -p "$_db_port" -q 2>/dev/null; then
+    echo "test-with-fixtures: Postgres TIDAK merespons di 127.0.0.1:${_db_port} (port dari DATABASE_URL)." >&2
+    echo "  Stack lokal di VM ini jalan di 5434 -> jalankan dengan SUPERPNJ_TEST_PGPORT=5434," >&2
+    echo "  atau nyalakan Postgres di port ${_db_port} dulu (scripts/local-start.sh)." >&2
+    echo "  Harness BERHENTI di sini supaya test DB tidak diam-diam jadi skip." >&2
+    exit 1
+  fi
+elif ! (exec 3<>/dev/tcp/127.0.0.1/"$_db_port") 2>/dev/null; then
+  echo "test-with-fixtures: tidak bisa memeriksa Postgres di 127.0.0.1:${_db_port} (pg_isready tidak ada, /dev/tcp gagal) — berhenti." >&2
+  exit 1
+fi
+unset _db_port
 
 # Harness: stdout HANYA berisi baris `export ...` (progres ke stderr).
 eval "$(bun scripts/test-fixtures.ts)"

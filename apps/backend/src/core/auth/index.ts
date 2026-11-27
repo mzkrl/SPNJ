@@ -37,6 +37,7 @@ import { Elysia } from 'elysia'
 import { env } from '../../env'
 import { AppError } from '../../errors'
 import { log } from '../logger'
+import { metrics } from '../metrics'
 import { getSql } from '../db'
 import { writeAudit } from '../audit'
 import { LoginBody, SwitchRoleBody } from '../auth'
@@ -76,11 +77,18 @@ export const pgAuditSink: AuditSink = {
         })
       })
     } catch (err) {
+      // Putaran 7 (LOW #3): warn membawa actorId (bila diketahui) + counter
+      // audit_write_failed naik — sink inilah yang melihat kegagalan di
+      // jalur produksi (ia menelan error, jadi pemanggil seperti
+      // service.logout tidak melihatnya dan tidak double-count). Discord
+      // hanya alert >=500: kegagalan audit dicek via metric/log ini.
+      metrics.recordAuditWriteFailed()
       log('warn', 'audit write failed (auth)', {
         module: 'auth',
         route: 'audit',
         error_code: 'AUDIT_WRITE_FAILED',
         action,
+        user_id: entry.actorId ?? undefined,
         message: err instanceof Error ? err.message : String(err),
       })
     }

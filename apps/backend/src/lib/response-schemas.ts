@@ -1008,6 +1008,8 @@ export const MetricsResponse = t.Object({
       msg: t.String(),
     }),
   ),
+  // Putaran 7 (LOW #3): kegagalan tulis audit auth, KUMULATIF sejak start.
+  audit_write_failed: t.Integer(),
 })
 
 /** Liveness (tanpa cek DB/MinIO). */

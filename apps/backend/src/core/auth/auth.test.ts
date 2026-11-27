@@ -11,9 +11,10 @@ import type { Sql } from 'postgres'
 import { AppError } from '../../errors'
 import { sha256Hex } from '../crypto'
 import { getSql, pingDb } from '../db'
+import { metrics } from '../metrics'
 import { createAuthPlugin, pgAuditSink } from './index'
 import { createPgStore } from './session'
-import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS, login } from './service'
+import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS, login, logout } from './service'
 import type { AuditSink, AuthStore, CreateSessionInput, OwnedRole, Role, SessionContext, UserRow } from './types'
 
 // ---------- Fake AuthStore (in-memory, semantik sama dengan Postgres) ----------
@@ -145,6 +146,14 @@ class FakeStore implements AuthStore {
     const justLocked = u.failedLoginAttempts >= MAX_FAILED_LOGINS
     u.lockedUntil = justLocked ? new Date(Date.now() + 15 * 60 * 1000) : null
     return { justLocked, lockedUntil: u.lockedUntil }
+  }
+
+  // Putaran 7 — cermin pgStore: kedua counter gagal dalam satu langkah
+  // in-memory (tidak ada await yang bisa gagal di antaranya).
+  async recordLoginFailureBoth(userId: string, email: string) {
+    const userRes = await this.recordLoginFailure(userId)
+    const emailLocked = await this.recordLoginFailureByEmail(email)
+    return { userJustLocked: userRes.justLocked, emailJustLocked: emailLocked }
   }
 
   // ---- Lockout per identifier (A-03) — cermin PgStore, in-memory. ----
@@ -400,8 +409,11 @@ describe('auth: login (C01)', () => {
     expect(res.justLocked).toBe(true)
     expect(res.lockedUntil?.getTime()).toBe(lockedUntil?.getTime())
     expect(user.failedLoginAttempts).toBe(5)
-    // Jalur identifier: kunci dulu barisnya (gagal ke-5 HTTP melempar
-    // sebelum recordLoginFailureByEmail, jadi baris ini masih hitungan 4).
+    // Jalur identifier: sejak putaran 6, gagal ke-5 HTTP SUDAH memanggil
+    // recordLoginFailureByEmail sebelum melempar 429 — jadi baris ini
+    // SUDAH hitungan 5 dan terkunci (komentar lama "masih hitungan 4"
+    // sudah kedaluwarsa). Panggilan langsung di bawah ini memastikan
+    // percobaan saat terkunci tidak mengubah hitungan/kunci.
     expect(await store.recordLoginFailureByEmail(email)).toBe(true)
     const emailLockedUntil = store.loginAttempts.get(email)?.lockedUntil
     expect(emailLockedUntil).not.toBeNull()
@@ -461,6 +473,43 @@ describe('auth: rotasi session + logout (A-05, A-06)', () => {
     const res = await authedReq(app, 'POST', '/api/v1/auth/logout', 'token-tidak-dikenal')
     expect(res.status).toBe(200)
     expect(audit.entries.filter((e) => e.action === 'LOGOUT')).toHaveLength(0)
+  })
+
+  test('logout saat audit sink gagal -> warn tercatat dengan actorId + counter naik, revoke tetap jalan (putaran 7, LOW #3)', async () => {
+    const { store, user } = await buildApp()
+    // Sesi dibuat langsung di FakeStore (tanpa HTTP login) supaya token
+    // mengikat sesi store ini; audit sink yang gagal di-inject ke logout().
+    const { token } = await store.createSessionAndRecordSuccess!(
+      { userId: user.id, activeRole: 'mahasiswa', ip: null, device: null },
+      user.email,
+    )
+    const failingAudit: AuditSink = {
+      async write() {
+        throw new Error('audit DB down (simulasi)')
+      },
+    }
+    // Tangkap baris log stdout selama logout (log() singleton menulis ke
+    // process.stdout; teruskan semuanya ke writer asli supaya output test
+    // lain tidak hilang, dan kembalikan di finally).
+    const lines: string[] = []
+    const origWrite = process.stdout.write
+    const capturing = function (chunk: unknown, ...args: unknown[]) {
+      lines.push(String(chunk))
+      return (origWrite as unknown as (...a: unknown[]) => boolean).call(process.stdout, chunk, ...args)
+    }
+    process.stdout.write = capturing as typeof process.stdout.write
+    try {
+      const before = metrics.snapshot().audit_write_failed
+      const revoked = await logout(store, failingAudit, token, null)
+      expect(revoked).toBe(true)
+      expect(store.sessions.filter((s) => !s.revokedAt)).toHaveLength(0)
+      expect(metrics.snapshot().audit_write_failed).toBe(before + 1)
+      const warns = lines.filter((l) => l.includes('audit write failed (auth)'))
+      expect(warns.length).toBeGreaterThanOrEqual(1)
+      expect(warns.some((l) => l.includes(user.id))).toBe(true)
+    } finally {
+      process.stdout.write = origWrite
+    }
   })
 })
 
@@ -685,6 +734,77 @@ describe('auth: store Postgres — SQL (mock)', () => {
   })
 })
 
+/**
+ * Mock SQL dengan `begin` yang meniru transaksi: statement di dalam fn
+ * dicatat PENDING dan baru di-commit ke `calls` bila fn resolve; bila fn
+ * throw, pending DIBUANG (rollback). Dipakai menguji atomisitas
+ * recordLoginFailureBoth (putaran 7, LOW #2).
+ */
+function makeMockSqlTx(
+  canned: (text: string) => unknown[] = () => [],
+  failOn?: (text: string) => boolean,
+) {
+  const calls: MockCall[] = []
+  let begins = 0
+  let pending: MockCall[] | null = null
+  const tag = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const text = strings.join('?')
+    if (failOn?.(text)) return Promise.reject(new Error('DB hiccup (simulasi)'))
+    const call = { text, values }
+    if (pending) pending.push(call)
+    else calls.push(call)
+    return Promise.resolve(canned(text))
+  }) as unknown as Sql
+  ;(tag as unknown as Record<string, unknown>).begin = async (fn: (tx: unknown) => Promise<unknown>) => {
+    begins++
+    pending = []
+    try {
+      const out = await fn(tag)
+      calls.push(...pending)
+      return out
+    } finally {
+      pending = null
+    }
+  }
+  return { tag, calls, begins: () => begins }
+}
+
+describe('auth: recordLoginFailureBoth atomik — SQL (mock, putaran 7, LOW #2)', () => {
+  test('sukses -> kedua statement dalam SATU begin, kembalikan justLocked keduanya', async () => {
+    const lockedAt = new Date(Date.now() + 900000).toISOString()
+    const mock = makeMockSqlTx((text) =>
+      text.includes('RETURNING failed_login_attempts')
+        ? [{ failed_login_attempts: 5, locked_until: lockedAt }]
+        : text.includes('RETURNING locked_until')
+          ? [{ locked_until: lockedAt }]
+          : [],
+    )
+    const store = createPgStore(mock.tag)
+    const res = await store.recordLoginFailureBoth!('u-1', 'a@b.id')
+    expect(res).toEqual({ userJustLocked: true, emailJustLocked: true })
+    expect(mock.begins()).toBe(1)
+    expect(mock.calls).toHaveLength(2)
+    expect(mock.calls[0].text).toContain('UPDATE users')
+    expect(mock.calls[1].text).toContain('INSERT INTO login_attempts')
+  })
+
+  test('statement kedua gagal -> yang pertama ikut batal (tidak ada yang commit)', async () => {
+    const mock = makeMockSqlTx(
+      (text) =>
+        text.includes('RETURNING failed_login_attempts')
+          ? [{ failed_login_attempts: 1, locked_until: null }]
+          : [],
+      (text) => text.includes('INSERT INTO login_attempts'),
+    )
+    const store = createPgStore(mock.tag)
+    await expect(store.recordLoginFailureBoth!('u-1', 'a@b.id')).rejects.toThrow('DB hiccup')
+    expect(mock.begins()).toBe(1)
+    // Rollback: statement pertama (UPDATE users) TIDAK TERCATAT commit —
+    // counter users tidak maju sendirian.
+    expect(mock.calls).toHaveLength(0)
+  })
+})
+
 // ---------- Store Postgres + sink audit: DB nyata (putaran 5) ----------
 // Gate: hanya jalan bila Postgres test-DB terjangkau (harness). Tanpa DB,
 // seluruh describe ini di-skip — logika yang sama sudah tercakup fake store
@@ -701,6 +821,13 @@ describe('auth: store Postgres — lockout kedaluwarsa (DB nyata, putaran 5)', (
       const hash = await Bun.password.hash('Benar123!', { algorithm: 'bcrypt', cost: 10 })
       const store = createPgStore(sql)
       try {
+        // Putaran 7 (L-6): PRE-CLEAN — run yang crash di tengah meninggalkan
+        // baris users terkunci (hitungan 5) + login_attempts; tanpa ini,
+        // run berikut gagal di asersi hitungan. Hapus dulu, baru INSERT.
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
         await sql`
           INSERT INTO users (id, nama, email, password_hash, role_aktif)
           VALUES (${userId}, 'Uji Lockout R5', ${email}, ${hash}, 'mahasiswa')
@@ -769,6 +896,123 @@ describe('auth: store Postgres — lockout kedaluwarsa (DB nyata, putaran 5)', (
   )
 })
 
+describe('auth: recordLoginFailureBoth atomik — DB nyata (putaran 7, LOW #2)', () => {
+  test.skipIf(!dbAvailable)(
+    '5x recordLoginFailureBoth -> kedua counter terkunci di 5 bersama',
+    async () => {
+      const sql = getSql()
+      const userId = '16161616-1616-4161-8161-161616161616'
+      const email = 'r7-both@demo.pnj.ac.id'
+      const hash = await Bun.password.hash('Benar123!', { algorithm: 'bcrypt', cost: 10 })
+      const store = createPgStore(sql)
+      try {
+        // Pre-clean (L-6): sisa run yang crash meracuni hitungan.
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+        await sql`
+          INSERT INTO users (id, nama, email, password_hash, role_aktif)
+          VALUES (${userId}, 'Uji Both R7', ${email}, ${hash}, 'mahasiswa')
+          ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash`
+        for (let i = 0; i < 4; i++) {
+          expect(await store.recordLoginFailureBoth!(userId, email)).toEqual({
+            userJustLocked: false,
+            emailJustLocked: false,
+          })
+        }
+        expect(await store.recordLoginFailureBoth!(userId, email)).toEqual({
+          userJustLocked: true,
+          emailJustLocked: true,
+        })
+        const [u] = (await sql`SELECT failed_login_attempts, locked_until FROM users WHERE id = ${userId}`) as Array<{
+          failed_login_attempts: number
+          locked_until: string | null
+        }>
+        expect(u?.failed_login_attempts).toBe(5)
+        expect(u?.locked_until).not.toBeNull()
+        const [a] = (await sql`SELECT failed_count, locked_until FROM login_attempts WHERE identifier = ${email}`) as Array<{
+          failed_count: number
+          locked_until: string | null
+        }>
+        expect(a?.failed_count).toBe(5)
+        expect(a?.locked_until).not.toBeNull()
+      } finally {
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+      }
+    },
+  )
+})
+
+describe('auth: login gagal memakai recordLoginFailureBoth (putaran 7, LOW #2)', () => {
+  test('login gagal memakai metode gabungan (bukan dua panggilan legacy)', async () => {
+    const { app, store, user } = await buildApp()
+    let combined = 0
+    let legacyUsers = 0
+    let legacyEmail = 0
+    // Metode gabungan di test ini TIDAK mendelegasikan ke recordLoginFailure
+    // / recordLoginFailureByEmail (implementasi FakeStore mendelegasikan —
+    // spy di bawah akan menghitung panggilan internal itu juga). Ia
+    // memanipulasi counter langsung, supaya spy legacy HANYA menghitung
+    // panggilan LANGSUNG dari service.
+    store.recordLoginFailureBoth = async (userId: string, email: string) => {
+      combined++
+      const u = store.users.find((x) => x.id === userId)!
+      u.failedLoginAttempts += 1
+      const key = email.toLowerCase()
+      const r = store.loginAttempts.get(key) ?? { count: 0, lockedUntil: null }
+      r.count += 1
+      store.loginAttempts.set(key, r)
+      return { userJustLocked: false, emailJustLocked: false }
+    }
+    const origU = store.recordLoginFailure.bind(store)
+    store.recordLoginFailure = async (userId: string) => {
+      legacyUsers++
+      return origU(userId)
+    }
+    const origE = store.recordLoginFailureByEmail.bind(store)
+    store.recordLoginFailureByEmail = async (email: string) => {
+      legacyEmail++
+      return origE(email)
+    }
+    const res = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    expect(res.status).toBe(401)
+    expect(combined).toBe(1)
+    expect(legacyUsers).toBe(0)
+    expect(legacyEmail).toBe(0)
+    expect(user.failedLoginAttempts).toBe(1)
+    expect(store.loginAttempts.get('mahasiswa@demo.pnj.ac.id')?.count).toBe(1)
+  })
+
+  test('store tanpa recordLoginFailureBoth -> fallback dua panggilan legacy tetap jalan', async () => {
+    const { app, store, user } = await buildApp()
+    // Meniru store lama yang tidak punya metode gabungan: FakeStore
+    // mendeklarasikannya sebagai metode kelas (wajib di tipe), jadi
+    // penugasan undefined langsung ditolak TS2322 — cast eksplisit ini
+    // yang menirunya; service memeriksa keberadaan metode, bukan tipenya.
+    store.recordLoginFailureBoth = undefined as unknown as typeof store.recordLoginFailureBoth
+    const res = await loginReq(app, 'mahasiswa@demo.pnj.ac.id', 'salah')
+    expect(res.status).toBe(401)
+    expect(user.failedLoginAttempts).toBe(1)
+    expect(store.loginAttempts.get('mahasiswa@demo.pnj.ac.id')?.count).toBe(1)
+  })
+
+  test('recordLoginFailureBoth throw -> login gagal TANPA counter maju sendirian', async () => {
+    const { store, audit, user } = await buildApp()
+    store.recordLoginFailureBoth = async () => {
+      throw new Error('DB hiccup (simulasi)')
+    }
+    await expect(
+      login(store, audit, { email: user.email, password: 'salah', ip: null, device: null }),
+    ).rejects.toThrow('DB hiccup')
+    expect(user.failedLoginAttempts).toBe(0)
+    expect(store.loginAttempts.get(user.email.toLowerCase())).toBeUndefined()
+  })
+})
+
 describe('auth: desync dua counter lockout — HTTP DB-nyata (putaran 6)', () => {
   test.skipIf(!dbAvailable)(
     '5x gagal user dikenal -> kedua counter terkunci di 5; majukan HANYA kunci users 16 mnt -> gagal ke-6 tetap 429 dari kunci identifier, hitungan TIDAK berubah',
@@ -807,6 +1051,14 @@ describe('auth: desync dua counter lockout — HTTP DB-nyata (putaran 6)', () =>
         return { users: u, byEmail: a }
       }
       try {
+        // Putaran 7 (L-6): PRE-CLEAN — lihat test R5 di atas: tanpa ini,
+        // baris users/login_attempts sisa run yang crash meracuni run
+        // berikut (hitungan tidak mulai dari 0 -> status bukan
+        // [401,401,401,401,429]).
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
         await sql`
           INSERT INTO users (id, nama, email, password_hash, role_aktif)
           VALUES (${userId}, 'Uji Desync R6', ${email}, ${hash}, 'mahasiswa')
@@ -880,6 +1132,14 @@ describe('auth: sink audit pgAuditSink — LOGIN_FAILED + LOGIN_SUCCESS mendarat
           }),
         )
       try {
+        // Putaran 7 (L-6): PRE-CLEAN — lihat test R5 di atas. Email kedua
+        // (tak dikenal) ikut dibersihkan supaya hitungan identifier-nya
+        // mulai dari 0.
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+        await sql`DELETE FROM login_attempts WHERE identifier = ${email}`
+        await sql`DELETE FROM login_attempts WHERE identifier = 'r5-tidak-ada@demo.pnj.ac.id'`
         await sql`
           INSERT INTO users (id, nama, email, password_hash, role_aktif)
           VALUES (${userId}, 'Uji Audit R5', ${email}, ${hash}, 'mahasiswa')

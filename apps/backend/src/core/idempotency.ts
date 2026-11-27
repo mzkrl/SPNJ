@@ -16,6 +16,7 @@
 
 import type { JSONValue } from 'postgres'
 import { getSql } from './db'
+import { log } from './logger'
 
 export interface IdempotentResponse {
   status: number
@@ -60,4 +61,36 @@ export async function idempotencyPut(
   // Bersihkan baris kedaluwarsa (oportunistik, best-effort — gagal tidak
   // boleh menggagalkan request; tabel kecil, satu DELETE murah).
   await sql`DELETE FROM idempotency_keys WHERE expires_at <= now()`.catch(() => {})
+}
+
+/**
+ * Simpan replay BEST-EFFORT (putaran 7, L-2) — dipakai pemanggil yang
+ * mutasinya SUDAH sukses (registrasi event E06, laporan C102): kegagalan
+ * PUT tidak boleh mengubah respons sukses menjadi 500 (klien me-retry
+ * lalu mendapat 409 padahal mutasi sudah terjadi). Kegagalan hanya
+ * dicatat warn: replay hilang, jadi retry berikutnya mengulang mutasi
+ * -> 409 DUPLICATE, bukan hasil tersimpan — tetap benar, hanya kurang
+ * nyaman. Berbeda dengan DELETE cleanup di atas (sudah `.catch(()=>{})`),
+ * PUT replay DULU di-await tanpa pelindung sehingga error DB di sini
+ * menjadi 500. `put` bisa di-inject (dipakai test: mock yang throw) —
+ * default-nya pemakaian produksi.
+ */
+export async function idempotencyPutBestEffort(
+  scope: string,
+  userId: string,
+  resourceId: string,
+  key: string,
+  res: IdempotentResponse,
+  put: typeof idempotencyPut = idempotencyPut,
+): Promise<void> {
+  try {
+    await put(scope, userId, resourceId, key, res)
+  } catch (err) {
+    log('warn', 'idempotency replay save failed', {
+      module: 'idempotency',
+      scope,
+      error_code: 'IDEMPOTENCY_PUT_FAILED',
+      message: err instanceof Error ? err.message : String(err),
+    })
+  }
 }

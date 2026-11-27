@@ -252,10 +252,26 @@ export function bodyInit(
   }
 }
 
-/** Sesi login sungguhan (baris sessions + cookie __Host-sid). Butuh DB. */
+/** Sesi login sungguhan (baris sessions + cookie __Host-sid). Butuh DB.
+ *  Putaran 7 (L-4): createSession legacy core/auth.ts (7 hari, tanpa
+ *  rotasi) SUDAH DIHAPUS. Helper ini TIDAK memakai AuthStore.createSession
+ *  — SENGAJA: store me-ROTASI (DELETE semua sesi user itu, A-05), dan
+ *  helper ini dipanggil file test lain untuk user YANG SUDAH PUNYA cookie
+ *  harness (mis. MHS 22222222 di facility.b01-b03) — rotasi di sini akan
+ *  MENCABUT cookie harness yang dipakai file test lain yang jalan paralel
+ *  (suite penuh merah 401 — lihat header complaint.test.ts). Helper ini
+ *  membuat sesi TAMBAHAN tanpa rotasi, dengan masa berlaku 24 jam (A-05,
+ *  sama seperti store) — satu-satunya perbedaan dari store adalah tidak
+ *  ada DELETE sesi lama. JANGAN ganti ke createSession tanpa memahami
+ *  paragraf ini. */
 export async function sessionCookie(userId: string, role: Role): Promise<string> {
-  const mod = (await import('../../core/auth')) as typeof import('../../core/auth')
-  const token = await mod.createSession(userId, role)
+  const { sha256 } = await import('../../core/auth')
+  const sql = await getSqlFn()
+  const token = crypto.randomUUID()
+  await sql`
+    INSERT INTO sessions (user_id, token_hash, active_role, ip, device, expires_at)
+    VALUES (${userId}, ${sha256(token)}, ${role}, NULL, NULL, now() + interval '24 hours')
+  `
   return `__Host-sid=${token}`
 }
 
@@ -270,7 +286,7 @@ export async function cleanupSessions(userIds: string[]): Promise<void> {
       await sql`DELETE FROM sessions WHERE user_id = ${id}`
     }
   } catch {
-    // best-effort — sesi kedaluwarsa sendiri (7 hari)
+    // best-effort — sesi kedaluwarsa sendiri (24 jam, A-05)
   }
 }
 
@@ -290,7 +306,7 @@ export async function cleanupSessionTokens(cookies: string[]): Promise<void> {
       await sql`DELETE FROM sessions WHERE token_hash = ${mod.sha256(token)}`
     }
   } catch {
-    // best-effort — sesi kedaluwarsa sendiri (7 hari)
+    // best-effort — sesi kedaluwarsa sendiri (24 jam, A-05)
   }
 }
 

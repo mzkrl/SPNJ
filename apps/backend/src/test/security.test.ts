@@ -74,6 +74,22 @@ if (dbAvailable) {
               '2026-11-28', '08:00:00', '12:00:00', 10, 'publikasi')
       ON CONFLICT DO NOTHING`
     eventFixtureId = FIXTURE_EVENT_ID
+    // Putaran 7 (L-1): baris audit PROBE milik test ini — INSERT satu baris
+    // via sink (INSERT diizinkan peran app) bila audit_log masih kosong,
+    // supaya test UPDATE P0-09 tidak skip di harness normal (pasca-reset
+    // audit_log kosong; sejak migrasi 016 audit_log tidak lagi di-TRUNCATE
+    // harness, tapi setup ini TIDAK mengandalkan akumulasi antar-run).
+    // INSERT langsung di sini (bukan writeAudit): writeAudit menuntut tx
+    // + aksi dari daftar tertutup; probe ini hanya butuh satu baris yang
+    // bisa di-UPDATE, dan INSERT adalah satu-satunya hak tulis peran app
+    // di audit_log. Baris probe dibiarkan (append-only).
+    if (!auditRowId) {
+      const [probe] = await sql`
+        INSERT INTO audit_log (aktor_id, aksi, entitas, entitas_id, modul, sesudah)
+        VALUES (${FIXTURE_USER_ID}, 'LOGIN_SUCCESS', 'auth', ${FIXTURE_USER_ID}, 'auth', '{}'::jsonb)
+        RETURNING id`
+      auditRowId = (probe as { id: string } | undefined)?.id ?? null
+    }
     if (!roomId) {
       await sql`
         INSERT INTO fasilitas (id, kode, nama, jenis, kapasitas, status)

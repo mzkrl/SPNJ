@@ -49,20 +49,13 @@ export const sha256 = (s: string) => new Bun.CryptoHasher('sha256').update(s).di
 export const hashPassword = (pw: string) => Bun.password.hash(pw, { algorithm: 'bcrypt', cost: 10 })
 export const verifyPassword = (pw: string, hash: string) => Bun.password.verify(pw, hash)
 
-/** Buat session baru + set cookie __Host-sid. Dipanggil dari handler login. */
-export async function createSession(
-  userId: string,
-  activeRole: Role,
-  opts: { ip?: string; device?: string } = {},
-) {
-  const token = crypto.randomUUID()
-  const sql = getSql()
-  await sql`
-    INSERT INTO sessions (user_id, token_hash, active_role, ip, device, expires_at)
-    VALUES (${userId}, ${sha256(token)}, ${activeRole}, ${opts.ip ?? null}, ${opts.device ?? null}, now() + interval '7 days')
-  `
-  return token
-}
+// CATATAN (putaran 7, L-4): `createSession()` legacy DIHAPUS dari sini —
+// masa berlaku 7 hari, tanpa rotasi DELETE, tanpa reset counter, bertentangan
+// dengan A-05 (24 jam) dan core/auth/session.ts (createPgStore). SATU-SATUNYA
+// pembuat sesi adalah AuthStore.createSession /
+// createSessionAndRecordSuccess (24 jam + rotasi atomik). Pemanggil lama
+// (scripts/test-fixtures.ts, facility.helpers.test.ts) sudah dipindah ke
+// createPgStore(). JANGAN hidupkan lagi fungsi legacy di sini.
 
 /** Bentuk yang derive auth janjikan ke handler: user + activeRole SELALU ada
  *  (derive 401/403 lebih dulu bila tidak ada sesi). Bypass path (seed-reset,
