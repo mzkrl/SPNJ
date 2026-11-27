@@ -54,7 +54,7 @@ export default function Verify() {
           <ErrorBlock
             error={
               error.status === 404
-                ? new ApiError(404, 'NOT_FOUND', error.requestId, 'Sertifikat tidak ditemukan atau tidak valid.')
+                ? new ApiError(404, 'NOT_FOUND', error.requestId, 'Sertifikat tidak ditemukan atau tidak berlaku.')
                 : error
             }
           />
@@ -66,7 +66,7 @@ export default function Verify() {
               result.valid ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
             }`}
           >
-            {result.valid ? '✓ Sertifikat valid' : '✗ Sertifikat tidak valid'}
+            {result.valid ? 'Sertifikat asli ✓' : 'Sertifikat tidak berlaku'}
           </p>
           <dl className="mt-4 space-y-3">
             <div>
@@ -79,7 +79,7 @@ export default function Verify() {
             </div>
             <div>
               <dt className="text-sm text-slate-500">Status</dt>
-              <dd className="text-lg font-medium">{result.valid ? 'Valid' : 'Tidak valid'}</dd>
+              <dd className="text-lg font-medium">{result.valid ? 'Asli' : 'Tidak berlaku'}</dd>
             </div>
           </dl>
         </div>

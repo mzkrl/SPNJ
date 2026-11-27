@@ -308,7 +308,7 @@ export function ComplaintDetail() {
           )}
         </ol>
         {detail.riwayat.length === 0 && (
-          <p className="mt-3 text-base text-slate-600">Belum ada riwayat update — laporan baru saja diajukan.</p>
+          <p className="mt-3 text-base text-slate-600">Belum ada kabar terbaru — laporan baru saja diajukan.</p>
         )}
       </section>
 
@@ -408,7 +408,7 @@ export function ComplaintDetail() {
 
             <div className="mt-4">
               <label htmlFor="pesan" className="block text-base font-medium">
-                Pesan update *
+                Pesan kabar terbaru *
               </label>
               <textarea
                 id="pesan"
@@ -433,9 +433,9 @@ export function ComplaintDetail() {
       )}
 
       {canTriage && !isTerminal && (
-        <section aria-label="Tulis update" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Tulis Update (tanpa ubah status)</h2>
-          <p className="mt-1 text-base text-slate-600">Untuk kabar progres — mis. “Suku cadang AC sudah dipesan, diperkirakan selesai 2 hari lagi”.</p>
+        <section aria-label="Tulis kabar terbaru" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold">Tulis kabar terbaru (tanpa ubah status)</h2>
+          <p className="mt-1 text-base text-slate-600">Untuk kabar terbaru — mis. “Suku cadang AC sudah dipesan, diperkirakan selesai 2 hari lagi”.</p>
           <form onSubmit={handleUpdateSubmit} noValidate className="mt-4">
             <label htmlFor="update-pesan" className="block text-base font-medium">
               Pesan *
@@ -462,11 +462,11 @@ export function ComplaintDetail() {
             <ErrorBox error={updateError} className="mt-3" />
             {updateDone && (
               <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-base text-emerald-800">
-                Update tercatat — pelapor bisa melihatnya di lacak status.
+                Kabar terbaru tercatat — pelapor bisa melihatnya di lacak status.
               </p>
             )}
             <Button type="submit" variant="secondary" disabled={updateBusy || !updatePesan.trim()} className="mt-4">
-              {updateBusy ? 'Menyimpan…' : 'Kirim update'}
+              {updateBusy ? 'Menyimpan…' : 'Kirim kabar terbaru'}
             </Button>
           </form>
         </section>

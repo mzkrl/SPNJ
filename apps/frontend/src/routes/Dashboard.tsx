@@ -564,7 +564,7 @@ export default function Dashboard() {
           </Kartu>
 
           {/* 2. Tugas Mendesak — deadline < 48 jam (§3.1, alur §7: "Tugas 2 Basis Data, deadline besok 23.59"). */}
-          <Kartu judul="Tugas Mendesak" tautan={{ href: '/akademik', label: 'Lihat Semua Tugas' }}>
+          <Kartu judul="Tugas Mendesak">
             {tugas.length === 0 ? (
               <Kosong teks="Tidak ada tugas yang mendesak. Semua tugas sudah selesai atau belum mendekati batas waktu." />
             ) : (
@@ -583,7 +583,7 @@ export default function Dashboard() {
           </Kartu>
 
           {/* 3. Pengumuman — maks. 3, `penting` menonjol (§3.1, CORE-02). */}
-          <Kartu judul="Pengumuman" tautan={{ href: '/akademik', label: 'Lihat Semua Pengumuman' }}>
+          <Kartu judul="Pengumuman">
             {pengumuman.length === 0 ? (
               <Kosong teks="Tidak ada pengumuman terbaru." />
             ) : (

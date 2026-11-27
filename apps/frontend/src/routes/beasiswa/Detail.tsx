@@ -18,7 +18,7 @@ function errMessage(e: unknown): string {
 }
 
 function formatTanggal(tanggal: string | null): string {
-  if (!tanggal) return 'Tanpa batas akhir'
+  if (!tanggal) return 'Tanpa batas waktu'
   const d = new Date(`${tanggal}T00:00:00`)
   if (Number.isNaN(d.getTime())) return tanggal
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -119,7 +119,7 @@ export default function DetailBeasiswa() {
             <dd>{item.kuota} orang</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="w-32 shrink-0 font-medium">Batas akhir</dt>
+            <dt className="w-32 shrink-0 font-medium">Batas waktu</dt>
             <dd>{formatTanggal(item.deadline)}</dd>
           </div>
         </dl>

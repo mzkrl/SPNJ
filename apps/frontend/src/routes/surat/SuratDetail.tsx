@@ -131,7 +131,7 @@ export default function SuratDetailPage() {
               ) : null}
               {surat.catatan_admin ? (
                 <div className="flex gap-2">
-                  <dt className="w-32 shrink-0 font-medium text-slate-600">Catatan admin</dt>
+                  <dt className="w-32 shrink-0 font-medium text-slate-600">Catatan pengelola</dt>
                   <dd>{surat.catatan_admin}</dd>
                 </div>
               ) : null}
@@ -154,7 +154,7 @@ export default function SuratDetailPage() {
               </>
             ) : surat.status === 'ditolak' ? (
               <p className="mt-1 text-sm text-slate-600">
-                Surat ini ditolak — tidak ada file untuk diunduh. Lihat catatan admin di atas.
+                Surat ini ditolak — tidak ada file untuk diunduh. Lihat catatan pengelola di atas.
               </p>
             ) : (
               <p className="mt-1 text-sm text-slate-600">

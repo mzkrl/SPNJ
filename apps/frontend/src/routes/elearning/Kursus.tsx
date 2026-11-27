@@ -380,7 +380,7 @@ function FormLab({ kursusId, onSelesai }: { kursusId: string; onSelesai: () => v
           <select className={inputCls} value={bahasa} onChange={(e) => setBahasa(e.target.value)}>
             {BAHASA_OPTIONS.map((b) => (
               <option key={b} value={b}>
-                {BAHASA_LABEL[b] ?? b}
+                {BAHASA_LABEL[b] ?? 'Tidak diketahui'}
               </option>
             ))}
           </select>
@@ -531,7 +531,7 @@ function DetailKursus({ id }: { id: string }) {
                     {l.judul}
                   </Link>
                   <p className="text-sm text-gray-600">
-                    Bahasa: {BAHASA_LABEL[l.bahasa] ?? l.bahasa}
+                    Bahasa: {BAHASA_LABEL[l.bahasa] ?? 'Tidak diketahui'}
                     {l.deadline ? ` · Batas waktu: ${new Date(l.deadline).toLocaleString('id-ID')}` : ''}
                   </p>
                 </div>

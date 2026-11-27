@@ -99,7 +99,7 @@ export default function UnggahKarya() {
     setMengunggah(true)
     try {
       const created = await uploadKarya(form)
-      setMsg(`Karya "${created.judul}" berhasil diunggah dengan status Diajukan — menunggu kurasi admin jurusan.`)
+      setMsg(`Karya "${created.judul}" berhasil diunggah dengan status Diajukan — menunggu kurasi Admin Jurusan.`)
       setJudul('')
       setAbstrak('')
       setKataKunci('')

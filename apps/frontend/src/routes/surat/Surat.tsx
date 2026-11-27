@@ -184,7 +184,7 @@ export default function SuratPage() {
                 </div>
                 <p className="mt-2 text-sm text-slate-600">{s.keperluan}</p>
                 {s.catatan_admin ? (
-                  <p className="mt-1 text-sm text-slate-600">Catatan admin: {s.catatan_admin}</p>
+                  <p className="mt-1 text-sm text-slate-600">Catatan pengelola: {s.catatan_admin}</p>
                 ) : null}
                 <p className="mt-1 text-xs text-slate-500">
                   Diajukan {new Date(s.created_at).toLocaleString('id-ID')}

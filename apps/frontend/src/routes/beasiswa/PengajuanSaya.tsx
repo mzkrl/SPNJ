@@ -107,7 +107,7 @@ export default function PengajuanSaya() {
                     Diajukan {formatWaktu(p.created_at)}
                   </p>
                   {p.catatan_admin ? (
-                    <p className="mt-2 text-slate-700">Catatan admin: {p.catatan_admin}</p>
+                    <p className="mt-2 text-slate-700">Catatan pengelola: {p.catatan_admin}</p>
                   ) : null}
                 </li>
               ))}

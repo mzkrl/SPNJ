@@ -98,7 +98,7 @@ export default function MyRegistrations() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   {reg.status === 'terdaftar' ? (
                     <Link to={`/attend?event=${ev.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
-                      Buka presensi (/attend)
+                      Buka presensi
                     </Link>
                   ) : null}
                   {reg.status === 'hadir' ? (

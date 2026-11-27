@@ -15,6 +15,8 @@
 // (audit 27 Nov 2026, commit 7536955). Verifikasi live: 27 Nov 2026 —
 // klik Jalankan di browser, output Python 30 ✓.
 
+import { BAHASA_LABEL } from './types'
+
 export interface HasilJalankan {
   /** Status akhir eksekusi. 'timeout' = worker di-terminate paksa. */
   status: 'selesai' | 'error' | 'timeout'
@@ -227,7 +229,7 @@ function hancurkanPyWorker() {
 export function pastikanPyodideSiap(onStatus?: (pesan: string) => void): Promise<void> {
   if (pySiapPromise) return pySiapPromise
   pySiapPromise = new Promise<void>((resolve, reject) => {
-    onStatus?.('Memuat Pyodide (unduhan pertama ±12 MB, sekali saja)…')
+    onStatus?.('Menyiapkan Python di perangkat kamu (unduhan pertama ±12 MB, sekali saja)…')
     const blob = new Blob([buatSkripWorkerPython()], { type: 'text/javascript' })
     const url = URL.createObjectURL(blob)
     const worker = new Worker(url)
@@ -236,7 +238,7 @@ export function pastikanPyodideSiap(onStatus?: (pesan: string) => void): Promise
     const timer = setTimeout(() => {
       hancurkanPyWorker()
       URL.revokeObjectURL(url)
-      reject(new Error(`Gagal memuat Pyodide: melewati batas ${PY_LOAD_TIMEOUT_MS / 1000} detik. Periksa koneksi internet lalu coba lagi.`))
+      reject(new Error(`Gagal menyiapkan Python: melewati batas ${PY_LOAD_TIMEOUT_MS / 1000} detik. Periksa koneksi internet lalu coba lagi.`))
     }, PY_LOAD_TIMEOUT_MS)
 
     worker.onmessage = (e: MessageEvent<PesanPython>) => {
@@ -249,7 +251,7 @@ export function pastikanPyodideSiap(onStatus?: (pesan: string) => void): Promise
         clearTimeout(timer)
         hancurkanPyWorker()
         URL.revokeObjectURL(url)
-        reject(new Error('Gagal memuat Pyodide. Periksa koneksi internet lalu coba lagi.'))
+        reject(new Error('Gagal menyiapkan Python. Periksa koneksi internet lalu coba lagi.'))
       } else if (data.tipe === 'selesai') {
         const cb = pyPending.get(data.id)
         if (cb) {
@@ -262,7 +264,7 @@ export function pastikanPyodideSiap(onStatus?: (pesan: string) => void): Promise
       clearTimeout(timer)
       hancurkanPyWorker()
       URL.revokeObjectURL(url)
-      reject(new Error('Gagal memuat Pyodide. Periksa koneksi internet lalu coba lagi.'))
+      reject(new Error('Gagal menyiapkan Python. Periksa koneksi internet lalu coba lagi.'))
     }
     worker.postMessage({ tipe: 'muat' })
   })
@@ -281,7 +283,7 @@ export async function jalankanPython(
   // Waktu muat TIDAK dihitung ke durasi eksekusi.
   await pastikanPyodideSiap(onStatus)
   if (!pyWorker) {
-    return hasilAkhir('error', '', 'Worker Pyodide tidak tersedia. Coba lagi.', false, 0)
+    return hasilAkhir('error', '', 'Python di perangkat kamu tidak tersedia. Coba lagi.', false, 0)
   }
   if (pySibuk) {
     return hasilAkhir('error', '', 'Masih ada kode Python yang berjalan — tunggu sampai selesai lalu coba lagi.', false, 0)
@@ -303,7 +305,7 @@ export async function jalankanPython(
         hasilAkhir(
           'timeout',
           '',
-          `Kode dihentikan: melewati batas ${timeoutMs / 1000} detik (kemungkinan loop tanpa akhir). Pyodide akan dimuat ulang pada saat dijalankan berikutnya.`,
+          `Kode dihentikan: melewati batas ${timeoutMs / 1000} detik (kemungkinan loop tanpa akhir). Python akan disiapkan ulang pada saat dijalankan berikutnya.`,
           true,
           Date.now() - mulai,
         ),
@@ -340,5 +342,5 @@ export async function jalankanKode(
 ): Promise<HasilJalankan> {
   if (bahasa === 'javascript') return jalankanJavaScript(kode)
   if (bahasa === 'python') return jalankanPython(kode, PY_TIMEOUT_MS, onStatus)
-  throw new Error(`Kode hanya dijalankan otomatis untuk JavaScript & Python di demo ini (bahasa lab: ${bahasa}).`)
+  throw new Error(`Kode hanya dijalankan otomatis untuk JavaScript & Python di demo ini (bahasa lab: ${BAHASA_LABEL[bahasa] ?? 'Tidak diketahui'}).`)
 }

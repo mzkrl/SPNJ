@@ -19,7 +19,7 @@ function errMessage(e: unknown): string {
 }
 
 function formatTanggal(tanggal: string | null): string {
-  if (!tanggal) return 'Tanpa batas akhir'
+  if (!tanggal) return 'Tanpa batas waktu'
   const d = new Date(`${tanggal}T00:00:00`)
   if (Number.isNaN(d.getTime())) return tanggal
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -149,7 +149,7 @@ export default function DaftarBeasiswa() {
                       {b.pemberi} · {JENIS_LABEL[b.jenis] ?? 'Jenis tidak diketahui'}
                     </p>
                     <p className="mt-1 text-sm text-slate-600">
-                      Kuota: {b.kuota} orang · Batas akhir: {formatTanggal(b.deadline)}
+                      Kuota: {b.kuota} orang · Batas waktu: {formatTanggal(b.deadline)}
                     </p>
                     {b.deskripsi ? (
                       <p className="mt-2 text-slate-700">{b.deskripsi}</p>

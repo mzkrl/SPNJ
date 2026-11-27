@@ -7,7 +7,7 @@ import { ApiError } from '@/api/client'
 
 export function toErrorText(err: unknown): { message: string; code?: string; requestId?: string } {
   if (err instanceof ApiError) return { message: err.message, code: err.code, requestId: err.requestId }
-  if (err instanceof Error) return { message: err.message }
+  if (err instanceof Error) return { message: 'Terjadi kesalahan yang tidak diketahui.' }
   return { message: 'Terjadi kesalahan yang tidak diketahui.' }
 }
 

@@ -194,7 +194,7 @@ export default function PinjamanSaya() {
                 {s.alasan ? <p className="mt-2 text-slate-700">{s.alasan}</p> : null}
                 {s.catatan_admin ? (
                   <p className="mt-2 text-sm text-slate-600">
-                    Catatan admin: {s.catatan_admin}
+                    Catatan pengelola: {s.catatan_admin}
                   </p>
                 ) : null}
                 {isAdmin && s.status === 'diajukan' ? (

@@ -91,7 +91,7 @@ export default function OrganizerDashboard() {
                 <StatusBadge status={event.status} />
                 <Link to={`/event/${event.id}`} className="text-base font-medium text-primary-700 hover:underline">Lihat sebagai peserta →</Link>
                 <Link to={`/attend?event=${event.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
-                  Buka presensi (/attend)
+                  Buka presensi
                 </Link>
               </div>
             </PageHeader>
