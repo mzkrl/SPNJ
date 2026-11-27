@@ -58,10 +58,12 @@ export default function Directory() {
       if (kategori && l.kategori !== kategori) return false
       if (status && l.status !== status) return false
       if (!needle) return true
+      const modulLabel = l.modul ? (MODUL_LABEL[l.modul] ?? l.modul) : ''
       return (
         l.nama.toLowerCase().includes(needle) ||
         l.fungsi.toLowerCase().includes(needle) ||
-        l.url.toLowerCase().includes(needle)
+        l.url.toLowerCase().includes(needle) ||
+        modulLabel.toLowerCase().includes(needle)
       )
     })
   }, [q, kategori, status])
@@ -169,7 +171,7 @@ export default function Directory() {
                     </div>
                     <p className="mt-1 text-sm text-slate-600">{l.fungsi}</p>
                     {l.modul ? (
-                      <p className="mt-1 text-sm text-slate-600">Modul: {MODUL_LABEL[l.modul] ?? l.modul}</p>
+                      <p className="mt-1 text-sm text-slate-600">Modul: {MODUL_LABEL[l.modul] ?? 'Modul tidak diketahui'}</p>
                     ) : null}
                     <div className="mt-3">
                       {internal ? (

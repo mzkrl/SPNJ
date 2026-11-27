@@ -4,13 +4,16 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { daftarWisuda, decideWisuda, listWisuda, myWisuda } from './api'
 import type { Wisuda, WisudaStatus } from './types'
 import { STATUS_WISUDA_LABEL } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const STATUS_FILTER: Array<WisudaStatus | ''> = ['', 'diajukan', 'diverifikasi', 'disetujui', 'ditolak']

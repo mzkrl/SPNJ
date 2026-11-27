@@ -566,7 +566,7 @@ export default function Dashboard() {
           {/* 2. Tugas Mendesak — deadline < 48 jam (§3.1, alur §7: "Tugas 2 Basis Data, deadline besok 23.59"). */}
           <Kartu judul="Tugas Mendesak" tautan={{ href: '/akademik', label: 'Lihat Semua Tugas' }}>
             {tugas.length === 0 ? (
-              <Kosong teks="Tidak ada tugas yang mendesak. Semua tugas sudah selesai atau belum mendekati deadline." />
+              <Kosong teks="Tidak ada tugas yang mendesak. Semua tugas sudah selesai atau belum mendekati batas waktu." />
             ) : (
               <ul className="space-y-3">
                 {tugas.map((t) => (

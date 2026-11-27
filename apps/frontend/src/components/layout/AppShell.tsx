@@ -57,7 +57,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.dashboard, label: 'Dashboard', icon: <LayoutDashboard aria-hidden />, bottomNav: true },
   { to: ROUTES.calendar, label: 'Kalender', icon: <CalendarDays aria-hidden />, bottomNav: true },
-  { to: ROUTES.academic, label: 'Akademik', icon: <GraduationCap aria-hidden /> },
+  { to: ROUTES.academic, label: 'Jadwal Kuliah', icon: <GraduationCap aria-hidden /> },
   // Wiring Fase 1 — Jurusan dekat Akademik (ikon GraduationCap).
   { to: ROUTES.jurusan, label: 'Jurusan', icon: <GraduationCap aria-hidden /> },
   { to: ROUTES.facility, label: 'Fasilitas', icon: <Building2 aria-hidden /> },
@@ -93,7 +93,7 @@ const BOTTOM_PROFILE: NavItem = {
 const PAGE_TITLES: Record<string, string> = {
   [ROUTES.dashboard]: 'Dashboard',
   [ROUTES.calendar]: 'Kalender',
-  [ROUTES.academic]: 'Akademik',
+  [ROUTES.academic]: 'Jadwal Kuliah',
   [ROUTES.facility]: 'Fasilitas',
   [ROUTES.complaint]: 'Pengaduan',
   [ROUTES.organization]: 'Organisasi',
@@ -103,7 +103,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/akademia/presensi': 'Presensi',
   '/akademia/nilai': 'Nilai & Transkrip',
   '/akademia/transkrip': 'Transkrip',
-  '/akademia/edom': 'EDOM',
+  '/akademia/edom': 'EDOM — Evaluasi Dosen',
   '/akademia/wisuda': 'Wisuda',
   [ROUTES.repository]: 'Repositori',
   [ROUTES.elearning]: 'E-Learning',

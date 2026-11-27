@@ -313,8 +313,8 @@ export function ComplaintDetail() {
       </section>
 
       {canTriage && !isTerminal && (
-        <section aria-label="Triase petugas" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Triase Petugas</h2>
+        <section aria-label="Penilaian awal petugas" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold">Penilaian Awal Petugas</h2>
           <form onSubmit={handleStatusSubmit} noValidate className="mt-4">
             <label htmlFor="target-status" className="block text-base font-medium">
               Ubah status ke *

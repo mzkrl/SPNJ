@@ -5,13 +5,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { ajukanSurat, listSurat, mySurat } from './api'
 import type { Surat, SuratJenis, SuratStatus } from './types'
 import { SURAT_ALUR, SURAT_JENIS_PILIHAN, SURAT_STATUS_LABEL } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const STATUS_FILTER: Array<SuratStatus | ''> = ['', 'diajukan', 'diproses', 'selesai', 'ditolak']

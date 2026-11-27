@@ -4,12 +4,15 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { inputNilai, listNilaiKelas, myNilai, myTranskrip } from './api'
 import type { Nilai, NilaiHuruf, Transkrip } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const NILAI_HURUF_OPTIONS: NilaiHuruf[] = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'E']
@@ -208,7 +211,7 @@ export default function NilaiPage() {
       {isDosenAdmin ? (
         <>
           <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-lg font-semibold">Input / ubah nilai</h2>
+            <h2 className="text-lg font-semibold">Masukkan / ubah nilai</h2>
             <p className="mt-1 text-sm text-slate-600">
               Nilai angka boleh dikosongkan — otomatis diturunkan dari huruf
               (A=4,00 · A−=3,75 · B+=3,50 · B=3,00 · B−=2,75 · C+=2,50 · C=2,00 · D=1,00 · E=0,00).
@@ -267,7 +270,7 @@ export default function NilaiPage() {
                   max="4"
                   value={inputAngka}
                   onChange={(e) => setInputAngka(e.target.value)}
-                  placeholder="kosongkan = otomatis"
+                  placeholder="Dikosongkan: otomatis dihitung"
                   className="h-11 w-32 rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>

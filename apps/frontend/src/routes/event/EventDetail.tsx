@@ -144,7 +144,7 @@ export default function EventDetail() {
                 {mine.status === 'terdaftar' ? (
                   <p className="mt-3 text-base text-slate-700">
                     Tunjukkan QR Anda di pintu masuk — presensi lewat{' '}
-                    <Link to={`/attend?event=${event.id}`} className="font-medium text-primary-700 hover:underline">/attend</Link>
+                    <Link to={`/attend?event=${event.id}`} className="font-medium text-primary-700 hover:underline">halaman presensi</Link>
                     {' '}(dibuka panitia saat acara berlangsung).
                   </p>
                 ) : null}

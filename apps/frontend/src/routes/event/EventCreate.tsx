@@ -151,7 +151,7 @@ export default function EventCreate() {
             Kuota *
             <input type="number" min={1} value={kuota} onChange={(e) => setKuota(Number(e.target.value))} className={inputCls} />
           </label>
-          <p className="mt-2 text-sm text-slate-500">Kuota minimal 1. Setelah publikasi, mengubah tanggal/ruangan/jam harus memberitahu pendaftar — jangan ubah diam-diam.</p>
+          <p className="mt-2 text-sm text-slate-500">Kuota minimal 1. Setelah event dibuka, mengubah tanggal/ruangan/jam harus memberitahu pendaftar — jangan ubah diam-diam.</p>
           <Button type="submit" className="mt-6" disabled={busy || !isPanitia}>
             {busy ? 'Menyimpan…' : 'Simpan sebagai draf'}
           </Button>

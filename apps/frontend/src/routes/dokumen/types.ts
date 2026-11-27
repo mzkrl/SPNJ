@@ -33,7 +33,7 @@ export type DokumenUpdate = Partial<DokumenCreate>
 
 export const KATEGORI_LABEL: Record<DokumenKategori, string> = {
   peraturan: 'Peraturan',
-  sop_mutu: 'SOP Mutu',
+  sop_mutu: 'SOP (Prosedur Operasional Standar) Mutu',
   arsip: 'Arsip',
   ketetapan_senat: 'Ketetapan Senat',
   lainnya: 'Lainnya',

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { listBeasiswa } from './api'
 import type { Beasiswa } from './types'
@@ -12,7 +13,9 @@ import { JENIS_LABEL } from './types'
 import { BEASISWA_PATHS, beasiswaDetail } from './beasiswaRoutes'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 function formatTanggal(tanggal: string | null): string {

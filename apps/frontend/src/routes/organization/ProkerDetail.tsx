@@ -381,7 +381,7 @@ export default function ProkerDetail() {
             <section aria-label="Dokumentasi proker" className="mt-4">
               {isPengurus ? (
                 <form onSubmit={handleTambahDokumentasi} className="rounded-xl border border-slate-200 bg-white p-4">
-                  <h3 className="font-semibold text-slate-900">Arsipkan dokumentasi / LPJ</h3>
+                  <h3 className="font-semibold text-slate-900">Arsipkan dokumentasi / laporan pertanggungjawaban (LPJ)</h3>
                   <p className="mt-1 text-sm text-slate-600">
                     Dokumentasi dicatat sebagai tautan — unggah berkas belum tersedia; untuk sekarang tautan saja.
                   </p>
@@ -394,7 +394,7 @@ export default function ProkerDetail() {
                         id="dok-judul"
                         value={dokJudul}
                         onChange={(e) => setDokJudul(e.target.value)}
-                        placeholder="mis. LPJ Workshop Web"
+                        placeholder="mis. laporan pertanggungjawaban (LPJ) Workshop Web"
                         className="h-11 w-full rounded-lg border border-slate-300 px-3 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700"
                       />
                     </div>

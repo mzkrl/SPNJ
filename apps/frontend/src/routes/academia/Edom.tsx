@@ -5,13 +5,16 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { edomDosenSummary, myEdom, submitEdom } from './api'
 import type { Edom, EdomAgregat } from './types'
 import { EDOM_ASPEK } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const SKOR_OPTIONS = [1, 2, 3, 4, 5]
@@ -261,7 +264,7 @@ export default function EdomPage() {
               <input
                 value={agregatSemester}
                 onChange={(e) => setAgregatSemester(e.target.value)}
-                placeholder="kosongkan = semua semester"
+                placeholder="Dikosongkan: semua semester"
                 className="h-11 rounded-lg border border-slate-300 bg-white px-3"
               />
             </label>

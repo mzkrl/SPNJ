@@ -55,7 +55,7 @@ export default function VerifyCertificate() {
     <main className="mx-auto max-w-2xl px-6 py-8">
       <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
-        <PageHeader title="Verifikasi sertifikat" desc="Periksa keaslian sertifikat SuperPNJ — tanpa login. Yang ditampilkan hanya nama peserta, nama event, dan status valid." />
+        <PageHeader title="Verifikasi sertifikat" desc="Periksa keaslian sertifikat SuperPNJ — tanpa login. Yang ditampilkan hanya nama peserta, nama event, dan status keasliannya." />
       </div>
 
       <form onSubmit={handleSubmit} className="rounded-xl border border-slate-200 bg-white p-5">
@@ -82,13 +82,13 @@ export default function VerifyCertificate() {
         {error ? <ApiErrorBox error={error} /> : null}
         {notFound ? (
           <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-5">
-            <h2 className="text-lg font-semibold text-red-800">Tidak valid</h2>
-            <p className="mt-1 text-base text-red-700">Kode tidak ditemukan atau tidak valid. Periksa kembali ketikan Anda — kode yang salah dan kode yang sudah dicabut menampilkan pesan yang sama.</p>
+            <h2 className="text-lg font-semibold text-red-800">Kode tidak ditemukan</h2>
+            <p className="mt-1 text-base text-red-700">Kode tidak ditemukan atau sudah dicabut. Periksa kembali ketikan Anda — kode yang salah dan kode yang sudah dicabut menampilkan pesan yang sama.</p>
           </div>
         ) : null}
         {result ? (
           <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-5">
-            <h2 className="text-lg font-semibold text-emerald-900">{result.valid ? 'Sertifikat valid ✓' : 'Sertifikat tidak valid'}</h2>
+            <h2 className="text-lg font-semibold text-emerald-900">{result.valid ? 'Sertifikat asli ✓' : 'Sertifikat tidak berlaku'}</h2>
             {result.valid ? (
               <dl className="mt-3 space-y-2 text-base text-emerald-900">
                 <div>
@@ -105,7 +105,7 @@ export default function VerifyCertificate() {
                 </div>
               </dl>
             ) : (
-              <p className="mt-1 text-base text-emerald-900">Kode ini tidak lagi dinyatakan valid.</p>
+              <p className="mt-1 text-base text-emerald-900">Kode ini sudah tidak berlaku.</p>
             )}
           </div>
         ) : null}

@@ -9,9 +9,12 @@ import { listPengajuan, putuskanPengajuan } from './api'
 import type { PengajuanBeasiswa, PengajuanBeasiswaStatus } from './types'
 import { STATUS_PENGAJUAN_LABEL } from './types'
 import { BEASISWA_PATHS, beasiswaDetail } from './beasiswaRoutes'
+import { ApiError } from '@/api/client'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const STATUS_OPTIONS: Array<PengajuanBeasiswaStatus | ''> = [

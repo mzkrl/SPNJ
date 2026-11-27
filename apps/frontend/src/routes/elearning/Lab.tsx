@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { getLab, kumpulkanLab, listPengumpulan, nilaiPengumpulan } from './api'
 import type { Lab, PengumpulanLab } from './types'
-import { BAHASA_OPTIONS, STATUS_PENGUMPULAN_LABEL } from './types'
+import { BAHASA_LABEL, BAHASA_OPTIONS, STATUS_PENGUMPULAN_LABEL } from './types'
 import { bahasaBisaDijalankan, jalankanKode, type HasilJalankan } from './CodeRunner'
 import { ApiError } from '@/api/client'
 
@@ -236,7 +236,7 @@ export default function Lab() {
       </Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{lab.judul}</h1>
       <p className="mt-1 text-sm text-gray-600">
-        {lab.kursus_judul} · Bahasa: {lab.bahasa}
+        {lab.kursus_judul} · Bahasa: {BAHASA_LABEL[lab.bahasa] ?? lab.bahasa}
         {lab.deadline ? ` · Batas waktu: ${new Date(lab.deadline).toLocaleString('id-ID')}` : ''}
       </p>
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
@@ -264,7 +264,7 @@ export default function Lab() {
                 <select className={inputCls} value={lab.bahasa} disabled>
                   {BAHASA_OPTIONS.map((b) => (
                     <option key={b} value={b}>
-                      {b}
+                      {BAHASA_LABEL[b] ?? b}
                     </option>
                   ))}
                 </select>
@@ -274,7 +274,7 @@ export default function Lab() {
                 rows={10}
                 value={kode}
                 onChange={(e) => setKode(e.target.value)}
-                placeholder={`Tulis kode ${lab.bahasa} kamu di sini…`}
+                placeholder={`Tulis kode ${BAHASA_LABEL[lab.bahasa] ?? lab.bahasa} kamu di sini…`}
               />
               {pesan ? <p className="mt-2 text-sm text-red-700">{pesan}</p> : null}
               <div className="mt-3 flex flex-wrap items-center gap-2">

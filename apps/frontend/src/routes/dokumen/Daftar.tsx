@@ -5,13 +5,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { listDokumen } from './api'
 import type { Dokumen, DokumenKategori } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL, UNIT_OPTIONS } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const KATEGORI_OPTIONS: Array<DokumenKategori | ''> = [
@@ -79,7 +82,7 @@ export default function DaftarDokumen() {
         <div>
           <h1 className="text-2xl font-bold">Dokumen Kampus</h1>
           <p className="mt-1 text-slate-600">
-            Peraturan, SOP mutu, arsip, dan ketetapan Senat PNJ dalam satu
+            Peraturan, SOP (Prosedur Operasional Standar) mutu, arsip, dan ketetapan Senat PNJ dalam satu
             katalog. Dokumen yang belum punya tautan sumber hanya tercatat di
             sini — kami tidak menampilkan tautan yang belum terverifikasi.
           </p>

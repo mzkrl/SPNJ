@@ -134,12 +134,12 @@ export default function OrganizerDashboard() {
               ) : null}
               {event.status === 'publikasi' ? (
                 <Button onClick={() => void runAction(() => eventApi.update(event.id, { status: 'berlangsung' }), 'Acara dimulai — presensi dibuka. Ingatkan pendaftar untuk menunjukkan QR di pintu masuk.')} disabled={busy || !isOrganizer}>
-                  Mulai acara (publikasi → berlangsung)
+                  Mulai acara
                 </Button>
               ) : null}
               {event.status === 'berlangsung' ? (
                 <Button onClick={() => void runAction(() => eventApi.update(event.id, { status: 'selesai' }), 'Acara ditutup — sertifikat diterbitkan otomatis untuk semua yang hadir.')} disabled={busy || !isOrganizer}>
-                  Tutup acara (berlangsung → selesai)
+                  Tutup acara
                 </Button>
               ) : null}
               {(event.status === 'draft' || event.status === 'publikasi') && !showCancel ? (

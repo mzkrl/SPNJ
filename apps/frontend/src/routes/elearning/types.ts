@@ -188,4 +188,14 @@ export const STATUS_PENGUMPULAN_LABEL: Record<PengumpulanStatus, string> = {
 /** Bahasa pemrograman yang didukung lab (VPL sederhana — eksekusi client-side untuk JavaScript & Python via CodeRunner.ts; bahasa lain dinilai manual). */
 export const BAHASA_OPTIONS: string[] = ['python', 'java', 'c', 'cpp', 'javascript', 'sql']
 
+/** Label tampil untuk BAHASA_OPTIONS — value yang dikirim ke backend tetap kode mentah. */
+export const BAHASA_LABEL: Record<string, string> = {
+  python: 'Python',
+  java: 'Java',
+  c: 'C',
+  cpp: 'C++',
+  javascript: 'JavaScript',
+  sql: 'SQL',
+}
+
 export const OPSI_LABEL: Array<OpsiKunci> = ['A', 'B', 'C', 'D']

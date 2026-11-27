@@ -84,7 +84,7 @@ export default function TikCollection() {
   return (
     <div className="mx-auto max-w-6xl p-6">
       <div>
-        <h1 className="text-2xl font-bold">Koleksi Repository TIK</h1>
+        <h1 className="text-2xl font-bold">Koleksi Repositori TIK</h1>
         <p className="mt-1 text-slate-600">
           Laporan PKL dan laporan Jurusan Teknik Informatika dan Komputer —
           laporan praktik kerja lapangan, laporan praktikum, laporan proyek
@@ -93,7 +93,7 @@ export default function TikCollection() {
         </p>
         <p className="mt-2 text-sm">
           <Link to="/repository" className="text-blue-700 underline">
-            Lihat semua karya di katalog Repository
+            Lihat semua karya di katalog Repositori
           </Link>
         </p>
       </div>

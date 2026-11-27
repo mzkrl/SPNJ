@@ -7,12 +7,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { createDokumen, getDokumen, updateDokumen } from './api'
 import type { DokumenCreate, DokumenKategori } from './types'
 import { KATEGORI_LABEL, UNIT_OPTIONS } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const KATEGORI_OPTIONS: DokumenKategori[] = ['peraturan', 'sop_mutu', 'arsip', 'ketetapan_senat', 'lainnya']

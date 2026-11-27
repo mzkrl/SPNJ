@@ -64,7 +64,7 @@ export function JenisBadge({ jenis }: { jenis: CalendarJenis }) {
 export function ErrorBox({ error, title }: { error: unknown; title?: string }) {
   if (!error) return null
   const isApi = error instanceof ApiError
-  const message = error instanceof Error ? error.message : 'Terjadi kesalahan.'
+  const message = error instanceof ApiError ? error.message : 'Terjadi kesalahan.'
   const requestId = isApi ? error.requestId : undefined
   const showCode = requestId !== undefined && requestId !== 'req_unknown'
   return (

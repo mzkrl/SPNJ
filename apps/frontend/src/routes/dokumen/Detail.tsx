@@ -5,13 +5,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { deleteDokumen, getDokumen } from './api'
 import type { Dokumen } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 export default function DetailDokumen() {
@@ -98,7 +101,7 @@ export default function DetailDokumen() {
         <div>
           <dt className="text-sm font-medium text-slate-500">Nomor katalog</dt>
           <dd>{dokumen.nomor_dokumen ?? '—'}</dd>
-          <p className="text-sm text-slate-500">Nomor katalog — nomor resmi belum terverifikasi.</p>
+          <p className="text-sm text-slate-500">Nomor ini belum dicek ulang oleh pengelola.</p>
         </div>
         <div>
           <dt className="text-sm font-medium text-slate-500">Tahun</dt>

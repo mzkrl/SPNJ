@@ -98,7 +98,7 @@ export function mapCheckinError(error: unknown): MappedCheckinError {
     return { kind: 'generic', message: error.message || 'Presensi gagal. Coba lagi.', requestId: error.requestId }
   }
   if (error instanceof Error) {
-    return { kind: 'generic', message: error.message, requestId: null }
+    return { kind: 'generic', message: 'Presensi gagal. Coba lagi.', requestId: null }
   }
   return { kind: 'generic', message: 'Presensi gagal. Coba lagi.', requestId: null }
 }

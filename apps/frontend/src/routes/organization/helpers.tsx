@@ -201,7 +201,7 @@ export function ProgressBar({ persen, selesai, total }: { persen: number; selesa
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const apiError = error instanceof ApiError ? error : null
   const requestId = apiError?.requestId ?? 'req_unknown'
-  const message = error instanceof Error ? error.message : 'Terjadi kesalahan.'
+  const message = error instanceof ApiError ? error.message : 'Terjadi kesalahan.'
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
       <p className="font-medium text-red-800">Gagal memuat data: {message}</p>

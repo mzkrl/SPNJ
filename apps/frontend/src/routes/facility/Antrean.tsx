@@ -70,7 +70,7 @@ export default function AntreanPersetujuan() {
       })
       if (c.bentrok) {
         setConflictWarn(
-          `Peringatan: jadwal ini kini bentrok (${c.penabrak?.map((x) => x.label).join(', ') ?? 'ada pemakaian lain'}). Menyetujui kemungkinan ditolak karena jadwal sudah dipakai orang lain.`,
+          `Peringatan: jadwal ini kini bentrok (${c.penabrak?.map((x) => x.label).join(', ') ?? 'ada pemakaian lain'}). Bila disetujui, pengajuan bisa ditolak otomatis karena jadwal sudah dipakai orang lain.`,
         )
       }
     } catch {

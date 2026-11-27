@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import {
   createKuis,
@@ -16,10 +17,12 @@ import {
   type SoalInput,
 } from './api'
 import type { Kursus, KursusDetail, MateriTipe, OpsiKunci } from './types'
-import { BAHASA_OPTIONS, MATERI_TIPE_LABEL, OPSI_LABEL, STATUS_KUIS_LABEL } from './types'
+import { BAHASA_LABEL, BAHASA_OPTIONS, MATERI_TIPE_LABEL, OPSI_LABEL, STATUS_KUIS_LABEL } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 function statusBadge(status: string): string {
@@ -377,7 +380,7 @@ function FormLab({ kursusId, onSelesai }: { kursusId: string; onSelesai: () => v
           <select className={inputCls} value={bahasa} onChange={(e) => setBahasa(e.target.value)}>
             {BAHASA_OPTIONS.map((b) => (
               <option key={b} value={b}>
-                {b}
+                {BAHASA_LABEL[b] ?? b}
               </option>
             ))}
           </select>
@@ -528,7 +531,7 @@ function DetailKursus({ id }: { id: string }) {
                     {l.judul}
                   </Link>
                   <p className="text-sm text-gray-600">
-                    Bahasa: {l.bahasa}
+                    Bahasa: {BAHASA_LABEL[l.bahasa] ?? l.bahasa}
                     {l.deadline ? ` · Batas waktu: ${new Date(l.deadline).toLocaleString('id-ID')}` : ''}
                   </p>
                 </div>
