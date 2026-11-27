@@ -96,9 +96,9 @@ export default function DetailDokumen() {
           <dd>{dokumen.unit}</dd>
         </div>
         <div>
-          <dt className="text-sm font-medium text-slate-500">Nomor katalog (demo)</dt>
+          <dt className="text-sm font-medium text-slate-500">Nomor katalog</dt>
           <dd>{dokumen.nomor_dokumen ?? '—'}</dd>
-          <p className="text-sm text-slate-500">Nomor katalog demo — nomor resmi belum terverifikasi.</p>
+          <p className="text-sm text-slate-500">Nomor katalog — nomor resmi belum terverifikasi.</p>
         </div>
         <div>
           <dt className="text-sm font-medium text-slate-500">Tahun</dt>

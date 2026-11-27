@@ -188,7 +188,7 @@ export default function EventDetail() {
                 {event.status === 'draft' && 'Event masih draf — pendaftaran belum dibuka.'}
                 {event.status === 'berlangsung' && 'Acara sedang berlangsung — pendaftaran sudah ditutup.'}
                 {(event.status === 'selesai' || event.status === 'dibatalkan') && 'Event sudah berakhir/dibatalkan — pendaftaran ditutup.'}
-                {me?.role_aktif !== 'mahasiswa' && event.status === 'publikasi' && 'Hanya peran Mahasiswa yang bisa mendaftar (ganti peran aktif bila Anda mahasiswa demo).'}
+                {me?.role_aktif !== 'mahasiswa' && event.status === 'publikasi' && 'Hanya peran Mahasiswa yang bisa mendaftar (ganti peran aktif bila Anda mahasiswa).'}
               </p>
             )}
           </section>

@@ -120,7 +120,7 @@ function JalankanKode({ kode, bahasa }: { kode: string; bahasa: string }) {
   }
 
   if (!bahasaBisaDijalankan(bahasa)) {
-    return <p className="mt-2 text-sm text-gray-500">Eksekusi otomatis hanya untuk JavaScript &amp; Python di demo ini.</p>
+    return <p className="mt-2 text-sm text-gray-500">Kode hanya dijalankan otomatis untuk JavaScript &amp; Python.</p>
   }
 
   return (
@@ -134,7 +134,7 @@ function JalankanKode({ kode, bahasa }: { kode: string; bahasa: string }) {
       {hasil ? (
         <div className="mt-3 rounded-lg border border-gray-200 bg-white p-4">
           <h3 className="font-semibold text-gray-900">
-            Hasil eksekusi{' '}
+            Hasil menjalankan kode{' '}
             <span
               className={
                 hasil.status === 'selesai'
@@ -242,7 +242,7 @@ export default function Lab() {
           ? 'Sebagai dosen, kamu menilai dengan membaca kode yang dikirim — kode mahasiswa tidak dijalankan di perangkat kamu.'
           : bahasaBisaDijalankan(lab.bahasa)
             ? 'Kode bisa dijalankan di perangkat kamu (tombol "Jalankan") — kode yang menunggu jawaban dari internet tidak ditunggu sampai selesai. Penilaian tetap oleh dosen.'
-            : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
+            : 'Kode tidak dijalankan otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
       </p>
 
       {!isDosen ? (

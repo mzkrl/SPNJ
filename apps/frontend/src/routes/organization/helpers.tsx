@@ -209,7 +209,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
         <>
           <p className="mt-1 text-sm text-red-700">Kode laporan: <code>{requestId}</code></p>
           <p className="mt-1 text-sm text-red-700">
-            Sebutkan kode ini bila menghubungi helpdesk.
+            Sebutkan kode ini bila menghubungi layanan bantuan.
           </p>
         </>
       ) : null}

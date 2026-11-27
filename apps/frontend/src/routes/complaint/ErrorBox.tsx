@@ -23,7 +23,7 @@ export function ErrorBox({ error, className }: { error: unknown; className?: str
         </p>
       )}
       {requestId && requestId !== 'req_unknown' && (
-        <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi helpdesk.</p>
+        <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
       )}
     </div>
   )

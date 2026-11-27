@@ -68,7 +68,7 @@ export default function ApiKeys() {
   async function buat() {
     const namaBersih = nama.trim()
     if (!namaBersih) {
-      setError('Isi dulu nama kunci, misalnya "MCP laptop".')
+      setError('Isi dulu nama kunci, misalnya "Asisten AI di laptop".')
       return
     }
     setError(null)
@@ -183,7 +183,7 @@ export default function ApiKeys() {
             type="text"
             value={nama}
             maxLength={100}
-            placeholder='Contoh: "MCP laptop"'
+            placeholder='Contoh: "Asisten AI di laptop"'
             onChange={(e) => setNama(e.target.value)}
             className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-base"
           />

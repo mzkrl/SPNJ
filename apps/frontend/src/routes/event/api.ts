@@ -24,6 +24,20 @@ if (!API_URL) {
   console.warn('[SuperPNJ] VITE_API_URL belum diisi — isi di .env / Pages env vars')
 }
 
+const NETWORK_MESSAGE = 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.'
+
+/** fetch yang mengubah gagal jaringan (backend mati / offline) menjadi
+ *  ApiError berbahasa Indonesia — pola yang sama dengan api/client.ts
+ *  (UPSTREAM_UNAVAILABLE), supaya pesan mentah "Failed to fetch" tidak
+ *  pernah tampil ke user. */
+async function fetchOrThrowNetworkError(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init)
+  } catch {
+    throw new ApiError(0, 'UPSTREAM_UNAVAILABLE', 'req_unknown', NETWORK_MESSAGE)
+  }
+}
+
 async function parseErrorBody(res: Response): Promise<{ code: string; message: string; request_id: string }> {
   const fallback = { code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan', request_id: res.headers.get('x-request-id') ?? 'req_unknown' }
   const body: unknown = await res.json().catch(() => null)
@@ -37,7 +51,7 @@ async function parseErrorBody(res: Response): Promise<{ code: string; message: s
 }
 
 async function request<T>(path: string, init: RequestInit = {}, extraHeaders: Record<string, string> = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetchOrThrowNetworkError(`${API_URL}${path}`, {
     ...init,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...extraHeaders, ...(init.headers as Record<string, string> | undefined) },
@@ -51,7 +65,7 @@ async function request<T>(path: string, init: RequestInit = {}, extraHeaders: Re
 
 /** Verifikasi publik (UC-06): TANPA login, TANPA cookie — benar-benar publik. */
 async function requestPublic<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { credentials: 'omit' })
+  const res = await fetchOrThrowNetworkError(`${API_URL}${path}`, { credentials: 'omit' })
   if (!res.ok) {
     const err = await parseErrorBody(res)
     throw new ApiError(res.status, err.code, err.request_id, err.message)
@@ -181,7 +195,7 @@ export const eventApi = {
    */
   async downloadCertificate(cert: Sertifikat): Promise<void> {
     const requestId = 'req_unknown'
-    const res = await fetch(`${API_URL}/api/v1/sertifikat/${encodeURIComponent(cert.id)}/unduh?format=pdf`, { credentials: 'include' })
+    const res = await fetchOrThrowNetworkError(`${API_URL}/api/v1/sertifikat/${encodeURIComponent(cert.id)}/unduh?format=pdf`, { credentials: 'include' })
     if (!res.ok) {
       const err = await parseErrorBody(res)
       throw new ApiError(res.status, err.code, err.request_id, err.message)
@@ -194,7 +208,7 @@ export const eventApi = {
       const body: unknown = await res.json().catch(() => null)
       const url = (unwrap<{ file_url?: string }>(body)?.file_url ?? cert.file_url) as string | undefined
       if (!url) throw new ApiError(res.status, 'INTERNAL_ERROR', requestId, 'Respons unduhan tidak berisi file PDF')
-      const fileRes = await fetch(url, { credentials: 'include' })
+      const fileRes = await fetchOrThrowNetworkError(url, { credentials: 'include' })
       if (!fileRes.ok) {
         const err = await parseErrorBody(fileRes)
         throw new ApiError(fileRes.status, err.code, err.request_id, err.message)

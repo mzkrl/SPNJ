@@ -196,7 +196,7 @@ export default function AjukanPeminjaman() {
                     <p className="mt-2 text-sm text-slate-600">
                       Kode laporan: <code className="font-mono">{submitError.requestId}</code>
                     </p>
-                    <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi helpdesk.</p>
+                    <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
                   </>
                 ) : null}
                 {conflict && submitError.alternatives?.length ? (

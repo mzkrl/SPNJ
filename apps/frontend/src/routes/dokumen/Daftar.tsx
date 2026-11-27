@@ -174,7 +174,7 @@ export default function DaftarDokumen() {
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
                       {d.unit}
-                      {d.nomor_dokumen ? ` · Nomor katalog (demo): ${d.nomor_dokumen}` : ''}
+                      {d.nomor_dokumen ? ` · Nomor katalog: ${d.nomor_dokumen}` : ''}
                       {d.tahun ? ` · ${d.tahun}` : ''}
                     </p>
                     <p className="mt-2 line-clamp-3 text-slate-700">{d.deskripsi}</p>

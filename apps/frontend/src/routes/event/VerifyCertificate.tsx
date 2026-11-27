@@ -32,7 +32,7 @@ export default function VerifyCertificate() {
     setResult(null)
     setNotFound(false)
     if (!isKodeVerifikasiFormat(normalized)) {
-      setFormError('Format kode: SUPERPNJ-XXXX-XXXX (4 karakter alfanumerik, 2 kelompok).')
+      setFormError('Format kode: SUPERPNJ-XXXX-XXXX (4 huruf atau angka, 2 kelompok).')
       return
     }
     setBusy(true)

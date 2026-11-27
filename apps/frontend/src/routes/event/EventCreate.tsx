@@ -94,7 +94,7 @@ export default function EventCreate() {
 
       {!isPanitia ? (
         <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-base text-amber-900">
-          Hanya Panitia Event (atau Super Admin demo) yang bisa membuat event. Peran aktif Anda saat ini bukan panitia.
+          Hanya Panitia Event (atau Admin Utama) yang bisa membuat event. Peran aktif Anda saat ini bukan panitia.
         </p>
       ) : null}
       {formError ? (

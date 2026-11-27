@@ -49,8 +49,22 @@ interface ErrorBody {
   }
 }
 
+const NETWORK_MESSAGE = 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.'
+
+/** fetch yang mengubah gagal jaringan (backend mati / offline) menjadi
+ *  FacilityApiError berbahasa Indonesia — pola yang sama dengan api/client.ts
+ *  (UPSTREAM_UNAVAILABLE), supaya pesan mentah "Failed to fetch" tidak
+ *  pernah tampil ke user. */
+async function fetchOrThrowNetworkError(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init)
+  } catch {
+    throw new FacilityApiError(0, 'UPSTREAM_UNAVAILABLE', 'req_unknown', NETWORK_MESSAGE)
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetchOrThrowNetworkError(`${API_URL}${path}`, {
     ...init,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },

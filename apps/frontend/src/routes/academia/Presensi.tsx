@@ -76,7 +76,7 @@ export default function PresensiPage() {
         status,
         catatan: catatan.trim() || undefined,
       })
-      setCheckMsg('Check-in berhasil dicatat.')
+      setCheckMsg('Absen berhasil dicatat.')
       setSesiId('')
       setCatatan('')
       await loadSaya()
@@ -127,7 +127,7 @@ export default function PresensiPage() {
       <h1 className="text-2xl font-bold">Presensi Kuliah</h1>
       <p className="mt-1 text-slate-600">
         Kehadiran kuliah — dulu dicatat di kertas absen, sekarang langsung dari sini.
-        Mahasiswa boleh check-in sendiri hanya untuk sesi hari ini.
+        Mahasiswa boleh mencatat kehadiran sendiri hanya untuk sesi hari ini.
       </p>
 
       {isMahasiswa ? (
@@ -150,7 +150,7 @@ export default function PresensiPage() {
           </div>
 
           <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-lg font-semibold">Check-in sesi hari ini</h2>
+            <h2 className="text-lg font-semibold">Absen sesi hari ini</h2>
             <p className="mt-1 text-sm text-slate-600">
               Masukkan kode sesi kuliah hari ini (ada di jadwal kuliah atau dari dosen).
             </p>
@@ -189,7 +189,7 @@ export default function PresensiPage() {
                 />
               </label>
               <span className="flex items-end">
-                <Button type="submit">Check-in</Button>
+                <Button type="submit">Absen</Button>
               </span>
             </form>
             {checkMsg ? <p className="mt-3 text-sm text-green-700">{checkMsg}</p> : null}

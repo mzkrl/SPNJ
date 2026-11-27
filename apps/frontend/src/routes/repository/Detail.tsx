@@ -158,7 +158,7 @@ export default function DetailKarya() {
 
       {isAdmin ? (
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="text-lg font-semibold">Kurasi (admin)</h2>
+          <h2 className="text-lg font-semibold">Kurasi oleh admin</h2>
           <p className="mt-1 text-sm text-slate-600">
             Alur kurasi: diajukan → disetujui/ditolak, lalu disetujui → dipublikasikan.
             Hanya karya yang dipublikasikan yang tampil di katalog umum.

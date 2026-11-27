@@ -30,7 +30,13 @@ export function ApiErrorBox({ error }: { error: unknown }) {
   const isApi = error instanceof ApiError
   const requestId = isApi ? error.requestId : ''
   const showCode = Boolean(requestId) && requestId !== 'req_unknown'
-  const message = error instanceof Error ? error.message : 'Terjadi kesalahan'
+  // Pesan mentah (mis. TypeError "Failed to fetch" dari fetch yang lolos)
+  // jangan tampil ke user — ganti pesan Indonesia generik.
+  const message = isApi
+    ? error.message
+    : error instanceof TypeError
+      ? 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.'
+      : 'Terjadi kesalahan'
   return (
     <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-base text-red-800">
       <p className="font-medium">{message}</p>
@@ -39,7 +45,7 @@ export function ApiErrorBox({ error }: { error: unknown }) {
           <p className="mt-1 text-sm">
             Kode laporan: <code className="font-mono">{requestId}</code>
           </p>
-          <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi helpdesk.</p>
+          <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>
       ) : null}
     </div>

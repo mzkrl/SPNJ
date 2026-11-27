@@ -515,7 +515,7 @@ function DetailKursus({ id }: { id: string }) {
       <section className="mt-8">
         <h2 className="text-lg font-semibold text-gray-900">Lab (praktikum kode)</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Pengganti Virtual Programming Lab: kirim kode, jalankan JavaScript &amp; Python langsung di browser (tombol "Jalankan"), dosen menilai manual.
+          Pengganti Virtual Programming Lab: kirim kode, jalankan JavaScript &amp; Python langsung di perangkat kamu (tombol "Jalankan"), dosen menilai manual.
         </p>
         {lab.length === 0 ? (
           <p className="mt-2 text-sm text-gray-600">Belum ada lab.</p>

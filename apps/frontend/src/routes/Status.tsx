@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
+import { formatDurasi } from '@/lib/format'
 import { ErrorBlock } from './ErrorPages'
 
 interface HealthBody {
@@ -103,7 +104,7 @@ export default function Status() {
             <StatusRow key={c.name} name={c.name} value={c.value} />
           ))}
           {health?.uptimeSec !== undefined ? (
-            <InfoRow name="Waktu aktif" value={`${Math.round(health.uptimeSec)} detik`} />
+            <InfoRow name="Waktu aktif" value={formatDurasi(health.uptimeSec)} />
           ) : null}
           {health?.version ? <InfoRow name="Versi" value={String(health.version)} /> : null}
         </ul>

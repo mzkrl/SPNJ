@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { getSurat, putuskanSurat, unduhSurat } from './api'
@@ -11,7 +12,11 @@ import type { Surat } from './types'
 import { SURAT_JENIS_LABEL, SURAT_STATUS_LABEL } from './types'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Pesan mentah (mis. TypeError "Failed to fetch" dari fetch yang lolos)
+  // jangan tampil ke user — ganti pesan Indonesia generik.
+  if (e instanceof ApiError) return e.message
+  if (e instanceof TypeError) return 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.'
+  return 'Terjadi kesalahan. Coba lagi.'
 }
 
 export default function SuratDetailPage() {

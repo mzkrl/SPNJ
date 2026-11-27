@@ -384,7 +384,7 @@ function ErrorSumber({ error, onRetry }: { error: ApiError; onRetry: () => void 
           <p className="mt-1 text-base text-red-800">
             Kode laporan: {error.requestId}
           </p>
-          <p className="mt-1 text-base text-red-800">Sebutkan kode ini bila menghubungi helpdesk.</p>
+          <p className="mt-1 text-base text-red-800">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>
       ) : null}
       <Button variant="outline" size="default" className="mt-3" onClick={onRetry}>
@@ -523,7 +523,7 @@ export default function Dashboard() {
               <p className="mt-2 text-base text-red-800">
                 Kode laporan: {hasil.errorDashboard.requestId}
               </p>
-              <p className="mt-2 text-base text-red-800">Sebutkan kode ini bila menghubungi helpdesk.</p>
+              <p className="mt-2 text-base text-red-800">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
             </>
           ) : null}
           <Button size="default" className="mt-4" onClick={muatLagi}>

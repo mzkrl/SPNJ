@@ -8,6 +8,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
+import { formatDurasi } from '@/lib/format'
 
 export default function Login() {
   const { login, me } = useAuth()
@@ -68,7 +69,7 @@ export default function Login() {
         </div>
         <div>
           <label htmlFor="login-password" className="mb-1 block font-medium">
-            Password
+            Kata sandi
           </label>
           <input
             id="login-password"
@@ -91,12 +92,12 @@ export default function Login() {
             {error.requestId && error.requestId !== 'req_unknown' ? (
               <>
                 <p className="mt-1 font-mono text-sm text-slate-500">Kode laporan: {error.requestId}</p>
-                <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi helpdesk.</p>
+                <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
               </>
             ) : null}
             {error.code === 'RATE_LIMITED' && error.retryAfter ? (
               <p className="mt-1 text-sm text-red-700">
-                Terlalu banyak percobaan. Coba lagi setelah {error.retryAfter} detik.
+                Terlalu banyak percobaan. Coba lagi setelah {formatDurasi(error.retryAfter)}.
               </p>
             ) : null}
           </div>
@@ -113,7 +114,7 @@ export default function Login() {
 
       <p className="mt-6 text-sm text-slate-500">
         Gunakan akun demo yang diberikan panitia. Akun demo dinonaktifkan setelah
-        final bila tautan demo tetap hidup (security.md §6.3).
+        final bila tautan demo tetap hidup.
       </p>
     </main>
   )

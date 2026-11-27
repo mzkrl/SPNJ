@@ -39,7 +39,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   pengelola_fasilitas: 'Pengelola Fasilitas',
   pengurus_ormawa: 'Pengurus Ormawa',
   panitia_event: 'Panitia Event',
-  super_admin: 'Super Admin',
+  super_admin: 'Admin Utama',
 }
 
 /** Bentuk user yang dipakai UI — sama dengan skema User OpenAPI (snake_case). */

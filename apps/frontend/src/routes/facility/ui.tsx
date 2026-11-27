@@ -13,7 +13,11 @@ import { ROUTES } from '@/lib/routes'
 
 export function toApiError(e: unknown): FacilityApiError {
   if (e instanceof FacilityApiError) return e
-  return new FacilityApiError(0, 'INTERNAL_ERROR', 'req_unknown', e instanceof Error ? e.message : 'Terjadi kesalahan')
+  // Pesan mentah (mis. TypeError "Failed to fetch" dari fetch yang lolos)
+  // jangan tampil ke user — ganti pesan Indonesia generik.
+  if (e instanceof TypeError)
+    return new FacilityApiError(0, 'UPSTREAM_UNAVAILABLE', 'req_unknown', 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.')
+  return new FacilityApiError(0, 'INTERNAL_ERROR', 'req_unknown', 'Terjadi kesalahan')
 }
 
 /** Kotak error standar: pesan server + error_code + request_id ("Kode: req_…"). */
@@ -27,7 +31,7 @@ export function ErrorAlert({ error, onRetry }: { error: FacilityApiError; onRetr
           <p className="mt-2 text-sm text-slate-600">
             Kode laporan: <code className="font-mono">{error.requestId}</code>
           </p>
-          <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi helpdesk.</p>
+          <p className="mt-1 text-sm text-slate-600">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
         </>
       ) : null}
       {onRetry ? (

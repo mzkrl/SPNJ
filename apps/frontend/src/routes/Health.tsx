@@ -26,7 +26,7 @@ export default function Health() {
               <br />
               <span>Kode laporan: {error.requestId}</span>
               <br />
-              <span>Sebutkan kode ini bila menghubungi helpdesk.</span>
+              <span>Sebutkan kode ini bila menghubungi layanan bantuan.</span>
             </>
           ) : null}
         </p>

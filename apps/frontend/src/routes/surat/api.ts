@@ -60,9 +60,16 @@ export async function putuskanSurat(id: string, data: SuratPutusan): Promise<Sur
 
 /** Unduh PDF surat — respons application/pdf diunduh sebagai file. */
 export async function unduhSurat(surat: Surat): Promise<void> {
-  const res = await fetch(`${API_URL}/api/v1/surat/${encodeURIComponent(surat.id)}/unduh`, {
-    credentials: 'include',
-  })
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}/api/v1/surat/${encodeURIComponent(surat.id)}/unduh`, {
+      credentials: 'include',
+    })
+  } catch {
+    // Gagal jaringan (backend mati / offline) — bukan respons HTTP; pesan
+    // Indonesia, pola yang sama dengan api/client.ts (UPSTREAM_UNAVAILABLE).
+    throw new ApiError(0, 'UPSTREAM_UNAVAILABLE', 'req_unknown', 'Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.')
+  }
   if (!res.ok) {
     let message = 'Gagal mengunduh surat.'
     try {

@@ -14,7 +14,7 @@ export function ErrorCode({ error }: { error: unknown }) {
   return (
     <>
       <p className="mt-2 font-mono text-sm text-slate-500">Kode laporan: {requestId}</p>
-      <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi helpdesk.</p>
+      <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi layanan bantuan.</p>
     </>
   )
 }
