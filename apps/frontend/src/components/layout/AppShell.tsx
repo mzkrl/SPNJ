@@ -6,7 +6,7 @@
 //   drawer ☰. Urutan bottom nav SAMA dengan urutan sidebar.
 // - Sidebar: logo di atas, menu modul di tengah (urutan tetap: Dashboard,
 //   Kalender, Akademik, Fasilitas, Pengaduan, Organisasi, Event,
-//   Perpustakaan, Direktori Layanan), pemilih peran aktif di bawah (UC-05 —
+//   Perpustakaan, Academia, Repository, Direktori Layanan), pemilih peran aktif di bawah (UC-05 —
 //   ganti peran = ganti menu + scope query).
 // - Header: judul halaman + lonceng notifikasi + avatar + nama + peran aktif.
 // - Menu yang tidak boleh dibuka peran aktif DISEMBUNYIKAN (design-system
@@ -17,6 +17,7 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  Archive,
   Bell,
   BookOpen,
   Building2,
@@ -27,6 +28,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  School,
   Sparkles,
   User,
   Users,
@@ -56,6 +58,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.organization, label: 'Organisasi', icon: <Users aria-hidden /> },
   { to: ROUTES.event, label: 'Event', icon: <Sparkles aria-hidden />, bottomNav: true },
   { to: ROUTES.library, label: 'Perpustakaan', icon: <BookOpen aria-hidden /> },
+  { to: ROUTES.academia, label: 'Academia', icon: <School aria-hidden /> },
+  { to: ROUTES.repository, label: 'Repositori', icon: <Archive aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
 ]
 
@@ -75,6 +79,14 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.organization]: 'Organisasi',
   [ROUTES.event]: 'Event',
   [ROUTES.library]: 'Perpustakaan',
+  [ROUTES.academia]: 'Academia',
+  '/akademia/presensi': 'Presensi',
+  '/akademia/nilai': 'Nilai & Transkrip',
+  '/akademia/transkrip': 'Transkrip',
+  '/akademia/edom': 'EDOM',
+  '/akademia/wisuda': 'Wisuda',
+  [ROUTES.repository]: 'Repositori',
+  '/repository/unggah': 'Unggah Karya',
   [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
   [ROUTES.status]: 'Status Layanan',
@@ -84,6 +96,8 @@ function pageTitle(pathname: string): string {
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname]
   if (pathname.startsWith('/verify/')) return 'Verifikasi Sertifikat'
   if (pathname.startsWith('/attend')) return 'Presensi'
+  if (pathname.startsWith('/akademia/')) return 'Academia'
+  if (pathname.startsWith('/repository/')) return 'Detail Karya'
   return 'SuperPNJ'
 }
 

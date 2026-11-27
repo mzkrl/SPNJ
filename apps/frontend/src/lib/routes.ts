@@ -71,6 +71,17 @@ export const ROUTES = {
   perpustakaan: '/perpustakaan',
   perpustakaanDetail: '/perpustakaan/:id',
   perpustakaanLoans: '/perpustakaan/pinjaman',
+  // Modul G — Academia
+  academia: '/akademia',
+  academiaPresensi: '/akademia/presensi',
+  academiaNilai: '/akademia/nilai',
+  academiaTranskrip: '/akademia/transkrip',
+  academiaEdom: '/akademia/edom',
+  academiaWisuda: '/akademia/wisuda',
+  // Modul H — Repository
+  repository: '/repository',
+  repositoryUnggah: '/repository/unggah',
+  repositoryDetail: '/repository/:id',
   // Direktori layanan (Core)
   directory: '/layanan',
 } as const
@@ -111,3 +122,4 @@ export const eventDetail = (id: string): string => route(ROUTES.eventDetail, { i
 export const libraryDetail = (id: string): string => route(ROUTES.libraryDetail, { id })
 export const perpustakaanDetail = (id: string): string =>
   route(ROUTES.perpustakaanDetail, { id })
+export const repositoryDetail = (id: string): string => route(ROUTES.repositoryDetail, { id })

@@ -3,7 +3,9 @@
 // db/migrations/002-reservations-sessions.sql (room_reservations,
 // class_sessions, sessions, login_attempts). Total 33 tabel.
 // + db/migrations/005-library.sql (buku, peminjaman_buku, usulan_buku).
-// Total 36 tabel.
+// + db/migrations/006-academia.sql (presensi, nilai, edom, wisuda).
+// + db/migrations/007-repository.sql (karya_ilmiah).
+// Total 41 tabel.
 //
 // YANG TIDAK BISA DI-MIRROR DI DRIZZLE (tetap hidup di SQL migrasi):
 // - EXCLUDE USING gist di room_reservations (D-5 / panduan §2j butir 2–3):
@@ -40,6 +42,7 @@ import {
   inet,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   smallint,
@@ -975,4 +978,147 @@ export const usulanBuku = pgTable(
     ...auditCols,
   },
   (t) => [index('idx_usulan_buku_pengusul').on(t.pengusulId, t.status)],
+)
+
+// ==================== MODUL G — Academia ====================
+// Mirror migrasi 006-academia.sql (presensi, nilai, edom, wisuda).
+// class_sessions TIDAK di-mirror di schema.ts (migrasi 002) —
+// presensi.classSessionId sengaja tanpa .references() ke tabel itu.
+
+export const presensiStatusEnum = pgEnum('presensi_status_enum', ['hadir', 'izin', 'sakit', 'alpa'])
+export const wisudaStatusEnum = pgEnum('wisuda_status_enum', ['diajukan', 'diverifikasi', 'disetujui', 'ditolak'])
+
+export const presensi = pgTable(
+  'presensi',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    classSessionId: uuid('class_session_id').notNull(),
+    mahasiswaId: uuid('mahasiswa_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    status: presensiStatusEnum('status').notNull().default('hadir'),
+    dicatatOleh: uuid('dicatat_oleh')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    catatan: text('catatan'),
+    waktuPresensi: timestamp('waktu_presensi', { withTimezone: true }).notNull().defaultNow(),
+    ...auditCols,
+  },
+  (t) => [
+    uniqueIndex('uq_presensi_sesi_mahasiswa').on(t.classSessionId, t.mahasiswaId),
+    index('idx_presensi_mahasiswa').on(t.mahasiswaId, t.classSessionId),
+    index('idx_presensi_sesi').on(t.classSessionId, t.status),
+  ],
+)
+
+export const nilai = pgTable(
+  'nilai',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    mahasiswaId: uuid('mahasiswa_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    mataKuliahId: uuid('mata_kuliah_id')
+      .notNull()
+      .references(() => mataKuliah.id, { onDelete: 'restrict' }),
+    semester: varchar('semester', { length: 20 }).notNull(),
+    nilaiHuruf: varchar('nilai_huruf', { length: 2 }).notNull(),
+    nilaiAngka: numeric('nilai_angka', { precision: 4, scale: 2 }).notNull(),
+    diinputOleh: uuid('diinput_oleh')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    ...auditCols,
+  },
+  (t) => [
+    check('nilai_huruf_chk', sql`${t.nilaiHuruf} IN ('A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'E')`),
+    check('nilai_angka_chk', sql`${t.nilaiAngka} >= 0 AND ${t.nilaiAngka} <= 4`),
+    uniqueIndex('uq_nilai_mahasiswa_matkul_semester').on(t.mahasiswaId, t.mataKuliahId, t.semester),
+    index('idx_nilai_mahasiswa').on(t.mahasiswaId, t.semester),
+    index('idx_nilai_matkul').on(t.mataKuliahId, t.semester),
+  ],
+)
+
+export const edom = pgTable(
+  'edom',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    mahasiswaId: uuid('mahasiswa_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    dosenId: uuid('dosen_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    mataKuliahId: uuid('mata_kuliah_id')
+      .notNull()
+      .references(() => mataKuliah.id, { onDelete: 'restrict' }),
+    semester: varchar('semester', { length: 20 }).notNull(),
+    skor1: smallint('skor_1').notNull(),
+    skor2: smallint('skor_2').notNull(),
+    skor3: smallint('skor_3').notNull(),
+    skor4: smallint('skor_4').notNull(),
+    skor5: smallint('skor_5').notNull(),
+    komentar: text('komentar'),
+    ...auditCols,
+  },
+  (t) => [
+    check('edom_skor_chk', sql`${t.skor1} BETWEEN 1 AND 5 AND ${t.skor2} BETWEEN 1 AND 5 AND ${t.skor3} BETWEEN 1 AND 5 AND ${t.skor4} BETWEEN 1 AND 5 AND ${t.skor5} BETWEEN 1 AND 5`),
+    uniqueIndex('uq_edom_mahasiswa_dosen_matkul_semester').on(t.mahasiswaId, t.dosenId, t.mataKuliahId, t.semester),
+    index('idx_edom_dosen').on(t.dosenId, t.semester),
+    index('idx_edom_mahasiswa').on(t.mahasiswaId, t.semester),
+  ],
+)
+
+export const wisuda = pgTable(
+  'wisuda',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    mahasiswaId: uuid('mahasiswa_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    periode: varchar('periode', { length: 20 }).notNull(),
+    status: wisudaStatusEnum('status').notNull().default('diajukan'),
+    catatan: text('catatan'),
+    ...auditCols,
+  },
+  (t) => [
+    uniqueIndex('uq_wisuda_mahasiswa_periode').on(t.mahasiswaId, t.periode),
+    index('idx_wisuda_mahasiswa').on(t.mahasiswaId, t.periode),
+    index('idx_wisuda_status').on(t.status),
+  ],
+)
+
+// ==================== MODUL H — Repository ====================
+// Mirror migrasi 007-repository.sql (karya_ilmiah).
+
+export const karyaJenisEnum = pgEnum('karya_jenis_enum', ['skripsi', 'tugas_akhir', 'jurnal', 'laporan_pkl', 'laporan', 'tesis'])
+export const karyaStatusEnum = pgEnum('karya_status_enum', ['diajukan', 'disetujui', 'ditolak', 'dipublikasikan'])
+
+export const karyaIlmiah = pgTable(
+  'karya_ilmiah',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    penulisId: uuid('penulis_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    pembimbingId: uuid('pembimbing_id').references(() => users.id, { onDelete: 'restrict' }),
+    prodi: varchar('prodi', { length: 200 }).notNull(),
+    tahun: smallint('tahun').notNull(),
+    jenis: karyaJenisEnum('jenis').notNull(),
+    abstrak: text('abstrak').notNull(),
+    kataKunci: text('kata_kunci'),
+    fileKey: varchar('file_key', { length: 500 }),
+    fileNama: varchar('file_nama', { length: 255 }),
+    status: karyaStatusEnum('status').notNull().default('diajukan'),
+    unduhan: integer('unduhan').notNull().default(0),
+    ...auditCols,
+  },
+  (t) => [
+    check('karya_tahun_chk', sql`${t.tahun} BETWEEN 2000 AND 2100`),
+    check('karya_unduhan_chk', sql`${t.unduhan} >= 0`),
+    index('idx_karya_judul').on(t.judul),
+    index('idx_karya_prodi_tahun').on(t.prodi, t.tahun),
+    index('idx_karya_status').on(t.status),
+    index('idx_karya_penulis_status').on(t.penulisId, t.status),
+  ],
 )

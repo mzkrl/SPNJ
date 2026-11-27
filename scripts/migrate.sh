@@ -2,7 +2,8 @@
 # SuperPNJ — scripts/migrate.sh — jalankan skema + migrasi + seed (Sprint 0).
 # Dijalankan DI VPS (atau laptop dengan tunnel SSH — JANGAN dari internet).
 # Urutan: 001 skema kanonik (29 tabel) -> 002 reservasi/sessions ->
-# 003 login-throttle -> 004 idempotency_keys -> 005 library -> seed demo.
+# 003 login-throttle -> 004 idempotency_keys -> 005 library -> 006 academia ->
+# 007 repository -> seed demo.
 # MIGRATION_DATABASE_URL = role superpnj_owner (migrasi saja).
 # DATABASE_URL = role superpnj_app (runtime). Keduanya dari .env (JANGAN commit).
 set -euo pipefail
@@ -11,22 +12,28 @@ cd "$(dirname "$0")/.."
 : "${MIGRATION_DATABASE_URL:?Isi MIGRATION_DATABASE_URL di .env (role superpnj_owner)}"
 : "${DATABASE_URL:?Isi DATABASE_URL di .env (role superpnj_app)}"
 
-echo "== 1/5 skema kanonik (29 tabel) =="
+echo "== 1/8 skema kanonik (29 tabel) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/database-schema.sql
 
-echo "== 2/5 migrasi 002 (room_reservations + class_sessions + sessions) =="
+echo "== 2/8 migrasi 002 (room_reservations + class_sessions + sessions) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/002-reservations-sessions.sql
 
-echo "== 3/5 migrasi 003 (login-throttle) =="
+echo "== 3/8 migrasi 003 (login-throttle) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/003-login-throttle.sql
 
-echo "== 4/6 migrasi 004 (idempotency_keys) =="
+echo "== 4/8 migrasi 004 (idempotency_keys) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/004-idempotency-keys.sql
 
-echo "== 5/6 migrasi 005 (library: buku + peminjaman_buku + usulan_buku) =="
+echo "== 5/8 migrasi 005 (library: buku + peminjaman_buku + usulan_buku) =="
 psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/005-library.sql
 
-echo "== 6/6 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
+echo "== 6/8 migrasi 006 (academia: presensi + nilai + edom + wisuda) =="
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/006-academia.sql
+
+echo "== 7/8 migrasi 007 (repository: karya_ilmiah) =="
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/007-repository.sql
+
+echo "== 8/8 seed demo (scripts/seed.sh: seed.sql + hash password demo) =="
 ./scripts/seed.sh
 
 echo "== Verifikasi =="

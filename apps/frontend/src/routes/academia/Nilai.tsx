@@ -1,0 +1,341 @@
+// Modul G — Academia: nilai + IPK + transkrip.
+// Mahasiswa: tabel nilai, IPK, dan transkrip per semester.
+// Dosen/admin: input/ubah nilai + rekap nilai satu mata kuliah.
+
+import { useCallback, useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { useAuth } from '@/lib/auth'
+import { inputNilai, listNilaiKelas, myNilai, myTranskrip } from './api'
+import type { Nilai, NilaiHuruf, Transkrip } from './types'
+
+function errMessage(e: unknown): string {
+  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+}
+
+const NILAI_HURUF_OPTIONS: NilaiHuruf[] = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'E']
+
+export default function NilaiPage() {
+  const { me } = useAuth()
+  const isMahasiswa = me?.role_aktif === 'mahasiswa'
+  const isDosenAdmin =
+    me?.role_aktif === 'dosen' ||
+    me?.role_aktif === 'admin_jurusan' ||
+    me?.role_aktif === 'super_admin'
+
+  const [nilai, setNilai] = useState<Nilai[]>([])
+  const [ipk, setIpk] = useState<number | null>(null)
+  const [totalSks, setTotalSks] = useState(0)
+  const [transkrip, setTranskrip] = useState<Transkrip | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [inputMhsId, setInputMhsId] = useState('')
+  const [inputMkId, setInputMkId] = useState('')
+  const [inputSemester, setInputSemester] = useState('2025/2026-genap')
+  const [inputHuruf, setInputHuruf] = useState<NilaiHuruf>('A')
+  const [inputAngka, setInputAngka] = useState('')
+  const [inputMsg, setInputMsg] = useState('')
+  const [inputErr, setInputErr] = useState('')
+
+  const [rekapMkId, setRekapMkId] = useState('')
+  const [rekapSemester, setRekapSemester] = useState('')
+  const [rekap, setRekap] = useState<Nilai[]>([])
+  const [rekapTotal, setRekapTotal] = useState(0)
+  const [rekapLoading, setRekapLoading] = useState(false)
+  const [rekapErr, setRekapErr] = useState('')
+
+  const loadSaya = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [n, t] = await Promise.all([myNilai(), myTranskrip()])
+      setNilai(n.items)
+      setIpk(n.ipk)
+      setTotalSks(n.total_sks)
+      setTranskrip(t)
+    } catch (e) {
+      setError(errMessage(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isMahasiswa) void loadSaya()
+    else setLoading(false)
+  }, [isMahasiswa, loadSaya])
+
+  async function submitInput(e: React.FormEvent) {
+    e.preventDefault()
+    setInputMsg('')
+    setInputErr('')
+    try {
+      const angka = inputAngka.trim() === '' ? undefined : Number(inputAngka)
+      await inputNilai({
+        mahasiswa_id: inputMhsId.trim(),
+        mata_kuliah_id: inputMkId.trim(),
+        semester: inputSemester.trim(),
+        nilai_huruf: inputHuruf,
+        nilai_angka: angka,
+      })
+      setInputMsg('Nilai tersimpan.')
+      setInputAngka('')
+    } catch (err) {
+      setInputErr(errMessage(err))
+    }
+  }
+
+  async function submitRekap(e: React.FormEvent) {
+    e.preventDefault()
+    setRekapLoading(true)
+    setRekapErr('')
+    try {
+      const { items: list, total } = await listNilaiKelas({
+        mata_kuliah_id: rekapMkId.trim(),
+        semester: rekapSemester.trim() || undefined,
+        per_page: 100,
+      })
+      setRekap(list)
+      setRekapTotal(total)
+    } catch (err) {
+      setRekapErr(errMessage(err))
+    } finally {
+      setRekapLoading(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl p-6">
+      <h1 className="text-2xl font-bold">Nilai &amp; Transkrip</h1>
+      <p className="mt-1 text-slate-600">
+        Nilai mata kuliah, IPK berbobot SKS, dan transkrip per semester.
+      </p>
+
+      {isMahasiswa ? (
+        <>
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-blue-100 p-4 text-blue-900">
+              <p className="text-sm font-medium">IPK kumulatif</p>
+              <p className="mt-1 text-2xl font-bold">{ipk === null ? '—' : ipk.toFixed(2)}</p>
+            </div>
+            <div className="rounded-xl bg-slate-100 p-4 text-slate-800">
+              <p className="text-sm font-medium">Total SKS</p>
+              <p className="mt-1 text-2xl font-bold">{totalSks}</p>
+            </div>
+            <div className="rounded-xl bg-slate-100 p-4 text-slate-800">
+              <p className="text-sm font-medium">Mata kuliah dinilai</p>
+              <p className="mt-1 text-2xl font-bold">{nilai.length}</p>
+            </div>
+          </div>
+
+          <div className="mt-6" aria-live="polite">
+            {loading ? (
+              <p>Memuat nilai…</p>
+            ) : error ? (
+              <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+                {error}{' '}
+                <button type="button" className="underline" onClick={() => void loadSaya()}>
+                  Coba lagi
+                </button>
+              </p>
+            ) : nilai.length === 0 ? (
+              <p className="text-slate-600">Belum ada nilai.</p>
+            ) : (
+              <table className="w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left text-sm shadow-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-4 py-3">Mata kuliah</th>
+                    <th className="px-4 py-3">SKS</th>
+                    <th className="px-4 py-3">Semester</th>
+                    <th className="px-4 py-3">Huruf</th>
+                    <th className="px-4 py-3">Angka</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nilai.map((n) => (
+                    <tr key={n.id} className="border-t border-slate-200">
+                      <td className="px-4 py-3">
+                        {n.mata_kuliah_nama ?? '—'}
+                        {n.mata_kuliah_kode ? ` (${n.mata_kuliah_kode})` : ''}
+                      </td>
+                      <td className="px-4 py-3">{n.sks}</td>
+                      <td className="px-4 py-3">{n.semester}</td>
+                      <td className="px-4 py-3 font-semibold">{n.nilai_huruf}</td>
+                      <td className="px-4 py-3">{n.nilai_angka.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {transkrip && transkrip.semester.length > 0 ? (
+            <section className="mt-8">
+              <h2 className="text-lg font-semibold">Transkrip per semester</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                IPK kumulatif: {transkrip.ipk_kumulatif === null ? '—' : transkrip.ipk_kumulatif.toFixed(2)} ·{' '}
+                {transkrip.total_sks} SKS
+              </p>
+              <div className="mt-4 grid gap-4">
+                {transkrip.semester.map((s) => (
+                  <div key={s.semester} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="font-semibold">{s.semester}</h3>
+                      <p className="text-sm text-slate-600">
+                        IPK {s.ipk === null ? '—' : s.ipk.toFixed(2)} · {s.total_sks} SKS
+                      </p>
+                    </div>
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {s.items.map((n) => (
+                        <li key={n.id} className="flex justify-between gap-2">
+                          <span>
+                            {n.mata_kuliah_nama ?? '—'} ({n.sks} SKS)
+                          </span>
+                          <span className="font-semibold">
+                            {n.nilai_huruf} · {n.nilai_angka.toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : null}
+
+      {isDosenAdmin ? (
+        <>
+          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-lg font-semibold">Input / ubah nilai</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Nilai angka boleh dikosongkan — otomatis diturunkan dari huruf
+              (A=4,00 · A−=3,75 · B+=3,50 · B=3,00 · B−=2,75 · C+=2,50 · C=2,00 · D=1,00 · E=0,00).
+            </p>
+            <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitInput}>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                ID mahasiswa (user)
+                <input
+                  value={inputMhsId}
+                  onChange={(e) => setInputMhsId(e.target.value)}
+                  required
+                  placeholder="UUID user mahasiswa"
+                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                ID mata kuliah
+                <input
+                  value={inputMkId}
+                  onChange={(e) => setInputMkId(e.target.value)}
+                  required
+                  placeholder="UUID mata kuliah"
+                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Semester
+                <input
+                  value={inputSemester}
+                  onChange={(e) => setInputSemester(e.target.value)}
+                  required
+                  placeholder="mis. 2025/2026-genap"
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Huruf
+                <select
+                  value={inputHuruf}
+                  onChange={(e) => setInputHuruf(e.target.value as NilaiHuruf)}
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+                >
+                  {NILAI_HURUF_OPTIONS.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Angka (opsional)
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="4"
+                  value={inputAngka}
+                  onChange={(e) => setInputAngka(e.target.value)}
+                  placeholder="kosongkan = otomatis"
+                  className="h-11 w-32 rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <span className="flex items-end">
+                <Button type="submit">Simpan nilai</Button>
+              </span>
+            </form>
+            {inputMsg ? <p className="mt-3 text-sm text-green-700">{inputMsg}</p> : null}
+            {inputErr ? <p className="mt-3 text-sm text-red-700">{inputErr}</p> : null}
+          </section>
+
+          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-lg font-semibold">Rekap nilai satu mata kuliah</h2>
+            <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitRekap}>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                ID mata kuliah
+                <input
+                  value={rekapMkId}
+                  onChange={(e) => setRekapMkId(e.target.value)}
+                  required
+                  placeholder="UUID mata kuliah"
+                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Semester (opsional)
+                <input
+                  value={rekapSemester}
+                  onChange={(e) => setRekapSemester(e.target.value)}
+                  placeholder="mis. 2025/2026-genap"
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <span className="flex items-end">
+                <Button type="submit">Lihat rekap</Button>
+              </span>
+            </form>
+            {rekapErr ? <p className="mt-3 text-sm text-red-700">{rekapErr}</p> : null}
+            {rekapLoading ? (
+              <p className="mt-3">Memuat rekap…</p>
+            ) : rekap.length > 0 ? (
+              <div className="mt-4">
+                <p className="text-sm text-slate-600">{rekapTotal} nilai tercatat.</p>
+                <table className="mt-2 w-full text-left text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-4 py-2">Mahasiswa</th>
+                      <th className="px-4 py-2">Semester</th>
+                      <th className="px-4 py-2">Huruf</th>
+                      <th className="px-4 py-2">Angka</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rekap.map((n) => (
+                      <tr key={n.id} className="border-t border-slate-200">
+                        <td className="px-4 py-2">{n.mahasiswa_nama ?? n.mahasiswa_id}</td>
+                        <td className="px-4 py-2">{n.semester}</td>
+                        <td className="px-4 py-2 font-semibold">{n.nilai_huruf}</td>
+                        <td className="px-4 py-2">{n.nilai_angka.toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+    </div>
+  )
+}

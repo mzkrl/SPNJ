@@ -21,6 +21,8 @@ const MODUL_ROUTE: Record<string, string> = {
   Organisasi: ROUTES.organization,
   Event: ROUTES.event,
   Perpustakaan: ROUTES.library,
+  Academia: ROUTES.academiaNilai,
+  Repositori: ROUTES.repository,
   Core: ROUTES.dashboard,
 }
 

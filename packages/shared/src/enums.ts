@@ -126,6 +126,20 @@ export type PeminjamanBukuStatus = (typeof PEMINJAMAN_BUKU_STATUS)[number]
 export const USULAN_BUKU_STATUS = ['diajukan', 'disetujui', 'ditolak'] as const
 export type UsulanBukuStatus = (typeof USULAN_BUKU_STATUS)[number]
 
+// --- Modul G — Academia ----------------------------------------------------
+export const PRESENSI_STATUS = ['hadir', 'izin', 'sakit', 'alpa'] as const
+export type PresensiStatus = (typeof PRESENSI_STATUS)[number]
+
+export const WISUDA_STATUS = ['diajukan', 'diverifikasi', 'disetujui', 'ditolak'] as const
+export type WisudaStatus = (typeof WISUDA_STATUS)[number]
+
+// --- Modul H — Repository --------------------------------------------------
+export const KARYA_JENIS = ['skripsi', 'tugas_akhir', 'jurnal', 'laporan_pkl', 'laporan', 'tesis'] as const
+export type KaryaJenis = (typeof KARYA_JENIS)[number]
+
+export const KARYA_STATUS = ['diajukan', 'disetujui', 'ditolak', 'dipublikasikan'] as const
+export type KaryaStatus = (typeof KARYA_STATUS)[number]
+
 // --- Core: notifikasi ------------------------------------------------------
 export const NOTIFIKASI_TIPE = ['jadwal', 'tugas', 'peminjaman', 'laporan', 'proker', 'event', 'pengumuman', 'sistem'] as const
 export type NotifikasiTipe = (typeof NOTIFIKASI_TIPE)[number]

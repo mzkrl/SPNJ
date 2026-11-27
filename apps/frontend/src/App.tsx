@@ -21,6 +21,8 @@ import { AppShell } from '@/components/layout'
 import { ForbiddenPage, NotFoundPage } from '@/routes/ErrorPages'
 import { facilityRoutes } from '@/routes/facility/facilityRoutes'
 import { libraryRoutes } from '@/routes/library/libraryRoutes'
+import { academiaRoutes } from '@/routes/academia/academiaRoutes'
+import { repositoryRoutes } from '@/routes/repository/repositoryRoutes'
 
 const Login = lazy(() => import('@/routes/Login'))
 const Dashboard = lazy(() => import('@/routes/Dashboard'))
@@ -149,6 +151,8 @@ export default function App() {
 
                 {/* Modul F — Perpustakaan (kanonik + alias Indonesia) */}
                 {libraryRoutes}
+                {academiaRoutes}
+                {repositoryRoutes}
 
                 {/* Direktori Layanan (Core) */}
                 <Route path={ROUTES.directory} element={<Directory />} />

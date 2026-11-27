@@ -128,6 +128,8 @@ const AUDIT_ROLES = [
  *   BUKU_DIKEMBALIKAN (POST /perpustakaan/pinjaman/{id}/kembali),
  *   BUKU_HILANG (POST /perpustakaan/pinjaman/{id}/hilang),
  *   USULAN_BUKU_DIPUTUSKAN (PATCH /perpustakaan/usulan/{id}).
+ * - Academia G: PRESENSI_DICATAT, NILAI_DIINPUT, WISUDA_DIPUTUSKAN.
+ * - Repository H: KARYA_DIUNGGAH, KARYA_DIKURASI.
  * - Upload (G-01): FILE_UPLOADED — dicatat dalam transaksi yang sama
  *   dengan INSERT baris file/dokumentasi (bukan setelah upload ke MinIO).
  * - Admin S01: SEED_RESET — dicatat dalam transaksi reset itu sendiri
@@ -180,6 +182,11 @@ export const AUDIT_ACTIONS = [
   'BUKU_DIKEMBALIKAN',
   'BUKU_HILANG',
   'USULAN_BUKU_DIPUTUSKAN',
+  'PRESENSI_DICATAT',
+  'NILAI_DIINPUT',
+  'WISUDA_DIPUTUSKAN',
+  'KARYA_DIUNGGAH',
+  'KARYA_DIKURASI',
   'QR_TOKEN_CREATED',
   'QR_TOKEN_ROTATED',
   'QR_TOKEN_REVOKED',
@@ -212,6 +219,11 @@ export const AUDIT_ENTITIES = [
   'buku',
   'peminjaman_buku',
   'usulan_buku',
+  'presensi',
+  'nilai',
+  'edom',
+  'wisuda',
+  'karya_ilmiah',
   'file',
   'system',
 ] as const
@@ -277,7 +289,7 @@ function validate(input: AuditInput): void {
 
 /**
  * Kode modul pemilik entitas — kolom `modul` VARCHAR(10) di audit_log.
- * 'organisasi' tepat 10 karakter (batas kolom); yang lain lebih pendek.
+ * 'organisasi' dan 'repository' tepat 10 karakter (batas kolom); yang lain lebih pendek.
  */
 export function modulForEntity(entity: AuditEntity): string {
   switch (entity) {
@@ -306,6 +318,13 @@ export function modulForEntity(entity: AuditEntity): string {
     case 'peminjaman_buku':
     case 'usulan_buku':
       return 'library'
+    case 'presensi':
+    case 'nilai':
+    case 'edom':
+    case 'wisuda':
+      return 'academia'
+    case 'karya_ilmiah':
+      return 'repository'
     default:
       return 'core'
   }
