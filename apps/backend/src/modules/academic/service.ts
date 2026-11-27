@@ -2128,6 +2128,19 @@ async function resolveKelasIdsForList(ctx: AcademicContext, explicitKelasId?: st
       SELECT id FROM kelas WHERE wali_kelas_id = ${resolved.dosen.id} AND deleted_at IS NULL`
     return [...new Set([...taught.map((r) => r.kelas_id), ...wali.map((r) => r.id)])]
   }
+  // RBAC FIX 28 Nov 2026: peran TANPA kelas (pengelola fasilitas, pengurus
+  // ormawa, panitia event) mendapat daftar KOSONG — bukan 404. Sebelumnya
+  // mereka jatuh ke "semua kelas" di bawah lalu assertKelasVisible melempar
+  // 403 yang dibungkus wrapper listJadwal menjadi 404 'Kelas tidak
+  // ditemukan'. Jadwal adalah daftar (bukan satu baris): tidak ada kelas
+  // = tidak ada baris, 200 { data: [] }.
+  if (
+    actor.role === 'pengelola_fasilitas' ||
+    actor.role === 'pengurus_ormawa' ||
+    actor.role === 'panitia_event'
+  ) {
+    return []
+  }
   const all = await db<{ id: string }[]>`
     SELECT id FROM kelas WHERE deleted_at IS NULL ORDER BY nama ASC`
   return all.map((r) => r.id)

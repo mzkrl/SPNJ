@@ -35,7 +35,10 @@
 //    C102 mahasiswa saja (PERMS `complaint.create` juga mengizinkan dosen);
 //    C104 admin_jurusan saja (PERMS `complaint.triage` menunjuk
 //    pengelola_fasilitas + super_admin); C105 admin_jurusan/pengelola.
-//    `super_admin` TIDAK ditambahkan ke endpoint mana pun (default-deny).
+//    RBAC FIX 28 Nov 2026: `super_admin` DITAMBAHKAN ke semua endpoint
+//    BACA (C101/C103/C106/lampiran) + dosen + pengelola (ter-scope fasilitas)
+//    + pengurus ormawa (miliknya) — matriks §3 `complaint.read`.
+//    Endpoint TULIS (C102/C104/C105) tetap seperti di atas (di luar scope fix).
 //    Rekonsiliasi PERMS adalah urusan pemilik core/auth.ts, bukan modul ini.
 // 4. UC-25 menyebut Pengelola Fasilitas boleh mengubah status laporan yang
 //    fasilitasnya ia kelola (ditindaklanjuti → selesai) — OpenAPI C104 hanya
@@ -143,6 +146,7 @@ export interface ComplaintService {
     activeRole: Role
     kategori?: LaporanKategori
     status?: LaporanStatus
+    fasilitasId?: string | null
     lokasi?: string
     sort: '-created_at' | 'created_at'
     page: number
@@ -234,6 +238,7 @@ const IdParamsSchema = t.Object({ id: UuidSchema })
 const ListQuerySchema = t.Object({
   kategori: t.Optional(KategoriSchema),
   status: t.Optional(StatusSchema),
+  fasilitas_id: t.Optional(UuidSchema),
   lokasi: t.Optional(t.String({ maxLength: 300 })),
   sort: t.Optional(t.Union([t.Literal('-created_at'), t.Literal('created_at')])),
   page: t.Optional(t.String()),
@@ -371,11 +376,23 @@ export function createComplaintRoutes(service: ComplaintService) {
       // header/body (tidak dipercaya — panduan §2c/§2d).
       .use(auth)
 
-      // --- C101: daftar laporan — Mahasiswa (miliknya) + Admin Jurusan ---
+      // --- C101: daftar laporan — baca (matriks §3 `complaint.read`):
+      // mahasiswa (miliknya) + dosen + admin jurusan + pengelola fasilitas
+      // (hanya laporan terkait fasilitas — scope di service) + pengurus
+      // ormawa (miliknya) + super_admin. Panitia TIDAK punya R (matriks).
+      // RBAC FIX 28 Nov 2026 (audit peran baseline live): sebelumnya hanya
+      // mahasiswa + admin_jurusan; dosen/pengelola/ormawa/super_admin 403.
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status }) => {
-            const allowed: Role[] = ['mahasiswa', 'admin_jurusan']
+            const allowed: Role[] = [
+              'mahasiswa',
+              'dosen',
+              'admin_jurusan',
+              'pengelola_fasilitas',
+              'pengurus_ormawa',
+              'super_admin',
+            ]
             if (!allowed.includes(activeRole)) {
               return status(403, {
                 error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh melihat daftar laporan' },
@@ -396,6 +413,7 @@ export function createComplaintRoutes(service: ComplaintService) {
                 activeRole,
                 kategori: query.kategori,
                 status: query.status,
+                fasilitasId: query.fasilitas_id ?? null,
                 lokasi: query.lokasi,
                 sort: query.sort ?? '-created_at',
                 page,
@@ -449,12 +467,14 @@ export function createComplaintRoutes(service: ComplaintService) {
             }),
       )
 
-      // --- C106: analitik — Admin Jurusan saja (P2) ---
+      // --- C106: analitik — Admin Jurusan + Super Admin (P2) ---
+      // RBAC FIX 28 Nov 2026: super_admin sebelumnya 403 di sini (dan di
+      // semua rute baca laporan lain) — matriks `*` = super_admin kelola penuh.
       // Didaftarkan SEBELUM '/:id' supaya '/analitik' tidak tertangkap param.
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status }) => {
-            if (activeRole !== 'admin_jurusan') {
+            if (activeRole !== 'admin_jurusan' && activeRole !== 'super_admin') {
               return status(403, {
                 error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan yang boleh melihat analitik laporan' },
               })
@@ -508,11 +528,22 @@ export function createComplaintRoutes(service: ComplaintService) {
             }),
       )
 
-      // --- C103: detail + riwayat — Pelapor / Admin Jurusan / petugas ---
+      // --- C103: detail + riwayat — baca (matriks §3 `complaint.read`,
+      // sama seperti C101). Scope per peran ditegakkan service (pelapor /
+      // petugas yang menangani / laporan terkait fasilitas) -> 404 IDOR.
+      // RBAC FIX 28 Nov 2026: sebelumnya hanya mahasiswa + admin_jurusan +
+      // pengelola; dosen/ormawa/super_admin 403.
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status }) => {
-            const allowed: Role[] = ['mahasiswa', 'admin_jurusan', 'pengelola_fasilitas']
+            const allowed: Role[] = [
+              'mahasiswa',
+              'dosen',
+              'admin_jurusan',
+              'pengelola_fasilitas',
+              'pengurus_ormawa',
+              'super_admin',
+            ]
             if (!allowed.includes(activeRole)) {
               return status(403, {
                 error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh melihat detail laporan' },
@@ -581,13 +612,26 @@ export function createComplaintRoutes(service: ComplaintService) {
             }),
       )
 
-      // --- Unduh lampiran — HANYA pelapor + petugas yang menangani (D-5).
-      // Admin Jurusan bisa baca detail C103, tapi unduh -> 404 (service).
-      // Mahasiswa lain / pengelola yang bukan petugas -> 404 (IDOR).
+      // --- Unduh lampiran — baca (matriks §3 `complaint.read`, sama seperti
+      // C101/C103). Siapa yang boleh mengunduh lampiran laporan YANG ADA
+      // diputuskan service (getLampiran): pelapor / pengurus ormawa pemilik,
+      // dosen, admin jurusan, pengelola (petugas yang menangani ATAU laporan
+      // terkait fasilitas), super_admin. Laporan tanpa lampiran -> 404
+      // 'Lampiran' (bukan 'Laporan') untuk SEMUA peran — lihat 13(a).
+      // RBAC FIX 28 Nov 2026: D-5 lama ("hanya pelapor + petugas") dicabut
+      // untuk baca — keputusan koordinator: keterbacaan lampiran mengikuti
+      // keterbacaan detail laporan.
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status }) => {
-            const allowed: Role[] = ['mahasiswa', 'admin_jurusan', 'pengelola_fasilitas']
+            const allowed: Role[] = [
+              'mahasiswa',
+              'dosen',
+              'admin_jurusan',
+              'pengelola_fasilitas',
+              'pengurus_ormawa',
+              'super_admin',
+            ]
             if (!allowed.includes(activeRole)) {
               return status(403, {
                 error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh mengunduh lampiran laporan' },

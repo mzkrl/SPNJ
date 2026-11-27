@@ -149,6 +149,14 @@ const ALL_ROLES: readonly Role[] = [
 /** Panitia Event (+ Super Admin). Kepemilikan "pembuat event" dicek service (lapis 2). */
 const PANITIA_ROLES: readonly Role[] = ['panitia_event', 'super_admin']
 
+/** Baca rekap/registrasi/token QR (E08/E10/E14): panitia pembuat + Super
+ * Admin + Admin Jurusan (matriks §3: admin jurusan R event; kepemilikan
+ * tetap dicek service via assertEventReadable — admin jurusan lolos tanpa
+ * harus jadi penyelenggara). RBAC FIX 28 Nov 2026: admin jurusan
+ * sebelumnya 403 di ketiga endpoint baca ini. Endpoint TULIS event tetap
+ * PANITIA_ROLES (admin jurusan tidak boleh mengubah/menerbitkan). */
+const PANITIA_READ_ROLES: readonly Role[] = ['panitia_event', 'admin_jurusan', 'super_admin']
+
 /** Mahasiswa saja (endpoint "milik saya" — super_admin tidak punya baris mahasiswa). */
 const MAHASISWA_ROLES: readonly Role[] = ['mahasiswa']
 
@@ -612,11 +620,11 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
             },
           }
         })
-      // E08 — daftar pendaftar + hitung real-time (panitia pembuat).
+      // E08 — daftar pendaftar + hitung real-time (panitia pembuat + admin jurusan baca).
       .get(
         '/:id/registrasi',
         {
-          role: PANITIA_ROLES,
+          role: PANITIA_READ_ROLES,
           params: IdParams,
           query: ListRegistrationsQuery,
           detail: { summary: 'Daftar pendaftar event', tags: ['Event'] },
@@ -710,12 +718,12 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           })
           return { data: toSnakePresensi(result) }
         })
-      // E10 — ambil/buat token QR event (panitia pembuat). Token + kode manual
+      // E10 — ambil/buat token QR event (panitia pembuat + admin jurusan baca). Token + kode manual
       // ditampilkan berdampingan di layar panitia (§2i butir 1).
       .get(
         '/:id/qr-token',
         {
-          role: PANITIA_ROLES,
+          role: PANITIA_READ_ROLES,
           params: IdParams,
           detail: { summary: 'Ambil/buat token QR event', tags: ['Event'] },
           response: { 200: DataEnvelope(QrToken) },
@@ -740,12 +748,12 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           const result = await eventService.issueCertificatesForEvent(toActor(user, activeRole), params.id)
           return { data: toSnakeIssueResult(result) }
         })
-      // E14 — rekap Terdaftar / Hadir / Waiting List + sertifikat terbit.
+      // E14 — rekap Terdaftar / Hadir / Waiting List + sertifikat terbit (panitia pembuat + admin jurusan baca).
       // ?format=csv -> file CSV (Content-Disposition attachment); default JSON.
       .get(
         '/:id/rekap',
         {
-          role: PANITIA_ROLES,
+          role: PANITIA_READ_ROLES,
           params: IdParams,
           query: RekapQuery,
           detail: { summary: 'Rekap event (+ export CSV)', tags: ['Event'] },

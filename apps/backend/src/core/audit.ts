@@ -506,13 +506,17 @@ export async function writeAudit(tx: AuditTx, e: LegacyAuditEntry): Promise<void
 // S02 — GET /api/v1/audit-log (read-only, OpenAPI §2.7).
 // Dibangun rekonsiliasi 25 Nov 2026: endpoint ini TIDAK ADA sebelumya dan
 // test S02 di academic.contract.test.ts gagal 404 sampai ia mendarat.
-// - Siapa: Super Admin + Admin Jurusan saja (kontrak S02 di test;
-//   CATATAN: PERMS['audit.read'] di core/auth.ts saat ini HANYA super_admin —
-//   endpoint ini sengaja melonggarkan ke admin_jurusan sesuai S02; bila Lead
-//   mau super_admin saja, ganti satu baris `if` di bawah).
-// - Filter: ?entitas=…&entitas_id=… (keduanya opsional; entitas tak dikenal
-//   mengembalikan daftar kosong, bukan 400) + ?page=&per_page= (default 1/20,
-//   per_page maks 100, pola PaginationQuery academic/routes.ts).
+// - Siapa: Super Admin + Admin Jurusan (semua modul, boleh filter ?modul=)
+//   + Pengelola Fasilitas — HANYA modul 'facility' (RBAC FIX 28 Nov 2026,
+//   matriks §3 `audit.read` = "audit log fasilitasnya"). Pengelola TIDAK
+//   bisa membaca modul lain: ?modul= yang ia kirim DIABAIKAN dan dipaksa
+//   ke 'facility'. Alias Indonesia ?modul=fasilitas diterima semua peran
+//   dan dinormalisasi ke 'facility' (nilai kolom, lihat modulForEntity).
+//   Peran lain tetap 403.
+// - Filter: ?entitas=…&entitas_id=…&modul=… (semuanya opsional; entitas /
+//   modul tak dikenal mengembalikan daftar kosong, bukan 400) +
+//   ?page=&per_page= (default 1/20, per_page maks 100, pola PaginationQuery
+//   academic/routes.ts).
 // - Bentuk: { data: [...], meta: { page, per_page, total, total_pages } } —
 //   baris apa adanya dari tabel (aktor_id, aksi, entitas, entitas_id, modul,
 //   sebelum, sesudah, ip_address, user_agent, created_at). `sebelum` NULL
@@ -534,15 +538,25 @@ export const auditLog = new Elysia({ name: 'audit-log' })
         query: t.Object({
           entitas: t.Optional(t.String({ minLength: 1 })),
           entitas_id: t.Optional(t.String({ format: 'uuid' })),
+          modul: t.Optional(t.String({ minLength: 1 })),
           page: t.Optional(t.Numeric({ minimum: 1 })),
           per_page: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
         }),
         response: { 200: PagedEnvelope(AuditRow) },
       },
       async ({ query, activeRole }) => {
-        if (activeRole !== 'super_admin' && activeRole !== 'admin_jurusan') {
+        // RBAC FIX 28 Nov 2026 (matriks §3 `audit.read`): pengelola
+        // fasilitas boleh membaca audit log FASILITASNYA saja — dipaksa ke
+        // modul 'facility' (nilai kolom `modul` untuk entitas peminjaman,
+        // lihat modulForEntity di atas; alias Indonesia 'fasilitas'
+        // diterima dan dinormalisasi ke 'facility'). ?modul= yang ia kirim
+        // DIABAIKAN (dipaksa), supaya ia tidak bisa membaca modul lain.
+        const isPengelola = activeRole === 'pengelola_fasilitas'
+        if (activeRole !== 'super_admin' && activeRole !== 'admin_jurusan' && !isPengelola) {
           throw forbidden()
         }
+        const modulParam = query.modul === 'fasilitas' ? 'facility' : (query.modul ?? null)
+        const modul = isPengelola ? 'facility' : modulParam
         const sql = getSql()
         const page = Math.max(1, query.page ?? 1)
         const perPage = Math.min(100, Math.max(1, query.per_page ?? 20))
@@ -553,6 +567,7 @@ export const auditLog = new Elysia({ name: 'audit-log' })
           FROM audit_log
           WHERE (${query.entitas ?? null}::text IS NULL OR entitas = ${query.entitas ?? null})
             AND (${query.entitas_id ?? null}::uuid IS NULL OR entitas_id = ${query.entitas_id ?? null}::uuid)
+            AND (${modul}::text IS NULL OR modul = ${modul})
           ORDER BY created_at DESC, id DESC
           LIMIT ${perPage} OFFSET ${offset}
         `) as unknown as Array<Record<string, unknown>>
@@ -561,6 +576,7 @@ export const auditLog = new Elysia({ name: 'audit-log' })
           FROM audit_log
           WHERE (${query.entitas ?? null}::text IS NULL OR entitas = ${query.entitas ?? null})
             AND (${query.entitas_id ?? null}::uuid IS NULL OR entitas_id = ${query.entitas_id ?? null}::uuid)
+            AND (${modul}::text IS NULL OR modul = ${modul})
         `) as unknown as Array<{ total: number }>
         const total = totalRows[0]?.total ?? 0
         return {

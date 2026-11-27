@@ -289,6 +289,29 @@ describe('A01 GET /api/v1/academic/jadwal-kuliah', () => {
     expectList(r.json)
   })
 
+  // RBAC FIX 28 Nov 2026: peran TANPA kelas (pengelola/ormawa/panitia)
+  // mendapat 200 + daftar KOSONG — bukan 404 'Kelas tidak ditemukan'.
+  test('pengelola fasilitas (tanpa kelas) -> 200 + data [] (bukan 404)', async () => {
+    const r = await call('GET', '/api/v1/academic/jadwal-kuliah', { role: 'pengelola' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    expect(expectList(r.json)).toEqual([])
+  })
+
+  test('pengurus ormawa (tanpa kelas) -> 200 + data [] (bukan 404)', async () => {
+    const r = await call('GET', '/api/v1/academic/jadwal-kuliah', { role: 'pengurus' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    expect(expectList(r.json)).toEqual([])
+  })
+
+  test('panitia event (tanpa kelas) -> 200 + data [] (bukan 404)', async () => {
+    const r = await call('GET', '/api/v1/academic/jadwal-kuliah', { role: 'panitia' })
+    assertRouteExists(r.json, 'A01')
+    expect(r.status).toBe(200)
+    expect(expectList(r.json)).toEqual([])
+  })
+
   test('tanpa token -> 401 UNAUTHORIZED', async () => {
     const r = await call('GET', '/api/v1/academic/jadwal-kuliah')
     assertRouteExists(r.json, 'A01')
@@ -598,11 +621,15 @@ describe('A04 GET /api/v1/academic/mata-kuliah', () => {
     expectError(r.json, 'UNAUTHORIZED')
   })
 
-  test('pengelola fasilitas -> 403 (D4: routes membatasi ke mhs/dosen/admin; OpenAPI menulis "Semua (login)")', async () => {
-    const r = await call('GET', '/api/v1/academic/mata-kuliah', { role: 'pengelola' })
-    assertRouteExists(r.json, 'A04')
-    expect(r.status).toBe(403)
-    expectError(r.json, 'FORBIDDEN')
+  // RBAC FIX 28 Nov 2026: pengelola/ormawa/panitia kini boleh membaca
+  // mata kuliah (katalog penunjang jadwal) — sebelumnya 403.
+  test('pengelola fasilitas / ormawa / panitia -> 200 (RBAC fix: A04 dibuka untuk semua peran login)', async () => {
+    for (const role of ['pengelola', 'pengurus', 'panitia'] as const) {
+      const r = await call('GET', '/api/v1/academic/mata-kuliah', { role })
+      assertRouteExists(r.json, 'A04')
+      expect(r.status).toBe(200)
+      expectList(r.json)
+    }
   })
 
   test('filter semester=3 hanya mengembalikan semester 3', async () => {
@@ -1137,8 +1164,27 @@ describe('A11 GET /api/v1/academic/kelas/:kelasId', () => {
     expectError(r.json, 'UNAUTHORIZED')
   })
 
-  test('mahasiswa melihat detail kelas -> 403 (A11: Admin Jurusan + Dosen wali)', async () => {
-    const r = await call('GET', `/api/v1/academic/kelas/${KELAS_TI3A || NIL_UUID}`, { role: 'mahasiswa' })
+  // RBAC FIX 28 Nov 2026: mahasiswa kini boleh membaca detail kelasnya
+  // SENDIRI (scope: kelas_id == kelas miliknya); kelas lain tetap 404.
+  test('mahasiswa melihat detail kelasnya SENDIRI -> 200', async () => {
+    if (!KELAS_TI3A) throw new Error('FIXTURE BELUM DIISI: SUPERPNJ_TEST_KELAS_TI3A_ID belum diisi')
+    const r = await call('GET', `/api/v1/academic/kelas/${KELAS_TI3A}`, { role: 'mahasiswa' })
+    assertRouteExists(r.json, 'A11')
+    expect(r.status).toBe(200)
+    expect(r.json!.data.id).toBe(KELAS_TI3A)
+  })
+
+  test('mahasiswa melihat detail kelas LAIN -> 404 IDOR (bukan 403)', async () => {
+    if (!KELAS_TI3B) throw new Error('FIXTURE BELUM DIISI: SUPERPNJ_TEST_KELAS_TI3B_ID belum diisi')
+    const r = await call('GET', `/api/v1/academic/kelas/${KELAS_TI3B}`, { role: 'mahasiswa' })
+    assertRouteExists(r.json, 'A11')
+    expect(r.status).toBe(404)
+    expectError(r.json, 'NOT_FOUND')
+  })
+
+  test('pengelola fasilitas melihat detail kelas -> 403 (tetap, bukan pembaca A11)', async () => {
+    if (!KELAS_TI3A) throw new Error('FIXTURE BELUM DIISI: SUPERPNJ_TEST_KELAS_TI3A_ID belum diisi')
+    const r = await call('GET', `/api/v1/academic/kelas/${KELAS_TI3A}`, { role: 'pengelola' })
     assertRouteExists(r.json, 'A11')
     expect(r.status).toBe(403)
     expectError(r.json, 'FORBIDDEN')

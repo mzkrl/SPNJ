@@ -443,12 +443,26 @@ function toEventOut(ev: EventRow, c: { terdaftar: number; hadir: number; waiting
 /** Hanya penyelenggara pembuat atau Super Admin yang boleh mengelola event ini.
  * Bukan pemilik -> 404 NOT_FOUND (bukan 403): IDOR tidak boleh membocorkan
  * keberadaan event (aturan yang sama dipakai modul organisasi D11; diputuskan
- * rekonsiliasi 25 Nov 2026). Semua pemanggil di sini sudah lolos guard peran
- * route (PANITIA_ROLES), jadi 403 peran tidak pernah sampai ke sini. */
+ * rekonsiliasi 25 Nov 2026). Dipakai endpoint TULIS + presensi (E04/E05/E09/
+ * E12/dll) — JANGAN dipakai endpoint baca E08/E10/E14 (lihat
+ * assertEventReadable di bawah: admin jurusan boleh BACA tapi tidak kelola). */
 function assertEventOwnerOrAdmin(ev: EventRow, actor: Actor): void {
   if (ev.penyelenggara_id !== actor.userId && !isSuperAdmin(actor)) {
     throw notFound('Event')
   }
+}
+
+/** Baca rekap/registrasi/token QR (E08/E10/E14): penyelenggara pembuat,
+ * Super Admin, ATAU Admin Jurusan (matriks §3: admin jurusan R event).
+ * RBAC FIX 28 Nov 2026 (audit peran baseline live): admin jurusan
+ * sebelumnya 403 di ketiga endpoint itu. Admin jurusan HANYA membaca —
+ * endpoint tulis tetap memakai assertEventOwnerOrAdmin di atas, jadi ia
+ * tidak bisa mengubah/menerbitkan event orang lain. Bukan pemilik dan
+ * bukan admin jurusan -> 404 (IDOR, sama seperti assertEventOwnerOrAdmin). */
+function assertEventReadable(ev: EventRow, actor: Actor): void {
+  if (ev.penyelenggara_id === actor.userId || isSuperAdmin(actor)) return
+  if (actor.roleAktif === 'admin_jurusan' || actor.roles.includes('admin_jurusan')) return
+  throw notFound('Event')
 }
 
 /** Resolve mahasiswa.id dari users.id (registrasi memakai mahasiswa_id, bukan user_id).
@@ -1184,7 +1198,7 @@ export async function listRegistrations(actor: Actor, eventId: string): Promise<
   assertActor(actor)
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
-  assertEventOwnerOrAdmin(ev, actor)
+  assertEventReadable(ev, actor)
   const rows = (await sql`
     SELECT r.id, r.event_id, r.mahasiswa_id, r.status, r.registered_at, u.nama AS nama_peserta
     FROM registrasi_event r
@@ -1254,7 +1268,7 @@ export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise
   assertActor(actor)
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
-  assertEventOwnerOrAdmin(ev, actor)
+  assertEventReadable(ev, actor)
   if (ev.status === 'selesai' || ev.status === 'dibatalkan') {
     throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — token QR tidak bisa dibuat`)
   }
@@ -1726,7 +1740,7 @@ export async function getEventRecap(actor: Actor, eventId: string): Promise<Even
   assertActor(actor)
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
-  assertEventOwnerOrAdmin(ev, actor)
+  assertEventReadable(ev, actor)
   const c = await countRegistrations(sql, eventId)
   const pendaftar = (await sql`
     SELECT r.id AS registrasi_id, u.nama AS nama_peserta, r.status, r.registered_at

@@ -16,13 +16,16 @@
 // - `disetujui` MENGULANG cek bentrok di dalam transaksi yang sama (row lock
 //   FOR UPDATE + re-check): bentrok -> 409 dan status TETAP `menunggu`.
 // - Scope peran (service, lapis kedua setelah guard routes; panduan §3.2
-//   keputusan 2): mahasiswa HANYA miliknya (peminjam_id dipaksa ke mahasiswa
-//   pemanggil; get/cancel di luar miliknya -> null -> 404, bukan 403 —
-//   IDOR tidak membocorkan keberadaan baris). Pengelola / admin jurusan /
-//   super_admin melihat semua — ASUMSI: skema TIDAK PUNYA tabel pemetaan
+//   keputusan 2): mahasiswa / pengurus ormawa / panitia_event HANYA
+//   miliknya (peminjam_id dipaksa ke mahasiswa pemanggil; get/cancel di
+//   luar miliknya -> null -> 404, bukan 403 — IDOR tidak membocorkan
+//   keberadaan baris). Dosen / pengelola / admin jurusan / super_admin
+//   melihat semua — ASUMSI: skema TIDAK PUNYA tabel pemetaan
 //   pengelola<->fasilitas maupun fasilitas<->jurusan, jadi "fasilitas
 //   kelolaannya" / "jurusannya" tidak bisa dipersempit dari data; bila tabel
 //   penugasan ditambahkan, persempit scopeWhere di sini (satu tempat).
+//   (RBAC FIX 28 Nov 2026: ormawa/panitia ditambahkan ke scope "miliknya",
+//   dosen ke "melihat semua" — matriks §3 `reservation.read` = semua peran.)
 // - Idempotency-Key (B05): store IN-MEMORY per proses (Map + TTL 24 jam).
 //   ASUMSI: tanpa tabel idempotensi di skema, kunci yang sama mengembalikan
 //   hasil pertama SELAMA proses hidup; restart backend menghapus store
@@ -645,8 +648,15 @@ export const facilityService: FacilityService = {
   // --- B04 — daftar peminjaman ter-scope peran ---
   async listPeminjaman(auth, query) {
     let peminjamId = query.peminjam_id
-    if (auth.activeRole === 'mahasiswa') {
-      // Mahasiswa dipaksa ke miliknya sendiri — query peminjam_id diabaikan.
+    // RBAC FIX 28 Nov 2026: mahasiswa/ormawa/panitia dipaksa ke miliknya
+    // sendiri (peminjam_id = baris mahasiswa pemanggil; tanpa baris
+    // mahasiswa -> daftar kosong). Dosen/admin/pengelola/super melihat
+    // semua (jurusan tidak bisa dipersempit — lihat komentar scope di atas).
+    if (
+      auth.activeRole === 'mahasiswa' ||
+      auth.activeRole === 'pengurus_ormawa' ||
+      auth.activeRole === 'panitia_event'
+    ) {
       const own = await resolveMahasiswaId(auth.userId)
       if (!own) return { items: [], total: 0 }
       peminjamId = own
@@ -661,7 +671,7 @@ export const facilityService: FacilityService = {
     })
   },
 
-  // --- B06 — detail peminjaman (scope: mahasiswa hanya miliknya) ---
+  // --- B06 — detail peminjaman (scope: mahasiswa/ormawa/panitia hanya miliknya) ---
   async getPeminjaman(auth, id) {
     const sql = getSql()
     const rows = await sql<Array<PeminjamanRow>>`
@@ -669,7 +679,13 @@ export const facilityService: FacilityService = {
       WHERE p.id = ${id} LIMIT 1`
     const row = rows[0]
     if (!row) return null
-    if (auth.activeRole === 'mahasiswa') {
+    // RBAC FIX 28 Nov 2026: ormawa/panitia sama seperti mahasiswa — di luar
+    // miliknya -> null -> 404 (IDOR). Dosen/admin/pengelola/super: semua.
+    if (
+      auth.activeRole === 'mahasiswa' ||
+      auth.activeRole === 'pengurus_ormawa' ||
+      auth.activeRole === 'panitia_event'
+    ) {
       const own = await resolveMahasiswaId(auth.userId)
       if (!own || row.peminjam_id !== own) return null
     }

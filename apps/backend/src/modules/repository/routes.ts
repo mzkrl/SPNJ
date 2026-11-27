@@ -162,8 +162,23 @@ function pageMeta(page: number, perPage: number, total: number) {
 // Guard peran — satu .guard({ schema: 'merge' }) per kelompok peran.
 // ---------------------------------------------------------------------------
 
-/** Peran yang boleh memakai Repository (kontrak Modul H). */
-const REPOSITORY_ROLES: readonly Role[] = ['mahasiswa', 'dosen', 'admin_jurusan', 'super_admin']
+/** Peran yang boleh MEMBACA Repository (kontrak Modul H).
+ * RBAC FIX 28 Nov 2026 (keputusan koordinator): katalog karya ilmiah
+ * adalah katalog PUBLIK seperti katalog buku perpustakaan (F01/F02 = 200
+ * untuk semua peran) — baca dibuka untuk SEMUA peran terautentikasi.
+ * Scope tetap ditegakkan service: non-admin hanya melihat karya
+ * 'dipublikasikan' (filter status diabaikan diam-diam); karya belum
+ * dipublikasikan hanya pemilik/pembimbing/admin (canView -> 404).
+ * TULIS (unggah H04 / kurasi H06) tetap terbatas seperti sebelumnya. */
+const REPOSITORY_ROLES: readonly Role[] = [
+  'mahasiswa',
+  'dosen',
+  'admin_jurusan',
+  'pengelola_fasilitas',
+  'pengurus_ormawa',
+  'panitia_event',
+  'super_admin',
+]
 /** Penulis karya = mahasiswa + dosen. */
 const PENULIS: readonly Role[] = ['mahasiswa', 'dosen']
 /** Kurator = admin_jurusan + super_admin. */

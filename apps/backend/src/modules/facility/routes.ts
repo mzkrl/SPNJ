@@ -323,8 +323,13 @@ const ALL_ROLES: readonly Role[] = [
   'panitia_event',
   'super_admin',
 ]
-/** B04/B06 — OpenAPI §2.3 + super_admin (UC-07). */
-const PEMINJAMAN_READERS: readonly Role[] = ['mahasiswa', 'pengelola_fasilitas', 'admin_jurusan', 'super_admin']
+/** B04/B06 — baca peminjaman (matriks §3 `reservation.read` = semua peran).
+ * Scope ditegakkan service: mahasiswa/ormawa/panitia HANYA miliknya,
+ * dosen/admin/pengelola/super melihat semua (jurusan/fasilitas tidak bisa
+ * dipersempit — skema tanpa pemetaan, lihat service.ts).
+ * RBAC FIX 28 Nov 2026: sebelumnya hanya mahasiswa + pengelola + admin +
+ * super; dosen/ormawa/panitia 403. */
+const PEMINJAMAN_READERS: readonly Role[] = ALL_ROLES
 /** B07/B08/B09/B11 — hanya pengelola fasilitasnya (+ super_admin, UC-07). */
 const PENGELOLA: readonly Role[] = ['pengelola_fasilitas', 'super_admin']
 /** B10 — peminjam (+ super_admin demo, fondasi §1.3.3). */

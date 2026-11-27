@@ -359,7 +359,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       ),
   )
 
-  // --- A03 + A11: Admin Jurusan, Dosen, Super Admin.
+  // --- A03: Admin Jurusan, Dosen, Super Admin.
   // A03 K-02: dosen BOLEH ubah jadwal yang IA AMPU — kepemilikan dicek service.
   .guard({ schema: 'merge' }, (app) =>
     app
@@ -385,7 +385,26 @@ function buildAcademicRoutes(prefix: string, name: string) {
           )
           return { data: updated }
         },
-      )
+      ),
+  )
+
+  // --- A11: baca detail kelas — Mahasiswa (kelasnya SENDIRI) + Dosen
+  // (wali/pengampu) + Admin Jurusan + Super Admin. Kepemilikan dicek
+  // service (assertKelasVisible): mahasiswa kelas lain -> 404, dosen bukan
+  // wali/bukan pengampu -> 404. Pengelola/ormawa/panitia tetap 403.
+  // RBAC FIX 28 Nov 2026: mahasiswa sebelumnya 403 di guard route padahal
+  // service sudah mengizinkan kelasnya sendiri — A11 dipisah dari guard
+  // A03 (endpoint TULIS; mahasiswa tidak boleh masuk guard itu).
+  .guard({ schema: 'merge' }, (app) =>
+    app
+      .onBeforeHandle(({ activeRole, status, request }) => {
+        if (!activeRole || !(MHS_DOSEN_ADMIN_SA as readonly Role[]).includes(activeRole)) {
+          return status(403, {
+            error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
+          })
+        }
+      })
       // A11 — GET /kelas/{kelasId} (UC-08). Dosen wali kelas itu — dicek service.
       .get(
         '/kelas/:kelasId',
@@ -400,12 +419,16 @@ function buildAcademicRoutes(prefix: string, name: string) {
       ),
   )
 
-  // --- A04 + A05: baca — Mahasiswa, Dosen, Admin Jurusan, Super Admin.
-  // (Matriks §3: pengelola/pengurus/panitia TIDAK punya R pada mata_kuliah/tugas.)
+  // --- A04: baca mata kuliah — SEMUA peran login.
+  // RBAC FIX 28 Nov 2026 (audit peran baseline live): pengelola/ormawa/
+  // panitia sebelumnya 403 — mereka butuh nama matkul untuk membaca jadwal
+  // (matkul adalah katalog penunjang jadwal). Service tidak membatasi prodi
+  // untuk mereka (hanya mahasiswa/dosen yang dipaksa ke prodinya sendiri).
+  // A04 dipisah dari guard A05 (tugas) yang tetap MHS_DOSEN_ADMIN_SA.
   .guard({ schema: 'merge' }, (app) =>
     app
       .onBeforeHandle(({ activeRole, status, request }) => {
-        if (!activeRole || !(MHS_DOSEN_ADMIN_SA as readonly Role[]).includes(activeRole)) {
+        if (!activeRole || !(ALL_ROLES as readonly Role[]).includes(activeRole)) {
           return status(403, {
             error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
             request_id: requestIdOf(request),
@@ -424,7 +447,21 @@ function buildAcademicRoutes(prefix: string, name: string) {
           })
           return { data: result.data, meta: result.meta }
         },
-      )
+      ),
+  )
+
+  // --- A05: baca tugas — Mahasiswa, Dosen, Admin Jurusan, Super Admin.
+  // (Matriks §3: pengelola/pengurus/panitia TIDAK punya R pada tugas.)
+  .guard({ schema: 'merge' }, (app) =>
+    app
+      .onBeforeHandle(({ activeRole, status, request }) => {
+        if (!activeRole || !(MHS_DOSEN_ADMIN_SA as readonly Role[]).includes(activeRole)) {
+          return status(403, {
+            error: { code: 'FORBIDDEN', message: 'Tidak punya izin' },
+            request_id: requestIdOf(request),
+          })
+        }
+      })
       // A05 — GET /tugas (UC-10). Terurut deadline; `mendesak` = deadline < 48 jam
       // dan belum selesai (dihitung service). `status` mencakup 'terlambat'
       // yang dihitung sistem — bukan status yang dipilih manual.

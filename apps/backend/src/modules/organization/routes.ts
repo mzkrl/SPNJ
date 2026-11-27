@@ -292,8 +292,21 @@ const DokumentasiCreateBody = t.Object({
 // bawah) — guard HANYA memeriksa peran, tidak membaca ulang sesi.
 // ---------------------------------------------------------------------------
 // D03/D06/D08 — baca direktori anggota & proker: pengurus + anggota org itu
-// (service yang memeriksa keanggotaan; route hanya mengunci peran).
-const MEMBER_ROLES: readonly Role[] = ['pengurus_ormawa', 'mahasiswa', 'super_admin']
+// (service yang memeriksa keanggotaan; route hanya mengunci peran) + dosen
+// + admin jurusan (service `requireCanViewMembers` / `requireCanViewProker`
+// sudah mengizinkan keduanya sejak awal — pesan error service-nya sendiri
+// menyebut mereka; yang menghalangi selama ini HANYA guard route ini).
+// RBAC FIX 28 Nov 2026 (audit peran baseline live): dosen + admin_jurusan
+// sebelumnya 403 di D03/D06/D08 padahal matriks §3 `proker.read` memberi
+// mereka R dan pesan error D03 menyebut mereka sebagai pembaca yang sah.
+// Panitia + pengelola tetap 403 di sini (matriks: proker R tanpa mereka).
+const MEMBER_ROLES: readonly Role[] = [
+  'pengurus_ormawa',
+  'mahasiswa',
+  'dosen',
+  'admin_jurusan',
+  'super_admin',
+]
 
 // D04/D05/D07/D09/D10/D12/D14 — tulis milik pengurus organisasinya.
 const PENGURUS_ROLES: readonly Role[] = ['pengurus_ormawa', 'super_admin']

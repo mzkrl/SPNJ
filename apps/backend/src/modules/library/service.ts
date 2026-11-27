@@ -386,8 +386,15 @@ export const libraryService: LibraryService = {
   // --- F05 — daftar pinjaman (ter-scope peran) ---
   async listLoans(auth, query) {
     const sql = getSql()
-    // Mahasiswa/dosen dipaksa ke miliknya sendiri — admin melihat semua.
-    const peminjamId = isPeminjam(auth) ? auth.userId : null
+    // RBAC FIX 28 Nov 2026 (over-permissive, audit peran baseline live):
+    // HANYA admin (admin_jurusan/super_admin) yang melihat semua pinjaman.
+    // SEMUA peran non-admin dipaksa ke miliknya sendiri (peminjam_id =
+    // users.id pemanggil) — sebelumnya hanya mahasiswa/dosen yang dipaksa,
+    // sehingga ormawa/panitia/pengelola melihat SEMUA pinjaman orang lain
+    // lengkap dengan nama peminjam. Peran non-peminjam (ormawa/panitia/
+    // pengelola) praktis mendapat daftar kosong — itu benar: mereka tidak
+    // bisa meminjam buku (F04 = mahasiswa/dosen saja).
+    const peminjamId = isAdmin(auth) ? null : auth.userId
     const rows = await sql<Array<PeminjamanBukuRow>>`
       ${sql.unsafe(LOAN_SELECT)}
       WHERE (${query.status ?? null}::text IS NULL OR pb.status = ${query.status ?? null})
@@ -403,7 +410,7 @@ export const libraryService: LibraryService = {
     return { items: rows.map(toPeminjamanBukuDTO), total: counted[0]?.n ?? 0 }
   },
 
-  // --- F06 — detail pinjaman (scope: mahasiswa/dosen hanya miliknya) ---
+  // --- F06 — detail pinjaman (scope: hanya pemilik + admin) ---
   async getLoan(auth, id) {
     const sql = getSql()
     const rows = await sql<Array<PeminjamanBukuRow>>`
@@ -411,7 +418,12 @@ export const libraryService: LibraryService = {
       WHERE pb.id = ${id} LIMIT 1`
     const row = rows[0]
     if (!row) return null
-    if (isPeminjam(auth) && row.peminjam_id !== auth.userId) return null
+    // RBAC FIX 28 Nov 2026: hanya pemilik + admin_jurusan + super_admin
+    // yang boleh baca detail pinjaman (sebelumnya ormawa/panitia/pengelola
+    // mendapat 200 lengkap dengan peminjam_id/nama; dosen yang scoped
+    // deny-by-404 adalah perilaku yang benar dan kini disamakan ke semua
+    // peran non-admin). Di luar itu -> null -> 404 (IDOR, bukan 403).
+    if (!isAdmin(auth) && row.peminjam_id !== auth.userId) return null
     return toPeminjamanBukuDTO(row)
   },
 

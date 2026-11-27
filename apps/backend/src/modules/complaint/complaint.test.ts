@@ -174,13 +174,14 @@ function expectErrorShape(body: any, code?: string) {
 // eksplisit (pending). JANGAN login sungguhan di sini — lihat komentar di
 // atas (rotasi A-05 mencabut cookie fixture file test lain).
 // ---------------------------------------------------------------------------
-type Role = 'mahasiswa' | 'mahasiswa_2' | 'admin_jurusan' | 'pengelola_fasilitas' | 'dosen'
+type Role = 'mahasiswa' | 'mahasiswa_2' | 'admin_jurusan' | 'pengelola_fasilitas' | 'dosen' | 'super_admin'
 const ROLE_COOKIE: Record<Role, string> = {
   mahasiswa: 'SUPERPNJ_TEST_COOKIE_MAHASISWA',
   mahasiswa_2: 'SUPERPNJ_TEST_COOKIE_MAHASISWA_2',
   admin_jurusan: 'SUPERPNJ_TEST_COOKIE_ADMIN_JURUSAN',
   pengelola_fasilitas: 'SUPERPNJ_TEST_COOKIE_PENGELOLA',
   dosen: 'SUPERPNJ_TEST_COOKIE_DOSEN',
+  super_admin: 'SUPERPNJ_TEST_COOKIE_SUPERADMIN',
 }
 const sessionCache = new Map<Role, Record<string, string>>()
 const loginFailed = new Set<Role>()
@@ -386,18 +387,22 @@ describe('C101 GET /api/v1/laporan — daftar laporan', () => {
     expect(Array.isArray(body?.data)).toBe(true)
   })
 
-  test('dosen -> 403 (C101 hanya Mahasiswa + Admin Jurusan)', async () => {
+  // RBAC FIX 28 Nov 2026: dosen kini R (matriks §3 `complaint.read`).
+  test('dosen -> 200 (RBAC fix: C101 dibaca dosen, matriks complaint.read)', async () => {
     const h = await authHeaders('dosen')
     const { status, body } = await call('GET', BASE, { headers: h })
-    expect(status).toBe(403)
-    expectErrorShape(body, 'FORBIDDEN')
+    expect(status).toBe(200)
+    expect(Array.isArray(body?.data)).toBe(true)
   })
 
-  test('pengelola_fasilitas -> 403 (C101 hanya Mahasiswa + Admin Jurusan)', async () => {
+  // RBAC FIX 28 Nov 2026: pengelola kini R — TAPI ter-scope: hanya laporan
+  // terkait fasilitas (fasilitas_id NOT NULL), bukan semua laporan.
+  test('pengelola_fasilitas -> 200 + HANYA laporan terkait fasilitas (fasilitas_id terisi)', async () => {
     const h = await authHeaders('pengelola_fasilitas')
     const { status, body } = await call('GET', BASE, { headers: h })
-    expect(status).toBe(403)
-    expectErrorShape(body, 'FORBIDDEN')
+    expect(status).toBe(200)
+    expect(Array.isArray(body?.data)).toBe(true)
+    for (const r of body?.data as any[]) expect(r.fasilitas_id).not.toBeNull()
   })
 
   test('filter ?status=diajukan hanya mengembalikan laporan diajukan', async () => {
@@ -687,13 +692,15 @@ describe('C103 GET /api/v1/laporan/{id} — detail + riwayat tracking', () => {
     expectErrorShape(body, 'NOT_FOUND')
   })
 
-  test('dosen membaca detail laporan -> 403 atau 404 (peran bukan pembaca C103)', async () => {
+  // RBAC FIX 28 Nov 2026: dosen kini R (matriks §3 `complaint.read`) —
+  // detail laporan apa pun bisa dibaca dosen.
+  test('dosen membaca detail laporan -> 200 (RBAC fix: dosen pembaca C103)', async () => {
     const m = await authHeaders('mahasiswa')
     const d = await authHeaders('dosen')
     const { id } = await createLaporan(m, { deskripsi: 'Detail dibaca dosen.' })
     const { status, body } = await getDetail(d, id)
-    expect([403, 404]).toContain(status)
-    expectErrorShape(body)
+    expect(status).toBe(200)
+    expect(body?.data?.id).toBe(id)
   })
 })
 
@@ -1009,6 +1016,14 @@ describe('C106 GET /api/v1/laporan/analitik — analitik sederhana', () => {
     expectErrorShape(body, 'FORBIDDEN')
   })
 
+  // RBAC FIX 28 Nov 2026: super_admin kini boleh melihat analitik (matriks `*`).
+  test('super_admin -> 200 (RBAC fix: analitik dibaca super_admin)', async () => {
+    const h = await authHeaders('super_admin')
+    const { status, body } = await call('GET', ANALITIK, { headers: h })
+    expect(status).toBe(200)
+    expect(body?.data).toBeDefined()
+  })
+
   test('admin -> 200, BUKAN 404 (rute /analitik tidak tertukar dengan /{id}), data berisi agregat', async () => {
     const h = await authHeaders('admin_jurusan')
     const { status, body } = await call('GET', ANALITIK, { headers: h })
@@ -1139,14 +1154,33 @@ describe('Unduh lampiran — GET /api/v1/laporan/{id}/lampiran', () => {
     expect(res.status).toBe(404)
   })
 
-  test('admin_jurusan mengunduh lampiran -> 404 (tugas: unduh HANYA pelapor + petugas; D-5: admin tetap bisa baca detail C103, tapi unduh dibatasi — butuh konfirmasi Lead bila admin harus bisa unduh)', async () => {
+  // RBAC FIX 28 Nov 2026: D-5 dicabut untuk baca — keterbacaan lampiran
+  // mengikuti keterbacaan detail (admin jurusan boleh baca detail C103,
+  // maka boleh mengunduh lampirannya bila ada).
+  test('admin_jurusan mengunduh lampiran -> 200 (RBAC fix: D-5 dicabut untuk baca)', async () => {
     const m = await authHeaders('mahasiswa')
     const a = await authHeaders('admin_jurusan')
     const fd = formLaporan(fileOf('foto.png', pngBytes(), 'image/png'), { deskripsi: 'Unduh oleh admin.' })
     const created = await call('POST', BASE, { headers: m, form: fd })
     expect([200, 201]).toContain(created.status)
     const res = await download(a, created.body.data.id as string)
-    expect(res.status).toBe(404)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('image/png')
+  })
+
+  // 13(a): laporan ADA tapi lampiran TIDAK ADA -> 404 'Lampiran tidak
+  // ditemukan' untuk SEMUA peran (pesan yang sama — sebelumnya admin
+  // mendapat 'Laporan tidak ditemukan' di kondisi yang sama).
+  test('laporan tanpa lampiran -> 404 Lampiran (pesan sama untuk mahasiswa & admin_jurusan)', async () => {
+    const m = await authHeaders('mahasiswa')
+    const a = await authHeaders('admin_jurusan')
+    const { id } = await createLaporan(m, { deskripsi: 'Tanpa lampiran — 13(a).' })
+    const resM = await download(m, id)
+    expect(resM.status).toBe(404)
+    expect(((await resM.json()) as any)?.error?.message).toMatch(/Lampiran tidak ditemukan/)
+    const resA = await download(a, id)
+    expect(resA.status).toBe(404)
+    expect(((await resA.json()) as any)?.error?.message).toMatch(/Lampiran tidak ditemukan/)
   })
 
   test('id tidak ada -> 404', async () => {

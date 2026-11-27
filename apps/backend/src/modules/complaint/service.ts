@@ -183,20 +183,34 @@ async function stafUserIdOf(stafId: string): Promise<string | null> {
 export const complaintService: ComplaintService = {
   async listReports(args) {
     const sql = getSql()
-    const mahasiswaId =
-      args.activeRole === 'mahasiswa' ? await mahasiswaIdOf(args.userId) : null
-    // Mahasiswa tanpa baris mahasiswa = tidak punya laporan (bukan 404).
-    if (args.activeRole === 'mahasiswa' && !mahasiswaId) {
+    // Scope baca (RBAC FIX 28 Nov 2026 — matriks §3 `complaint.read`):
+    // - mahasiswa / pengurus ormawa: HANYA laporan miliknya (pelapor_id =
+    //   baris mahasiswa pemanggil; tanpa baris mahasiswa -> daftar kosong).
+    // - pengelola fasilitas: HANYA laporan terkait fasilitas (fasilitas_id
+    //   NOT NULL). Skema TIDAK PUNYA pemetaan pengelola<->fasilitas, jadi
+    //   "fasilitas kelolaannya" tidak bisa dipersempit lebih jauh (asumsi
+    //   yang sama seperti facility/service.ts); JANGAN buka semua laporan.
+    // - dosen / admin jurusan / super_admin: semua (dosen = lingkup
+    //   jurusannya; tidak bisa dipersempit dari data laporan).
+    const needsOwn =
+      args.activeRole === 'mahasiswa' || args.activeRole === 'pengurus_ormawa'
+    const mahasiswaId = needsOwn ? await mahasiswaIdOf(args.userId) : null
+    if (needsOwn && !mahasiswaId) {
       return { items: [], total: 0 }
     }
-    const scope =
-      args.activeRole === 'mahasiswa'
-        ? sql`AND pelapor_id = ${mahasiswaId}`
+    const scope = needsOwn
+      ? sql`AND pelapor_id = ${mahasiswaId}`
+      : args.activeRole === 'pengelola_fasilitas'
+        ? sql`AND fasilitas_id IS NOT NULL`
         : sql``
     const byKategori =
       args.kategori !== undefined ? sql`AND kategori = ${args.kategori}` : sql``
     const byStatus =
       args.status !== undefined ? sql`AND status = ${args.status}` : sql``
+    const byFasilitas =
+      args.fasilitasId !== undefined && args.fasilitasId !== null
+        ? sql`AND fasilitas_id = ${args.fasilitasId}`
+        : sql``
     const byLokasi =
       args.lokasi !== undefined && args.lokasi.trim() !== ''
         ? sql`AND lokasi ILIKE ${`%${args.lokasi.trim()}%`}`
@@ -206,10 +220,10 @@ export const complaintService: ComplaintService = {
     const offset = (args.page - 1) * args.perPage
     const totalRows = (await sql`
       SELECT COUNT(*)::int AS total FROM laporan
-      WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byLokasi}`) as Array<{ total: number }>
+      WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byFasilitas} ${byLokasi}`) as Array<{ total: number }>
     const rows = (await sql`
       SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at FROM laporan
-      WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byLokasi}
+      WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byFasilitas} ${byLokasi}
       ORDER BY ${order} LIMIT ${args.perPage} OFFSET ${offset}`) as unknown as LaporanRow[]
     return { items: rows.map(toLaporan), total: totalRows[0]?.total ?? 0 }
   },
@@ -279,14 +293,21 @@ export const complaintService: ComplaintService = {
     >
     const lap = rows[0]
     if (!lap) throw notFound('Laporan')
-    if (args.activeRole === 'mahasiswa') {
+    // Scope detail (RBAC FIX 28 Nov 2026):
+    // - mahasiswa / pengurus ormawa: hanya laporan miliknya (IDOR -> 404).
+    // - pengelola fasilitas: petugas yang menangani ATAU laporan terkait
+    //   fasilitas (fasilitas_id NOT NULL) — konsisten dengan scope list.
+    // - dosen / admin_jurusan / super_admin: semua. Peran lain sudah
+    //   ditahan guard routes.
+    if (args.activeRole === 'mahasiswa' || args.activeRole === 'pengurus_ormawa') {
       const mahasiswaId = await mahasiswaIdOf(args.userId)
       if (lap.pelapor_id !== mahasiswaId) throw notFound('Laporan')
     } else if (args.activeRole === 'pengelola_fasilitas') {
       const stafId = await stafIdOf(args.userId)
-      if (lap.petugas_id === null || lap.petugas_id !== stafId) throw notFound('Laporan')
+      const ditugaskan = lap.petugas_id !== null && lap.petugas_id === stafId
+      const terkaitFasilitas = lap.fasilitas_id !== null
+      if (!ditugaskan && !terkaitFasilitas) throw notFound('Laporan')
     }
-    // admin_jurusan: semua antrean. Peran lain sudah ditahan guard routes.
     const updates = (await sql`
       SELECT id, laporan_id, penulis_id, status_baru, pesan, lampiran_url, created_at
       FROM laporan_update WHERE laporan_id = ${args.id}
@@ -496,26 +517,41 @@ export const complaintService: ComplaintService = {
   async getLampiran(args) {
     const sql = getSql()
     const rows = (await sql`
-      SELECT id, pelapor_id, petugas_id, foto_url FROM laporan WHERE id = ${args.id}`) as Array<{
+      SELECT id, pelapor_id, petugas_id, fasilitas_id, foto_url FROM laporan WHERE id = ${args.id}`) as Array<{
       id: string
       pelapor_id: string
       petugas_id: string | null
+      fasilitas_id: string | null
       foto_url: string | null
     }>
     const lap = rows[0]
     if (!lap) throw notFound('Laporan')
-    // D-5: unduh HANYA pelapor + petugas yang menangani. Admin Jurusan bisa
-    // baca detail C103, tapi unduh -> 404 (butuh konfirmasi Lead bila berubah).
-    if (args.activeRole === 'admin_jurusan') throw notFound('Laporan')
-    if (args.activeRole === 'mahasiswa') {
+    // Scope unduh = scope detail (RBAC FIX 28 Nov 2026 — keputusan
+    // koordinator: keterbacaan lampiran mengikuti keterbacaan detail;
+    // D-5 lama "hanya pelapor + petugas" dicabut untuk baca):
+    // - mahasiswa / pengurus ormawa: hanya lampiran laporan miliknya.
+    // - pengelola fasilitas: petugas yang menangani ATAU laporan terkait
+    //   fasilitas.
+    // - dosen / admin_jurusan / super_admin: semua.
+    // Di luar lingkup -> 404 'Laporan' (IDOR, jangan bocorkan keberadaan).
+    if (args.activeRole === 'mahasiswa' || args.activeRole === 'pengurus_ormawa') {
       const mahasiswaId = await mahasiswaIdOf(args.userId)
       if (lap.pelapor_id !== mahasiswaId) throw notFound('Laporan')
     } else if (args.activeRole === 'pengelola_fasilitas') {
       const stafId = await stafIdOf(args.userId)
-      if (lap.petugas_id === null || lap.petugas_id !== stafId) throw notFound('Laporan')
-    } else {
+      const ditugaskan = lap.petugas_id !== null && lap.petugas_id === stafId
+      const terkaitFasilitas = lap.fasilitas_id !== null
+      if (!ditugaskan && !terkaitFasilitas) throw notFound('Laporan')
+    } else if (
+      args.activeRole !== 'dosen' &&
+      args.activeRole !== 'admin_jurusan' &&
+      args.activeRole !== 'super_admin'
+    ) {
       throw notFound('Laporan')
     }
+    // 13(a): laporan ADA tapi lampiran TIDAK ADA -> 404 'Lampiran' untuk
+    // SEMUA peran (sebelumnya admin_jurusan mendapat 'Laporan tidak
+    // ditemukan' di kondisi yang sama — pesan menyesatkan, laporan-nya ada).
     if (!lap.foto_url) throw notFound('Lampiran')
     const key = lap.foto_url
     const ext = key.split('.').pop()?.toLowerCase() ?? ''

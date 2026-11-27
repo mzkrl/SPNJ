@@ -395,7 +395,17 @@ function pageMeta(page: number, perPage: number, total: number) {
 // Guard peran — satu .guard({ schema: 'merge' }) per kelompok peran.
 // ---------------------------------------------------------------------------
 
-/** Peran yang boleh memakai E-Learning (kontrak Modul I). */
+/** Peran yang boleh memakai E-Learning (kontrak Modul I).
+ * BY-DESIGN TETAP TERBATAS (keputusan koordinator, audit peran baseline
+ * 28 Nov 2026 — JANGAN "memperbaiki" 403 untuk pengelola/ormawa/panitia):
+ * E-Learning berbasis KEPESETAAN kursus — hanya mahasiswa (peserta),
+ * dosen (pengampu), admin jurusan, dan super_admin yang punya relasi ke
+ * kursus. Pengelola fasilitas / pengurus ormawa / panitia event TIDAK
+ * punya kepesertaan kursus apa pun, jadi 403 di semua endpoint GET
+ * /elearning/* adalah perilaku yang benar, bukan celah allowlist.
+ * Bila suatu hari mereka butuh akses (mis. ormawa memakai kursus untuk
+ * pelatihan), tambahkan relasi kepesertaan dulu — jangan sekadar membuka
+ * guard ini. */
 const ELEARNING_ROLES: readonly Role[] = ['mahasiswa', 'dosen', 'admin_jurusan', 'super_admin']
 /** Dosen + admin (buat konten kursus, nilai lab). */
 const DOSEN_ADMIN: readonly Role[] = ['dosen', 'admin_jurusan', 'super_admin']
