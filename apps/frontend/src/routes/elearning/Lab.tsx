@@ -238,9 +238,11 @@ export default function Lab() {
       </p>
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-        {bahasaBisaDijalankan(lab.bahasa)
-          ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — eksekusi tidak memakai server, dan kode async (setTimeout/fetch) tidak ditunggu. Penilaian tetap oleh dosen.'
-          : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
+        {isDosen
+          ? 'Sebagai dosen, kamu menilai dengan membaca kode yang dikirim — kode mahasiswa tidak dijalankan di browser kamu.'
+          : bahasaBisaDijalankan(lab.bahasa)
+            ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — eksekusi tidak memakai server, dan kode async (setTimeout/fetch) tidak ditunggu. Penilaian tetap oleh dosen.'
+            : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
       </p>
 
       {!isDosen ? (
