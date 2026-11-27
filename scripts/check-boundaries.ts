@@ -20,7 +20,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 
 const SRC = join(import.meta.dir, '..', 'apps', 'backend', 'src')
 const MODULES_DIR = join(SRC, 'modules')
-const MODULES = ['academic', 'facility', 'complaint', 'organization', 'event', 'library', 'academia', 'repository', 'elearning', 'api-keys', 'surat', 'beasiswa', 'dokumen']
+const MODULES = ['academic', 'facility', 'complaint', 'organization', 'event', 'library', 'academia', 'repository', 'elearning', 'api-keys', 'surat', 'beasiswa', 'dokumen', 'access-logs']
 const CORE_ONLY_TABLES = ['audit_log', 'notifikasi']
 
 function walk(dir: string): string[] {

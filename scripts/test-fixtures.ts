@@ -316,6 +316,9 @@ const RESET_TABLES = [
   'beasiswa',
   'pengajuan_beasiswa',
   'dokumen',
+  // Log akses API (migrasi 013) — WAJIB di sini: TRUNCATE ... CASCADE
+  // memancarkan NOTICE per tabel bila tidak ada (lihat onnotice di atas).
+  'api_access_logs',
 ]
 log(`reset test-DB superpnj_test (TRUNCATE ${RESET_TABLES.length} tabel CASCADE, peran owner)`)
 await sql.unsafe(`TRUNCATE ${RESET_TABLES.join(', ')} CASCADE`)

@@ -17,6 +17,8 @@ import { log, recordError } from './core/logger'
 import { bumpMetrics } from './core/health'
 import { health } from './core/health'
 import { auditLog } from './core/audit'
+import { recordAccessLog, recordAccessLogDenied, resolveRoutePattern } from './core/access-log'
+import { accessLogsModule } from './modules/access-logs'
 import { seedAdmin } from './core/seed'
 import { authRoutes } from './core/auth/index'
 import { notificationsPlugin } from './core/notifications'
@@ -124,6 +126,9 @@ export const app = new Elysia()
     // request credentialed biasa, bukan hanya preflight).
     Object.assign(set.headers, corsHeaders(origin))
     ;(request as unknown as { _reqId: string })._reqId = reqId
+    // Waktu mulai request — dipakai logger akses (duration_ms). Dipasang di
+    // sini (bukan di derive) supaya 401 pra-cek di bawah juga punya durasi.
+    ;(request as unknown as { _t0: number })._t0 = Date.now()
     // Pra-cek auth (default-deny P0-02) — lihat komentar blok di atas.
     // Hanya untuk route yang DIKENAL: route tak dikenal tetap 404.
     if (request.method !== 'OPTIONS') {
@@ -143,6 +148,18 @@ export const app = new Elysia()
         // bila keduanya ada; seed-reset tetap 404 tanpa key-nya sendiri).
         const hasApiKeyBearer = (request.headers.get('authorization') ?? '').startsWith('Bearer spnj_')
         if (!hasSessionCookie && !hasApiKeyBearer) {
+          // Logging akses API (core/access-log.ts): 401 pra-cek ini dicatat
+          // INLINE di sini (enqueue sinkron ke ring buffer — mikrodetik,
+          // tanpa DB — jadi pra-cek ini tidak melambat) dan request ditandai
+          // `_accessLogged` supaya onAfterResponse di bawah tidak mencatatnya
+          // untuk kedua kalinya (di Elysia 2 rc.4, onAfterResponse TERNYATA
+          // juga jalan untuk return dari onRequest — boot 28 Nov 2026
+          // membuktikan 401 tercatat ganda sebelum dedupe ini ada).
+          recordAccessLogDenied(
+            request,
+            401,
+            resolveRoutePattern(app.routes, request.method, pathname),
+          )
           return new Response(
             JSON.stringify({
               error: { code: 'UNAUTHORIZED', message: 'Belum login' },
@@ -160,6 +177,22 @@ export const app = new Elysia()
         }
       }
     }
+  })
+  // --- onAfterResponse: logging akses API (core/access-log.ts) ---
+  // Jalan SETELAH respons terkirim (nol latensi untuk request) dan TERBUKTI
+  // (boot app nyata, 28 Nov 2026) jalan untuk handler sukses, 401/403
+  // dari derive auth, error dari onError global (404/500), DAN `return
+  // new Response(...)` dari onRequest (401 pra-cek). Konteksnya membawa
+  // `route` (pola route), `set.status` (status akhir), `responseValue`,
+  // dan `user`/`activeRole` dari derive. Dedupe: request yang sudah dicatat
+  // inline oleh recordAccessLogDenied (401 pra-cek) dilewati di
+  // recordAccessLog — tepat satu baris per request. Hook didaftarkan DI SINI
+  // (sebelum semua .use() modul) supaya berlaku untuk SEMUA route modul —
+  // aturan yang sama seperti komentar urutan .use() di bawah. Enqueue-nya
+  // sinkron ke ring buffer; tulis DB-nya batched + best-effort di
+  // core/access-log.ts. `.onResponse` TIDAK ADA di rc.4 — jangan dipakai.
+  .onAfterResponse((ctx) => {
+    recordAccessLog(ctx as unknown as Parameters<typeof recordAccessLog>[0])
   })
   // --- Preflight CORS global: OPTIONS apa pun -> 204 ---
   // Didaftarkan SEBELUM modul agar preflight tidak jatuh ke 404 onError.
@@ -312,5 +345,12 @@ export const app = new Elysia()
   // notificationsPlugin (tanpa route parent sesudahnya, derive `auth`
   // plugin ini tidak bisa bocor ke mana-mana).
   .use(calendarViewPlugin)
+  // Log akses API (AL01: GET /api/v1/admin/access-logs, read-only,
+  // super_admin + admin_jurusan) — DITEMPATKAN PALING AKHIR dengan alasan
+  // yang sama seperti authRoutes / notificationsPlugin / calendarViewPlugin
+  // (tanpa route parent sesudahnya, derive auth plugin ini tidak bisa bocor
+  // ke mana-mana). Hook logging onAfterResponse di atas (didaftarkan sebelum
+  // semua .use()) tetap mencakup route modul ini.
+  .use(accessLogsModule)
 
 export type App = typeof app

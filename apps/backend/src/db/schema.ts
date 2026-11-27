@@ -13,6 +13,8 @@
 // + db/migrations/011-beasiswa.sql (beasiswa + pengajuan_beasiswa + enum status).
 // + db/migrations/012-dokumen.sql (dokumen + enum kategori).
 // Total 53 tabel.
+// + db/migrations/013-api-access-logs.sql (api_access_logs — telemetri request).
+// Total 54 tabel.
 //
 // YANG TIDAK BISA DI-MIRROR DI DRIZZLE (tetap hidup di SQL migrasi):
 // - EXCLUDE USING gist di room_reservations (D-5 / panduan §2j butir 2–3):
@@ -1410,5 +1412,41 @@ export const dokumen = pgTable(
     index('idx_dokumen_kategori').on(t.kategori),
     index('idx_dokumen_unit').on(t.unit),
     index('idx_dokumen_tahun').on(t.tahun),
+  ],
+)
+
+// --- Log akses API (migrasi 013) --------------------------------------------
+// Mirror db/migrations/013-api-access-logs.sql. Append-only (trigger blokir
+// UPDATE di SQL); TIDAK ADA FK ke users/api_keys (sengaja — baris log harus
+// tetap bermakna walau user/key-nya dihapus, dan flush batched tidak boleh
+// gagal gara-gara FK). TIDAK ADA secret di tabel ini: hanya key_prefix +
+// key_id. active_role memakai roleEnum kanonik; auth_method CHECK
+// ('cookie' | 'bearer' | 'none') hidup di SQL (bukan enum Drizzle).
+export const apiAccessLogs = pgTable(
+  'api_access_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    requestId: text('request_id').notNull(),
+    userId: uuid('user_id'),
+    activeRole: roleEnum('active_role'),
+    authMethod: varchar('auth_method', { length: 10 }).notNull(),
+    keyId: uuid('key_id'),
+    keyPrefix: varchar('key_prefix', { length: 20 }),
+    method: varchar('method', { length: 10 }).notNull(),
+    path: text('path').notNull(),
+    status: smallint('status').notNull(),
+    ip: inet('ip'),
+    userAgent: text('user_agent'),
+    durationMs: integer('duration_ms').notNull().default(0),
+  },
+  (t) => [
+    check('api_access_logs_auth_method_chk', sql`${t.authMethod} IN ('cookie', 'bearer', 'none')`),
+    check('api_access_logs_status_chk', sql`${t.status} BETWEEN 100 AND 599`),
+    check('api_access_logs_duration_chk', sql`${t.durationMs} >= 0`),
+    index('idx_api_access_logs_created').on(t.createdAt),
+    index('idx_api_access_logs_key_prefix').on(t.keyPrefix, t.createdAt),
+    index('idx_api_access_logs_user').on(t.userId, t.createdAt),
+    index('idx_api_access_logs_status').on(t.status, t.createdAt),
   ],
 )

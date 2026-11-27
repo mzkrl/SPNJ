@@ -114,7 +114,20 @@ export const auth = new Elysia({ name: 'auth' })
     const authHeader = request.headers.get('authorization')
     if (authHeader?.startsWith('Bearer spnj_')) {
       const identity = await verifyApiKey(authHeader)
-      if (identity) return { user: identity.user, activeRole: identity.activeRole }
+      if (identity) {
+        // Logging akses API (core/access-log.ts): teruskan identitas key ke
+        // konteks request supaya onAfterResponse bisa mencatat key_id +
+        // key_prefix (HANYA prefix 12 karakter — raw key TIDAK PERNAH
+        // diteruskan; prefix = 12 karakter pertama key yang dipresentasikan,
+        // sama seperti generateApiKey di core/api-keys-auth.ts). JANGAN ubah
+        // logika auth di sini — ini hanya penempelan metadata untuk logger.
+        const presented = authHeader.slice('Bearer '.length).trim()
+        ;(request as unknown as { _apiKey?: { keyId: string; keyPrefix: string } })._apiKey = {
+          keyId: identity.keyId,
+          keyPrefix: presented.slice(0, 12),
+        }
+        return { user: identity.user, activeRole: identity.activeRole }
+      }
     }
     const token = cookie['__Host-sid']?.value as string | undefined
     if (!token)
