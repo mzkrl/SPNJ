@@ -36,6 +36,7 @@ import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { libraryService } from './service'
 import { Buku, DataEnvelope, PagedEnvelope, PeminjamanBuku, UsulanBuku } from '../../lib/response-schemas'
+import { forbiddenResponse } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror response-schemas.ts)
@@ -234,9 +235,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Katalog buku — semua peran login ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ALL_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka katalog buku' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh membuka katalog buku'))
         }
       })
       // F01 — GET /api/v1/perpustakaan/buku?q=&kategori=&tersedia=&page=&per_page=
@@ -279,9 +280,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Tambah buku — admin perpustakaan saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_PERPUSTAKAAN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Admin Perpustakaan yang boleh menambah buku' } })
+          return status(403, forbiddenResponse(request, 'Hanya Admin Perpustakaan yang boleh menambah buku'))
         }
       })
       // F03 — POST /api/v1/perpustakaan/buku
@@ -315,9 +316,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Pinjam buku — mahasiswa / dosen ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PEMINJAM.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa dan dosen yang boleh meminjam buku' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa dan dosen yang boleh meminjam buku'))
         }
       })
       // F04 — POST /api/v1/perpustakaan/pinjam
@@ -338,9 +339,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Daftar + detail pinjaman — semua peran login (ter-scope peran) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ALL_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh melihat daftar pinjaman buku' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh melihat daftar pinjaman buku'))
         }
       })
       // F05 — GET /api/v1/perpustakaan/pinjaman?status=&buku_id=&page=&per_page=
@@ -382,9 +383,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Kembalikan — pemilik atau admin (scope dicek service → null → 404) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PENGEMBALI.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya pemilik pinjaman atau admin yang boleh mengembalikan buku ini' } })
+          return status(403, forbiddenResponse(request, 'Hanya pemilik pinjaman atau admin yang boleh mengembalikan buku ini'))
         }
       })
       // F07 — POST /api/v1/perpustakaan/pinjaman/{id}/kembali
@@ -405,9 +406,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Tandai hilang — admin perpustakaan saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_PERPUSTAKAAN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Admin Perpustakaan yang boleh menandai buku hilang' } })
+          return status(403, forbiddenResponse(request, 'Hanya Admin Perpustakaan yang boleh menandai buku hilang'))
         }
       })
       // F08 — POST /api/v1/perpustakaan/pinjaman/{id}/hilang
@@ -428,9 +429,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   // --- Usulan buku — ajukan (mahasiswa/dosen), daftar (semua peran), putuskan (admin) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PEMINJAM.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa dan dosen yang boleh mengusulkan buku' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa dan dosen yang boleh mengusulkan buku'))
         }
       })
       // F09 — POST /api/v1/perpustakaan/usulan
@@ -452,9 +453,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ALL_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh melihat daftar usulan buku' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh melihat daftar usulan buku'))
         }
       })
       // F10 — GET /api/v1/perpustakaan/usulan?status=&page=&per_page=
@@ -480,9 +481,9 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_PERPUSTAKAAN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Admin Perpustakaan yang boleh memutuskan usulan buku' } })
+          return status(403, forbiddenResponse(request, 'Hanya Admin Perpustakaan yang boleh memutuskan usulan buku'))
         }
       })
       // F11 — PATCH /api/v1/perpustakaan/usulan/{id}

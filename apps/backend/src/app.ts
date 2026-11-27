@@ -50,6 +50,22 @@ import { beasiswaModule } from './modules/beasiswa'
 import { dokumenModule } from './modules/dokumen'
 import { AppError } from './errors'
 
+/**
+ * Header keamanan (temuan putaran 4, Fase 2): dipasang di SEMUA respons API
+ * via `set.headers` di onRequest (+ eksplisit di respons 401 pra-cek dan
+ * onError global, yang membangun Response-nya sendiri). Hanya header —
+ * tidak mengubah body apa pun, dan tidak merusak unduhan file (nosniff
+ * sudah dipakai di sana). CSP sengaja minimal (`frame-ancestors 'none'`,
+ * setara X-Frame-Options: DENY): API ini JSON, bukan halaman HTML.
+ */
+const SECURITY_HEADERS: Record<string, string> = {
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'content-security-policy': "frame-ancestors 'none'",
+}
+
 /** Header CORS untuk satu Origin (bila di allowlist) — dipakai onRequest dan onParse. */
 function corsHeaders(origin: string | null): Record<string, string> {
   const allowed = [env.appOrigin, env.frontendOrigin].filter(Boolean)
@@ -221,6 +237,8 @@ export const app = new Elysia()
     // Header ini dipasang untuk SEMUA respons (dibutuhkan juga oleh
     // request credentialed biasa, bukan hanya preflight).
     Object.assign(set.headers, corsHeaders(origin))
+    // Header keamanan (temuan putaran 4) — semua respons API.
+    Object.assign(set.headers, SECURITY_HEADERS)
     ;(request as unknown as { _reqId: string })._reqId = reqId
     // Waktu mulai request — dipakai logger akses (duration_ms). Dipasang di
     // sini (bukan di derive) supaya 401 pra-cek di bawah juga punya durasi.
@@ -282,6 +300,7 @@ export const app = new Elysia()
                 'content-type': 'application/json',
                 'x-request-id': reqId,
                 ...corsHeaders(origin),
+                ...SECURITY_HEADERS,
               },
             },
           )
@@ -378,6 +397,7 @@ export const app = new Elysia()
           ? error.message
           : 'Terjadi kesalahan'
     set.headers[REQUEST_ID_HEADER] = reqId
+    Object.assign(set.headers, SECURITY_HEADERS)
     set.status = status
     // (bumpMetrics TIDAK di sini lagi — temuan putaran 2 #2: pindah ke
     // onAfterResponse supaya semua respons terhitung, tepat sekali.)

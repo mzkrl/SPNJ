@@ -40,6 +40,7 @@ import { writeAudit } from '../audit'
 import { LoginBody, SwitchRoleBody } from '../auth'
 import { pgStore } from './session'
 import { SESSION_MAX_AGE_SECONDS, login, logout, me, resolveSession, switchRole } from './service'
+import { createLoginIpLimiter } from '../../lib/rate-limit'
 import type { AuditSink, AuthStore, Role } from './types'
 import {
   LoginResponse,
@@ -144,42 +145,50 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
       }
     })
     // C01 — login (publik). Rotasi session + cookie __Host-sid.
-    .post(
-      '/login',
-      {
-        detail: { tags: ['Autentikasi'], summary: 'Login (publik, cookie sesi)', security: [] },
-        body: LoginBody,
-        response: { 200: LoginResponse },
-      },
-      async ({ body, cookie, request, set }) => {
-        try {
-          const result = await login(store, audit, {
-            email: body.email,
-            password: body.password,
-            ip: clientIp(request),
-            device: clientDevice(request),
-          })
-          cookie[SESSION_COOKIE].set({
-            value: result.token,
-            httpOnly: true,
-            secure: true,
-            sameSite: 'lax',
-            path: '/',
-            maxAge: SESSION_MAX_AGE_SECONDS,
-          })
-          // Token TIDAK PERNAH dikembalikan di body (HttpOnly — D-2).
-          return {
-            user: result.user,
-            role_aktif: result.activeRole,
-            roles: result.roles,
+    // Rate limit per-IP (A-04, 10/menit): limiter dipasang DI DALAM guard
+    // grup login ini SAJA dengan scoping 'plugin' (lib/rate-limit.ts) —
+    // `.use()` di level plugin/app membuat hook-nya bocor ke semua route
+    // (insiden putaran 1). Lockout per-akun DB (5 gagal -> 15 menit) tetap
+    // jalan di service login; limiter ini menahan credential-stuffing
+    // lintas banyak akun dari satu IP.
+    .guard({ schema: 'merge' }, (app) =>
+      app.use(createLoginIpLimiter()).post(
+        '/login',
+        {
+          detail: { tags: ['Autentikasi'], summary: 'Login (publik, cookie sesi)', security: [] },
+          body: LoginBody,
+          response: { 200: LoginResponse },
+        },
+        async ({ body, cookie, request, set }) => {
+          try {
+            const result = await login(store, audit, {
+              email: body.email,
+              password: body.password,
+              ip: clientIp(request),
+              device: clientDevice(request),
+            })
+            cookie[SESSION_COOKIE].set({
+              value: result.token,
+              httpOnly: true,
+              secure: true,
+              sameSite: 'lax',
+              path: '/',
+              maxAge: SESSION_MAX_AGE_SECONDS,
+            })
+            // Token TIDAK PERNAH dikembalikan di body (HttpOnly — D-2).
+            return {
+              user: result.user,
+              role_aktif: result.activeRole,
+              roles: result.roles,
+            }
+          } catch (err) {
+            if (err instanceof AppError && err.status === 429) {
+              set.headers['retry-after'] = '900' // lockout 15 menit (A-03)
+            }
+            throw err
           }
-        } catch (err) {
-          if (err instanceof AppError && err.status === 429) {
-            set.headers['retry-after'] = '900' // lockout 15 menit (A-03)
-          }
-          throw err
-        }
-      },
+        },
+      ),
     )
     // C02 — logout (A-06): cabut session di DB + bersihkan cookie.
     .post(
@@ -222,7 +231,14 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
         .get(
           '/me',
           {
-            detail: { tags: ['Autentikasi'], summary: 'Profil saya + peran aktif' },
+            detail: {
+              tags: ['Autentikasi'],
+              summary: 'Profil saya + peran aktif',
+              // Cookie-only SENGAJA (temuan putaran 4): /me + switch-role
+              // adalah introspeksi/manajemen SESI WEB — Bearer spnj_… tidak
+              // berlaku di sini (lihat catatan di atas grup ini).
+              security: [{ cookieAuth: [] }],
+            },
             response: { 200: MeResponse },
           },
           ({ session }) => me(session),
@@ -231,7 +247,12 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
         .post(
           '/switch-role',
           {
-            detail: { tags: ['Autentikasi'], summary: 'Ganti peran aktif' },
+            detail: {
+              tags: ['Autentikasi'],
+              summary: 'Ganti peran aktif',
+              // Cookie-only SENGAJA — sama seperti /me di atas.
+              security: [{ cookieAuth: [] }],
+            },
             body: SwitchRoleBody,
             response: { 200: SwitchRoleResponse },
           },

@@ -60,6 +60,7 @@ import {
   LaporanUpdate,
   PagedEnvelope,
 } from '../../lib/response-schemas'
+import { forbiddenResponse } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // Tipe domain (mirror database-schema.sql: laporan, laporan_update)
@@ -384,7 +385,7 @@ export function createComplaintRoutes(service: ComplaintService) {
       // mahasiswa + admin_jurusan; dosen/pengelola/ormawa/super_admin 403.
       .guard({ schema: 'merge' }, (app) =>
         app
-          .onBeforeHandle(({ activeRole, status }) => {
+          .onBeforeHandle(({ activeRole, status, request }) => {
             const allowed: Role[] = [
               'mahasiswa',
               'dosen',
@@ -394,9 +395,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               'super_admin',
             ]
             if (!allowed.includes(activeRole)) {
-              return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh melihat daftar laporan' },
-              })
+              return status(403, forbiddenResponse(request, 'Peran ini tidak boleh melihat daftar laporan'))
             }
           })
           .get(
@@ -429,11 +428,9 @@ export function createComplaintRoutes(service: ComplaintService) {
       // --- C102: buat laporan — Mahasiswa saja (UC-22) ---
       .guard({ schema: 'merge' }, (app) =>
         app
-          .onBeforeHandle(({ activeRole, status }) => {
+          .onBeforeHandle(({ activeRole, status, request }) => {
             if (activeRole !== 'mahasiswa') {
-              return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh membuat laporan' },
-              })
+              return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh membuat laporan'))
             }
           })
           .post(
@@ -473,11 +470,9 @@ export function createComplaintRoutes(service: ComplaintService) {
       // Didaftarkan SEBELUM '/:id' supaya '/analitik' tidak tertangkap param.
       .guard({ schema: 'merge' }, (app) =>
         app
-          .onBeforeHandle(({ activeRole, status }) => {
+          .onBeforeHandle(({ activeRole, status, request }) => {
             if (activeRole !== 'admin_jurusan' && activeRole !== 'super_admin') {
-              return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan dan Super Admin yang boleh melihat analitik laporan' },
-              })
+              return status(403, forbiddenResponse(request, 'Hanya Admin Jurusan dan Super Admin yang boleh melihat analitik laporan'))
             }
           })
           .get(
@@ -535,7 +530,7 @@ export function createComplaintRoutes(service: ComplaintService) {
       // pengelola; dosen/ormawa/super_admin 403.
       .guard({ schema: 'merge' }, (app) =>
         app
-          .onBeforeHandle(({ activeRole, status }) => {
+          .onBeforeHandle(({ activeRole, status, request }) => {
             const allowed: Role[] = [
               'mahasiswa',
               'dosen',
@@ -545,9 +540,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               'super_admin',
             ]
             if (!allowed.includes(activeRole)) {
-              return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh melihat detail laporan' },
-              })
+              return status(403, forbiddenResponse(request, 'Peran ini tidak boleh melihat detail laporan'))
             }
           })
           .get(
@@ -574,12 +567,10 @@ export function createComplaintRoutes(service: ComplaintService) {
       // pelapor -> 403, mahasiswa lain -> 404 IDOR (test C105).
       .guard({ schema: 'merge' }, (app) =>
         app
-          .onBeforeHandle(({ activeRole, status }) => {
+          .onBeforeHandle(({ activeRole, status, request }) => {
             const allowed: Role[] = ['admin_jurusan', 'pengelola_fasilitas', 'mahasiswa']
             if (!allowed.includes(activeRole)) {
-              return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan atau petugas yang boleh menambah update' },
-              })
+              return status(403, forbiddenResponse(request, 'Hanya Admin Jurusan atau petugas yang boleh menambah update'))
             }
           })
           .post(
@@ -623,7 +614,7 @@ export function createComplaintRoutes(service: ComplaintService) {
       // keterbacaan detail laporan.
       .guard({ schema: 'merge' }, (app) =>
         app
-          .onBeforeHandle(({ activeRole, status }) => {
+          .onBeforeHandle(({ activeRole, status, request }) => {
             const allowed: Role[] = [
               'mahasiswa',
               'dosen',
@@ -633,9 +624,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               'super_admin',
             ]
             if (!allowed.includes(activeRole)) {
-              return status(403, {
-                error: { code: 'FORBIDDEN', message: 'Peran ini tidak boleh mengunduh lampiran laporan' },
-              })
+              return status(403, forbiddenResponse(request, 'Peran ini tidak boleh mengunduh lampiran laporan'))
             }
           })
           .get(

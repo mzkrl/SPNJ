@@ -41,6 +41,7 @@
 //   didokumentasikan di sini supaya wiring tidak kaget.
 
 import { Elysia, t } from 'elysia'
+import { forbiddenResponse } from '../../lib/error-responses'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { elearningService } from './service'
@@ -418,9 +419,9 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
   // --- Kursus: baca — semua peran e-learning (scope di service) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ELEARNING_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka E-Learning' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh membuka E-Learning'))
         }
       })
       // I01 — GET /api/v1/elearning/kursus?status=&page=&per_page=
@@ -584,9 +585,9 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
   // --- Kursus: tulis konten — dosen / admin ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!DOSEN_ADMIN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya dosen dan Admin Jurusan yang boleh mengelola kursus' } })
+          return status(403, forbiddenResponse(request, 'Hanya dosen dan Admin Jurusan yang boleh mengelola kursus'))
         }
       })
       // I03 — POST /api/v1/elearning/kursus
@@ -696,9 +697,9 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
   // --- Mahasiswa: jawab kuis + kumpulkan lab ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengerjakan kuis dan mengumpulkan lab' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh mengerjakan kuis dan mengumpulkan lab'))
         }
       })
       // I09 — POST /api/v1/elearning/kuis/{id}/jawab

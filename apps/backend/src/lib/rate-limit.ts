@@ -2,12 +2,25 @@
 // security.md A-03/A-04 + B-14). MEKANISME YANG DIPAKAI — DUA LAPIS:
 //   (1) elysia-rate-limit@^5.1.2 (TERPASANG, spike S-4 — lihat test di
 //       rate-limit.test.ts: plugin jalan di Elysia 2.0.0-rc.4, Bun 1.4.4):
-//       limiter per-IP per-jendela untuk endpoint sensitif — in-memory
+//       limiter per-IP per-jendela untuk endpoint login — in-memory
 //       (@alloc/quick-lru, tanpa Redis). Dipakai HANYA sebagai penahan
-//       banjir per-IP; BUKAN sumber kebenaran lockout.
+//       banjir per-IP; BUKAN sumber kebenaran lockout. TER-WIRE sejak
+//       putaran 4 Fase 2: dipasang di dalam `.guard()` grup login SAJA
+//       (core/auth/index.ts) dengan `scoping: 'plugin'` — 'global' DILARANG
+//       di sini: ia bocor ke semua modul (insiden putaran 1: 51 test gagal
+//       429 karena semua request CI berbagi IP 'unknown').
 //   (2) Tabel Postgres `login_throttle` (migrasi 003) — SUMBER KEBENARAN
-//       lockout login + rate limit B-14. Selamat dari restart proses,
-//       konsisten antar percobaan paralel (advisory lock, lihat bawah).
+//       lockout login per-akun (5 gagal -> 15 menit). Selamat dari restart
+//       proses, konsisten antar percobaan paralel (advisory lock, lihat bawah).
+//   B-14 (presensi 30/menit, registrasi event 10/menit, verifikasi
+//   sertifikat 60/menit/IP, buat laporan 20/menit): DITEGAKKAN oleh
+//   `takeFromWindow` in-memory di modul event (E09 + guard publik) —
+//   BUKAN oleh checkWindowLimit/checkSensitiveLimit di file ini. Kedua
+//   fungsi itu adalah utilitas DB-backed yang TERUJI (rate-limit.test.ts)
+//   tapi SENGAJA TIDAK di-wire ke route H-1: rutenya sudah tertahan
+//   in-memory, dan satu upsert DB per request di jalur publik/panas
+//   menambah mode gagal (DB down -> 500) tanpa menambah perlindungan.
+//   Bila suatu saat di-wire, hapus paragraf ini + catat rutenya.
 //   Fallback manual onBeforeHandle + tabel Postgres (±40 baris) TIDAK
 //   diperlukan — 5.1.2 lolos spike. Bila 5.1.2 bermasalah di VPS, hapus
 //   pemakaian createLoginIpLimiter() dan pakai checkWindowLimit() di
@@ -143,13 +156,16 @@ export interface RateLimitResult {
  * mentah tetap tercatat status aslinya di metrik/log karena requestContext
  * (core/logger.ts) membaca `responseValue` dulu — jangan mengandalkan
  * `set.status` untuk jalur ini.
+ * (Putaran 4) `requestId` opsional — bila diisi, `request_id` disertakan
+ * top-level (observabilitas §2.3.2), bukan di dalam `error`.
  */
-export function rateLimitedResponse(retryAfterSec: number): Response {
+export function rateLimitedResponse(retryAfterSec: number, requestId?: string): Response {
   const body = JSON.stringify({
     error: {
       code: 'RATE_LIMITED',
       message: 'Terlalu banyak percobaan. Coba lagi sebentar lagi.',
     },
+    ...(requestId ? { request_id: requestId } : {}),
   })
   return new Response(body, {
     status: 429,
@@ -363,8 +379,10 @@ export async function checkSensitiveLimit(
 
 // ---------------------------------------------------------------------------
 // Plugin elysia-rate-limit@^5.1.2 — penahan banjir per-IP (lapis 1).
-// Dipakai KHUSUS di grup auth (login), BUKAN global — pasang di route login:
-//   const auth = new Elysia().use(createLoginIpLimiter()).post('/auth/login', ...)
+// Dipakai KHUSUS di grup login (core/auth/index.ts), BUKAN global —
+// dipasang DI DALAM `.guard()` grup login: `.guard({ schema: 'merge' },
+// (app) => app.use(createLoginIpLimiter()).post('/login', ...))`.
+// JANGAN `.use()` di level app/plugin auth: hook-nya bocor ke route lain.
 // Catatan perilaku 5.1.2 (dicek dari dist/index.mjs):
 // - generator DEFAULT memakai server.requestIP() -> IP Caddy (semua user
 //   berbagi satu limit). Generator custom di bawah membaca CF-Connecting-IP
@@ -386,7 +404,11 @@ export function createLoginIpLimiter(opts?: { max?: number; durationMs?: number 
   return rateLimit({
     max,
     duration,
-    scoping: 'global',
+    // scoping 'plugin' — WAJIB, bukan 'global': 'global' mendaftarkan hook
+    // limiter ke SELURUH aplikasi (insiden putaran 1: semua modul ikut 429).
+    // 'plugin' membatasi hook ke instance tempat plugin ini dipasang — yaitu
+    // guard grup login di core/auth/index.ts — jadi route lain tidak kena.
+    scoping: 'plugin',
     countFailedRequest: true,
     headers: true,
     generator: (request) => getClientIp(request as unknown as Request),

@@ -50,6 +50,7 @@
 //   created_at/updated_at string ISO, nilai_angka number).
 
 import { Elysia, t } from 'elysia'
+import { forbiddenResponse } from '../../lib/error-responses'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { academiaService } from './service'
@@ -364,9 +365,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   // --- Presensi: catat (dosen/admin + mahasiswa check-in diri sendiri) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!AKADEMIA_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh mencatat presensi' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh mencatat presensi'))
         }
       })
       // G01 — POST /api/v1/akademia/presensi
@@ -395,9 +396,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   // --- Presensi: rekap satu sesi (dosen/admin) + riwayat saya (mahasiswa) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!DOSEN_ADMIN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya dosen dan admin yang boleh melihat rekap presensi sesi' } })
+          return status(403, forbiddenResponse(request, 'Hanya dosen dan admin yang boleh melihat rekap presensi sesi'))
         }
       })
       // G02 — GET /api/v1/akademia/presensi?class_session_id=
@@ -424,9 +425,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh melihat riwayat presensinya' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh melihat riwayat presensinya'))
         }
       })
       // G03 — GET /api/v1/akademia/presensi/saya
@@ -445,9 +446,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   // --- Nilai: daftar saya + input/ubah (dosen/admin) + rekap kelas ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh melihat nilainya' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh melihat nilainya'))
         }
       })
       // G04 — GET /api/v1/akademia/nilai/saya
@@ -475,9 +476,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!DOSEN_ADMIN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya dosen dan admin yang boleh menginput nilai' } })
+          return status(403, forbiddenResponse(request, 'Hanya dosen dan admin yang boleh menginput nilai'))
         }
       })
       // G05 — POST /api/v1/akademia/nilai (upsert: baru 201, ubah 200)
@@ -528,9 +529,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   // --- EDOM: isi (mahasiswa), daftar saya, agregat dosen ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengisi EDOM' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh mengisi EDOM'))
         }
       })
       // G08 — POST /api/v1/akademia/edom
@@ -581,9 +582,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!DOSEN_ADMIN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya dosen yang bersangkutan dan admin yang boleh melihat agregat EDOM' } })
+          return status(403, forbiddenResponse(request, 'Hanya dosen yang bersangkutan dan admin yang boleh melihat agregat EDOM'))
         }
       })
       // G10 — GET /api/v1/akademia/edom/dosen/{dosen_id}?semester=
@@ -610,9 +611,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   // --- Wisuda: daftar (mahasiswa), saya, daftar admin, putuskan (admin) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mendaftar wisuda' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh mendaftar wisuda'))
         }
       })
       // G11 — POST /api/v1/akademia/wisuda/daftar
@@ -653,9 +654,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_AKADEMIA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh melihat daftar pendaftar wisuda' } })
+          return status(403, forbiddenResponse(request, 'Hanya admin yang boleh melihat daftar pendaftar wisuda'))
         }
       })
       // G13 — GET /api/v1/akademia/wisuda?status=
@@ -681,9 +682,9 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
   )
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_AKADEMIA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh memutuskan pendaftaran wisuda' } })
+          return status(403, forbiddenResponse(request, 'Hanya admin yang boleh memutuskan pendaftaran wisuda'))
         }
       })
       // G14 — PATCH /api/v1/akademia/wisuda/{id}

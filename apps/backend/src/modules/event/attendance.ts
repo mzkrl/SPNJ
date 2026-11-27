@@ -23,6 +23,7 @@ import {
   ErrorResponse,
   Presensi,
 } from '../../lib/response-schemas'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
 
 /** Kode manual 6 karakter, tanpa huruf ambigu 0/O/1/I/L (panduan §2i butir 7). */
 const KODE_MANUAL_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/
@@ -35,17 +36,36 @@ interface RateWindow {
 
 const rateWindows = new Map<string, RateWindow>()
 
-function takeFromWindow(
+/**
+ * Batas keras entri jendela (temuan putaran 4): tanpa ini Map tumbuh tak
+ * terbatas bila banyak kunci berbeda datang (satu entri per IP/user).
+ * Saat penuh, entri TERLAMA di-evict dulu (Map menjaga urutan sisip) —
+ * kunci lama itu hampir selalu sudah kedaluwarsa.
+ */
+export const RATE_WINDOW_MAX_ENTRIES = 5000
+
+/** Jumlah entri jendela saat ini — hanya untuk test. */
+export function rateWindowEntryCount(): number {
+  return rateWindows.size
+}
+
+/** Diekspor hanya untuk test (cap entri — lihat RATE_WINDOW_MAX_ENTRIES). */
+export function takeFromWindow(
   key: string,
   limit: number,
   windowMs: number,
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
-  if (rateWindows.size > 5000) {
+  if (rateWindows.size > RATE_WINDOW_MAX_ENTRIES) {
     for (const [k, w] of rateWindows) if (now >= w.resetAt) rateWindows.delete(k)
   }
   const w = rateWindows.get(key)
   if (!w || now >= w.resetAt) {
+    while (rateWindows.size >= RATE_WINDOW_MAX_ENTRIES) {
+      const oldest = rateWindows.keys().next().value
+      if (oldest === undefined) break
+      rateWindows.delete(oldest)
+    }
     rateWindows.set(key, { count: 1, resetAt: now + windowMs })
     return { allowed: true, retryAfterSec: 0 }
   }
@@ -102,13 +122,7 @@ export const attendanceCheckinRoutes = new Elysia({ name: 'attendance-checkin' }
         const check = takeFromWindow(`checkin:${u?.id ?? clientIp(request)}`, 30, 60_000)
         if (!check.allowed) {
           set.headers['retry-after'] = String(check.retryAfterSec)
-          return status(429, {
-            error: {
-              code: 'RATE_LIMITED',
-              message: 'Terlalu banyak check-in, coba lagi sebentar.',
-              request_id: requestIdOf(request),
-            },
-          })
+          return status(429, rateLimitedResponseBody(request, 'Terlalu banyak check-in, coba lagi sebentar.'))
         }
       },
       detail: { summary: 'Check-in QR / kode manual (tanpa event id)', tags: ['Event'] },

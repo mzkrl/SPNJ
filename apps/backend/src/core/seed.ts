@@ -18,6 +18,7 @@ import { timingSafeEqual, createHash } from 'node:crypto'
 import { getSql } from './db'
 import { env } from '../env'
 import { writeAudit } from './audit'
+import { conflictResponse } from '../lib/error-responses'
 
 const sha = (s: string) => createHash('sha256').update(s).digest()
 
@@ -26,6 +27,28 @@ const EXPECTED = sha(env.seedResetApiKey)
 
 // Daftar TETAP tabel bisnis yang di-reset — audit_log TIDAK termasuk.
 // (Sesuaikan dengan database-schema.sql saat Sprint 1.)
+//
+// KETERBATASAN RESET (temuan putaran 4, Fase 2 — KEPUTUSAN KOORDINATOR,
+// didokumentasikan di sini supaya tidak ada yang mengira reset = demo utuh):
+//  - Reset ini HANYA TRUNCATE — TIDAK me-re-seed. runSeed(tx) penuh SENGAJA
+//    TIDAK diimplementasikan H-1 (terlalu besar + berisiko merusak demo).
+//  - RESET_TABLES SENGAJA TIDAK diperluas ke tabel Fase 1 (api_keys,
+//    beasiswa, pengajuan_beasiswa, surat_keterangan, dokumen, buku,
+//    peminjaman_buku, usulan_buku, kursus, materi_kursus, kuis, soal_kuis,
+//    percobaan_kuis, lab, pengumpulan_lab, karya_ilmiah, presensi, nilai,
+//    edom, wisuda, fasilitas, kelas, mata_kuliah, mahasiswa, dosen):
+//    sebagian tabel itu adalah DATA ACUAN / ISI SEED demo (mahasiswa,
+//    dosen, mata_kuliah, kelas, fasilitas, kursus, materi_kursus, kuis,
+//    buku) — me-truncate tanpa re-seed justru MERUSAK demo (profil
+//    mahasiswa penopang login ikut hilang). Menambah hanya tabel
+//    transaksionalnya akan memberi kesan reset lengkap yang palsu.
+//    Jadi: setelah reset, data Fase 1 dari sebelum reset TETAP ADA, dan
+//    data demo inti TIDAK kembali — reset hanya mengosongkan tabel di
+//    bawah. Pemakaian yang benar saat demo: reset -> seed ulang manual
+//    lewat seed.sh / migrasi (lihat scripts/).
+//  - Endpoint ini NONAKTIF secara default di produksi: env.allowSeedReset
+//    = (ALLOW_SEED_RESET === '1'), dan .env produksi memakainya '0' —
+//    tanpa flag itu + X-Api-Key yang sah, endpoint menjawab 404.
 const RESET_TABLES = [
   'presensi_event',
   'registrasi_event',
@@ -77,13 +100,14 @@ export const seedAdmin = new Elysia({ name: 'seed-admin', prefix: '/api/v1/admin
         }
       },
     },
-    async ({ status }) =>
+    async ({ status, request }) =>
       getSql().begin(async (tx) => {
         const [{ ok }] = (await tx`SELECT pg_try_advisory_xact_lock(42) AS ok`) as Array<{ ok: boolean }>
-        if (!ok) return status(409, { error: { code: 'CONFLICT_DETECTED', message: 'Reset sedang berjalan' } })
+        if (!ok) return status(409, conflictResponse(request, 'Reset sedang berjalan'))
         // TRUNCATE daftar tetap — audit_log TIDAK disentuh.
+        // TIDAK ada re-seed di sini (lihat KETERBATASAN RESET di atas):
+        // reset = kosongkan saja; data demo TIDAK kembali otomatis.
         await tx.unsafe(`TRUNCATE ${RESET_TABLES.join(', ')} RESTART IDENTITY CASCADE`)
-        // TODO(Sprint 1): jalankan runSeed(tx) — isi data demo dari db/seed.sql.
         await writeAudit(tx as never, {
           actorId: null,
           actorName: 'system',

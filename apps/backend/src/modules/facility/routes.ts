@@ -108,6 +108,7 @@ import {
   PagedEnvelope,
   Peminjaman,
 } from '../../lib/response-schemas'
+import { forbiddenResponse } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (diasumsikan — mirror OpenAPI §3 components)
@@ -343,9 +344,9 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
   // --- B01/B02/B03 — semua peran login (UC-15) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ALL_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka katalog fasilitas' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh membuka katalog fasilitas'))
         }
       })
       // B01 — GET /api/v1/fasilitas?jenis=&gedung=&status=&page=&per_page=
@@ -413,9 +414,9 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
   // --- B04/B06 — mahasiswa (miliknya), pengelola (fasilitasnya), admin jurusan (UC-21) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PEMINJAMAN_READERS.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh melihat daftar peminjaman' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh melihat daftar peminjaman'))
         }
       })
       // B04 — GET /api/v1/peminjaman?status=&fasilitas_id=&tanggal=&peminjam_id=&page=&per_page=
@@ -466,9 +467,9 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
   // --- B05 — ajukan peminjaman, mahasiswa SAJA (UC-16). Idempotency-Key dianjurkan. ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (activeRole !== 'mahasiswa') {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengajukan peminjaman' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa yang boleh mengajukan peminjaman'))
         }
       })
       .post(
@@ -501,9 +502,9 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
   // --- B07/B08/B09/B11 — pengelola fasilitasnya (UC-18, UC-20, UC-19) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PENGELOLA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Pengelola Fasilitas yang boleh memproses peminjaman ini' } })
+          return status(403, forbiddenResponse(request, 'Hanya Pengelola Fasilitas yang boleh memproses peminjaman ini'))
         }
       })
       // B07 — PATCH /api/v1/peminjaman/{id}/keputusan
@@ -585,9 +586,9 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
   // --- B10 — batalkan peminjaman, peminjam SAJA (UC-17) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PEMINJAM.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya peminjam yang boleh membatalkan peminjaman ini' } })
+          return status(403, forbiddenResponse(request, 'Hanya peminjam yang boleh membatalkan peminjaman ini'))
         }
       })
       .patch(
@@ -612,9 +613,9 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
   // --- B12 — riwayat pemakaian fasilitas (UC-21) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!RIWAYAT_READERS.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh melihat riwayat fasilitas ini' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh melihat riwayat fasilitas ini'))
         }
       })
       .get(

@@ -17,6 +17,7 @@ import { getSql, pingDb } from './db'
 import { env } from '../env'
 import { auth } from './auth'
 import { lastErrors } from './logger'
+import { notFoundResponse } from '../lib/error-responses'
 import { getMetricsSnapshot, readDiskFreePct, setDbPoolStats, setDiskFreePct } from './metrics'
 import {
   ErrorResponse,
@@ -147,11 +148,11 @@ export const health = new Elysia({ name: 'health' })
       headers: t.Object({ 'x-status-key': t.Optional(t.String()) }),
       response: { 200: StatusResponse, 404: ErrorResponse },
     },
-    ({ headers, status }) => {
+    ({ headers, status, request }) => {
       const key = headers['x-status-key']
       const expected = sha(env.statusKey)
       if (!env.statusKey || !key || !timingSafeEqual(sha(key), expected)) {
-        return status(404, { error: { code: 'NOT_FOUND', message: 'Tidak ditemukan' } })
+        return status(404, notFoundResponse(request, 'Tidak ditemukan'))
       }
       const rssMB = Math.round(process.memoryUsage().rss / 1024 / 1024)
       return {

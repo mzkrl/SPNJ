@@ -31,6 +31,7 @@
 //   disetujui→dipublikasikan; selain itu 422 INVALID_TRANSITION.
 
 import { Elysia, t } from 'elysia'
+import { forbiddenResponse } from '../../lib/error-responses'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { repositoryService } from './service'
@@ -190,9 +191,9 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
   // --- Katalog karya — semua peran repository (scope di service) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!REPOSITORY_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka katalog karya ilmiah' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh membuka katalog karya ilmiah'))
         }
       })
       // H01 — GET /api/v1/repository/karya?q=&jenis=&prodi=&tahun=&status=&page=&per_page=
@@ -257,9 +258,9 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
   // --- Unggah karya — mahasiswa / dosen ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PENULIS.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa dan dosen yang boleh mengunggah karya ilmiah' } })
+          return status(403, forbiddenResponse(request, 'Hanya mahasiswa dan dosen yang boleh mengunggah karya ilmiah'))
         }
       })
       // H04 — POST /api/v1/repository/karya (multipart: metadata + file PDF)
@@ -292,9 +293,9 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
   // --- Unduh karya — semua peran repository (scope + file dicek service) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!REPOSITORY_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh mengunduh karya ilmiah' } })
+          return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh mengunduh karya ilmiah'))
         }
       })
       // H05 — GET /api/v1/repository/karya/{id}/unduh
@@ -315,9 +316,9 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
   // --- Kurasi karya — admin jurusan / super_admin ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!KURATOR.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan yang boleh mengkurasi karya ilmiah' } })
+          return status(403, forbiddenResponse(request, 'Hanya Admin Jurusan yang boleh mengkurasi karya ilmiah'))
         }
       })
       // H06 — PATCH /api/v1/repository/karya/{id}/kurasi

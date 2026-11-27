@@ -44,6 +44,7 @@
 import { Elysia } from 'elysia'
 import { auth, type Role } from './auth'
 import { forbidden, notFound } from '../errors'
+import { forbiddenResponse } from '../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // Peran (7 peran — sama dengan `Role` di core/auth.ts + CHECK sessions)
@@ -169,6 +170,7 @@ export function markGuard<T extends (...args: never[]) => unknown>(fn: T, perm: 
 type GuardCtx = {
   activeRole: Role
   status: (code: number, body: unknown) => unknown
+  request: Request
 }
 
 /**
@@ -180,11 +182,9 @@ type GuardCtx = {
 export function requirePerm(perm: Perm): {
   beforeHandle: (ctx: GuardCtx) => unknown
 } {
-  const guard = ({ activeRole, status }: GuardCtx) => {
+  const guard = ({ activeRole, status, request }: GuardCtx) => {
     if (!hasPerm(activeRole, perm)) {
-      return status(403, {
-        error: { code: 'FORBIDDEN', message: `Tidak punya izin: ${perm}` },
-      })
+      return status(403, forbiddenResponse(request, `Tidak punya izin: ${perm}`))
     }
   }
   return { beforeHandle: markGuard(guard, perm) }

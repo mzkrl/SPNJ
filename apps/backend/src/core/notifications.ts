@@ -38,6 +38,7 @@ import {
   NotificationRow,
   PagedEnvelope,
 } from '../lib/response-schemas'
+import { notFoundResponse } from '../lib/error-responses'
 
 /** Bentuk transaksi pemanggil — sama seperti `Tx` di core/audit.ts. */
 export type Tx = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>
@@ -789,8 +790,8 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
       params: t.Object({ id: t.String() }),
       response: { 200: DataEnvelope(NotificationRow), 404: ErrorResponse },
     },
-    async ({ params, user, status }) => {
-      if (!UUID_RE.test(params.id)) return status(404, { error: { code: 'NOT_FOUND', message: 'Notifikasi tidak ditemukan' } })
+    async ({ params, user, status, request }) => {
+      if (!UUID_RE.test(params.id)) return status(404, notFoundResponse(request, 'Notifikasi'))
       const sql = getSql()
       const rows = (await sql`
         UPDATE notifikasi SET sudah_dibaca = TRUE, dibaca_at = now(), updated_at = now()
@@ -798,7 +799,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
         RETURNING id, judul, isi, tipe, referensi_modul, referensi_id, sudah_dibaca, dibaca_at, created_at`) as Array<
         Record<string, unknown>
       >
-      if (!rows[0]) return status(404, { error: { code: 'NOT_FOUND', message: 'Notifikasi tidak ditemukan' } })
+      if (!rows[0]) return status(404, notFoundResponse(request, 'Notifikasi'))
       return { data: toNotificationRow(rows[0]) }
     },
   )

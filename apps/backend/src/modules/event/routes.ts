@@ -113,6 +113,7 @@ import {
   RegistrasiDibuat,
   Sertifikat,
 } from '../../lib/response-schemas'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
 import * as eventService from './service'
 import type {
   Actor,
@@ -180,17 +181,36 @@ interface RateWindow {
 
 const rateWindows = new Map<string, RateWindow>()
 
-function takeFromWindow(
+/**
+ * Batas keras entri jendela (temuan putaran 4): tanpa ini Map tumbuh tak
+ * terbatas bila banyak kunci berbeda datang (satu entri per IP/user).
+ * Saat penuh, entri TERLAMA di-evict dulu (Map menjaga urutan sisip) —
+ * kunci lama itu hampir selalu sudah kedaluwarsa.
+ */
+export const RATE_WINDOW_MAX_ENTRIES = 5000
+
+/** Jumlah entri jendela saat ini — hanya untuk test. */
+export function rateWindowEntryCount(): number {
+  return rateWindows.size
+}
+
+/** Diekspor hanya untuk test (cap entri — lihat RATE_WINDOW_MAX_ENTRIES). */
+export function takeFromWindow(
   key: string,
   limit: number,
   windowMs: number,
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
-  if (rateWindows.size > 5000) {
+  if (rateWindows.size > RATE_WINDOW_MAX_ENTRIES) {
     for (const [k, w] of rateWindows) if (now >= w.resetAt) rateWindows.delete(k)
   }
   const w = rateWindows.get(key)
   if (!w || now >= w.resetAt) {
+    while (rateWindows.size >= RATE_WINDOW_MAX_ENTRIES) {
+      const oldest = rateWindows.keys().next().value
+      if (oldest === undefined) break
+      rateWindows.delete(oldest)
+    }
     rateWindows.set(key, { count: 1, resetAt: now + windowMs })
     return { allowed: true, retryAfterSec: 0 }
   }
@@ -653,13 +673,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
             const check = takeFromWindow(`presensi:${u?.id ?? clientIp(request)}`, 30, 60_000)
             if (!check.allowed) {
               set.headers['retry-after'] = String(check.retryAfterSec)
-              return status(429, {
-                error: {
-                  code: 'RATE_LIMITED',
-                  message: 'Terlalu banyak presensi, coba lagi sebentar.',
-                  request_id: requestIdOf(request),
-                },
-              })
+              return status(429, rateLimitedResponseBody(request, 'Terlalu banyak presensi, coba lagi sebentar.'))
             }
           },
           detail: { summary: 'Presensi QR / kode manual', tags: ['Event'] },
@@ -860,13 +874,7 @@ export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/ap
         const check = takeFromWindow(`publik:${clientIp(request)}`, 60, 60_000)
         if (!check.allowed) {
           set.headers['retry-after'] = String(check.retryAfterSec)
-          return status(429, {
-            error: {
-              code: 'RATE_LIMITED',
-              message: 'Terlalu banyak permintaan, coba lagi sebentar.',
-              request_id: requestIdOf(request),
-            },
-          })
+          return status(429, rateLimitedResponseBody(request, 'Terlalu banyak permintaan, coba lagi sebentar.'))
         }
       },
     },
