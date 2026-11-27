@@ -67,7 +67,16 @@ INSERT INTO anggota_organisasi (id, organisasi_id, mahasiswa_id, jabatan, period
 ON CONFLICT DO NOTHING;
 
 INSERT INTO mata_kuliah (id, kode, nama, sks, semester, prodi) VALUES
-  ('88888888-8888-4888-8888-888888888888', 'TI101', 'Pemrograman Web', 3, 1, 'Teknik Informatika')
+  ('88888888-8888-4888-8888-888888888888', 'TI101', 'Pemrograman Web', 3, 1, 'Teknik Informatika'),
+  -- 7 mata kuliah CCIT 1 A semester 2026/2027-Ganjil (ditambah 27 Nov 2026,
+  -- W2): semua 3 SKS supaya IPK demo tetap 3,63 (IPK tertimbang SKS).
+  ('b5010000-0000-4000-8000-000000000001', 'TI102', 'Algoritma & Pemrograman', 3, 1, 'Teknik Informatika'),
+  ('b5020000-0000-4000-8000-000000000002', 'TI103', 'Pancasila', 3, 1, 'Teknik Informatika'),
+  ('b5030000-0000-4000-8000-000000000003', 'TI104', 'Bahasa Inggris untuk TIK', 3, 1, 'Teknik Informatika'),
+  ('b5040000-0000-4000-8000-000000000004', 'TI105', 'Pendidikan Agama', 3, 1, 'Teknik Informatika'),
+  ('b5050000-0000-4000-8000-000000000005', 'TI106', 'Matematika Diskrit', 3, 1, 'Teknik Informatika'),
+  ('b5060000-0000-4000-8000-000000000006', 'TI107', 'Organisasi & Arsitektur Komputer', 3, 1, 'Teknik Informatika'),
+  ('b5070000-0000-4000-8000-000000000007', 'TI108', 'Sistem Operasi', 3, 1, 'Teknik Informatika')
 ON CONFLICT DO NOTHING;
 
 -- Jadwal kuliah (pola mingguan) + materialisasi 2 pertemuan bertanggal.
@@ -166,12 +175,13 @@ COMMIT;
 --     sama (jadwal 12121212..., Senin 08.00-10.00: 2026-11-16, 2026-11-23,
 --     2026-12-14) TANPA room_reservations (sesi tambahan tidak butuh
 --     reservasi ruangan untuk presensi). Mata kuliah TIDAK dibuat baru.
---  2. NILAI DISEBAR KE 6 SEMESTER. Seed utama hanya punya 1 mata_kuliah
---     (TI101) dan nilai punya UNIQUE (mahasiswa_id, mata_kuliah_id,
---     semester) — 6 nilai untuk matkul yang sama di semester yang sama
---     TIDAK MUNGKIN. Keenam nilai memakai semester berbeda, salah satunya
---     '2025/2026-genap' (semester kontrak). IPK kumulatif demo:
---     (3.50+3.75+3.00+4.00+4.00+3.50)/6 = 3.625 -> 3.63 (SKS TI101 = 3).
+--  2. NILAI DISEBAR KE 6 SEMESTER DAN 6 MATA KULIAH BERBEDA (diperbaiki
+--     27 Nov 2026, W2). Seed utama kini punya 8 mata_kuliah (TI101 + 7
+--     matkul CCIT 1 A: TI102–TI108, semua 3 SKS) dan nilai punya UNIQUE
+--     (mahasiswa_id, mata_kuliah_id, semester) — 6 nilai memakai matkul
+--     berbeda, satu per semester. IPK kumulatif demo tetap:
+--     (3.50+3.75+3.00+4.00+4.00+3.50)/6 = 3.625 -> 3.63 (semua SKS = 3,
+--     total 18 SKS).
 --  3. `semester` di sini memakai format '2025/2026-genap' (15 karakter) —
 --     cocok dengan migrasi 006 (VARCHAR(20)).
 
@@ -193,14 +203,15 @@ INSERT INTO presensi (id, class_session_id, mahasiswa_id, status, dicatat_oleh, 
   ('a2020000-0000-4000-8000-000000000005', 'a2010000-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', 'izin', '33333333-3333-4333-8333-333333333333', 'Izin keperluan keluarga', '2026-12-14 07:50:00+07')
 ON CONFLICT (id) DO NOTHING;
 
--- 6 nilai demo mahasiswa (TI101, sks 3) — huruf A s.d. B.
+-- 6 nilai demo mahasiswa — satu per mata kuliah (TI102–TI107), satu per
+-- semester, huruf A s.d. B. TI108 Sistem Operasi belum ada nilainya.
 INSERT INTO nilai (id, mahasiswa_id, mata_kuliah_id, semester, nilai_huruf, nilai_angka, diinput_oleh) VALUES
-  ('a2030000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', '88888888-8888-4888-8888-888888888888', '2024/2025-ganjil', 'B+', 3.50, '33333333-3333-4333-8333-333333333333'),
-  ('a2030000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222', '88888888-8888-4888-8888-888888888888', '2024/2025-genap', 'A-', 3.75, '33333333-3333-4333-8333-333333333333'),
-  ('a2030000-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', '88888888-8888-4888-8888-888888888888', '2025/2026-ganjil', 'B', 3.00, '33333333-3333-4333-8333-333333333333'),
-  ('a2030000-0000-4000-8000-000000000004', '22222222-2222-4222-8222-222222222222', '88888888-8888-4888-8888-888888888888', '2025/2026-genap', 'A', 4.00, '33333333-3333-4333-8333-333333333333'),
-  ('a2030000-0000-4000-8000-000000000005', '22222222-2222-4222-8222-222222222222', '88888888-8888-4888-8888-888888888888', '2026/2027-ganjil', 'A', 4.00, '33333333-3333-4333-8333-333333333333'),
-  ('a2030000-0000-4000-8000-000000000006', '22222222-2222-4222-8222-222222222222', '88888888-8888-4888-8888-888888888888', '2026/2027-genap', 'B+', 3.50, '33333333-3333-4333-8333-333333333333')
+  ('a2030000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'b5010000-0000-4000-8000-000000000001', '2024/2025-ganjil', 'B+', 3.50, '33333333-3333-4333-8333-333333333333'),
+  ('a2030000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222', 'b5020000-0000-4000-8000-000000000002', '2024/2025-genap', 'A-', 3.75, '33333333-3333-4333-8333-333333333333'),
+  ('a2030000-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', 'b5030000-0000-4000-8000-000000000003', '2025/2026-ganjil', 'B', 3.00, '33333333-3333-4333-8333-333333333333'),
+  ('a2030000-0000-4000-8000-000000000004', '22222222-2222-4222-8222-222222222222', 'b5040000-0000-4000-8000-000000000004', '2025/2026-genap', 'A', 4.00, '33333333-3333-4333-8333-333333333333'),
+  ('a2030000-0000-4000-8000-000000000005', '22222222-2222-4222-8222-222222222222', 'b5050000-0000-4000-8000-000000000005', '2026/2027-ganjil', 'A', 4.00, '33333333-3333-4333-8333-333333333333'),
+  ('a2030000-0000-4000-8000-000000000006', '22222222-2222-4222-8222-222222222222', 'b5060000-0000-4000-8000-000000000006', '2026/2027-genap', 'B+', 3.50, '33333333-3333-4333-8333-333333333333')
 ON CONFLICT (id) DO NOTHING;
 
 -- 1 EDOM terisi (demo mahasiswa -> demo dosen, TI101, 2025/2026-genap).
@@ -249,16 +260,20 @@ ON CONFLICT (id) DO NOTHING;
 -- Idempotent (ON CONFLICT (id) DO NOTHING) supaya aman dijalankan ulang.
 --
 -- Dosen = demo dosen (33333333-...), mahasiswa = demo mahasiswa (22222222-...),
--- mata kuliah = TI101 Pemrograman Web (88888888-...) — UUID yang sama
+-- mata kuliah = TI102 Algoritma & Pemrograman (b5010000-...) — diubah
+-- 27 Nov 2026, W2 (sebelumnya TI101 Pemrograman Web). UUID yang sama
 -- dengan db/seed.sql.
--- 1 kursus 'TI-Pemrograman Web-TI-1A 2026/2027-Ganjil' (aktif) + 3 materi + 1 kuis
--- 'Kuis 1: Dasar HTML' (dibuka, 5 soal) + 1 percobaan selesai demo
--- mahasiswa nilai 80 (4 dari 5 benar — soal ke-5 dijawab B, kuncinya A)
--- + 1 lab Python + 1 pengumpulan dinilai 85.
+-- 1 kursus 'TI-Algoritma & Pemrograman-TI-CCIT 1 A 2026/2027-Ganjil' (aktif)
+-- + 3 materi + 1 kuis 'Kuis 1: Dasar HTML' (dibuka, 5 soal) + 1 percobaan
+-- selesai demo mahasiswa nilai 80 (4 dari 5 benar — soal ke-5 dijawab B,
+-- kuncinya A) + 1 lab Python + 1 pengumpulan dinilai 85.
+-- CATATAN: materi/kuis/lab tetap bertema HTML & Python (tidak diubah, W2) —
+-- isinya peninggalan kursus Pemrograman Web lama, judul kursus yang baru
+-- yang mencerminkan mata kuliah pengampunya.
 
--- 1 kursus demo (TI101, dosen demo, aktif).
+-- 1 kursus demo (TI102 Algoritma & Pemrograman, dosen demo, aktif).
 INSERT INTO kursus (id, mata_kuliah_id, judul, deskripsi, dosen_id, status) VALUES
-  ('b4010000-0000-4000-8000-000000000001', '88888888-8888-4888-8888-888888888888', 'TI-Pemrograman Web-TI-1A 2026/2027-Ganjil', 'Kursus Pemrograman Web untuk kelas TI-1A: HTML, CSS, dan dasar JavaScript.', '33333333-3333-4333-8333-333333333333', 'aktif')
+  ('b4010000-0000-4000-8000-000000000001', 'b5010000-0000-4000-8000-000000000001', 'TI-Algoritma & Pemrograman-TI-CCIT 1 A 2026/2027-Ganjil', 'Kursus Algoritma & Pemrograman untuk kelas TI-CCIT 1 A: dasar algoritma, logika pemrograman, dan praktik pemrograman.', '33333333-3333-4333-8333-333333333333', 'aktif')
 ON CONFLICT (id) DO NOTHING;
 
 -- 3 materi kursus (teks, tautan, video).

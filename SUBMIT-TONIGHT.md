@@ -1,10 +1,9 @@
 # SUBMIT TONIGHT — SuperPNJ, Kamis 26 Nov 2026, tenggat 23.59 WIB
 
-> Dibuat 26 Nov 2026 ~18.35 WIB, diperbarui 19.35 WIB. Repo: 40 commit, HEAD `61f2e58`, bersih,
-> remote `https://github.com/mzkrl/SPNJ` sinkron. Harness terakhir
-> **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect).
+> Dibuat 26 Nov 2026 ~18.35 WIB, diperbarui 19.35 WIB. **Update 27 Nov 2026 (W1 — sinkronisasi angka saja, rencana malam submission tidak diubah):** repo 48 commit, HEAD `c693eb7`, remote `https://github.com/mzkrl/SPNJ` sinkron. Harness terakhir
+> **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect — terverifikasi 26 Nov 19.35 WIB, sebelum modul F–I).
 > Stack lokal dicek 19.35 WIB: 6/6 port UP, `/api/v1/health` `{"ok":true}`,
-> web `:4173` 200, OpenAPI live 88/88 operasi dengan response schema. Sisa waktu ±4 jam — urutan di bawah ini
+> web `:4173` 200, OpenAPI live 112 paths. Modul F–I LIVE (F: 11 endpoint perpustakaan, G: 14 endpoint akademia, H: 6 endpoint repository, I: 16 endpoint e-learning; Neon 54 tabel; direktori 10/15/49). Sisa waktu ±4 jam — urutan di bawah ini
 > yang paling kritis duluan.
 
 ## Urutan malam ini (estimasi)
@@ -39,11 +38,11 @@
 - **Tagline:** Satu Portal untuk Semua Urusan Kampus.
 - **Repo:** https://github.com/mzkrl/SPNJ (private — lihat "Repo & juri")
 - **Deskripsi singkat:** Portal kampus terpadu Politeknik Negeri Jakarta:
-  satu login, satu dashboard, lima modul (Akademik, Fasilitas, Pengaduan,
-  Organisasi, Event) berbagi satu database dan satu kalender. Menggantikan
+  satu login, satu dashboard, sembilan modul (Akademik, Fasilitas, Pengaduan,
+  Organisasi, Event, Perpustakaan, Academia, Repository, E-Learning) berbagi satu database dan satu kalender. Menggantikan
   20+ layanan aktif terverifikasi / ±50 subdomain yang selama ini terpisah.
 - **Tech stack:** ElysiaJS 2 + Bun, React + Vite, PostgreSQL 16 + MinIO
-  self-hosted, Drizzle ORM, OpenAPI 3.1 (74 endpoint terkatalog).
+  self-hosted, Drizzle ORM, OpenAPI 3.1 (112 paths live).
 - **Link demo:** `https://app.<domain-demo>` — ISI DOMAIN ASLI SETELAH DEPLOY.
   API: `https://api.<domain-demo>/api/v1/health`
 - **Akun demo (password standar demo, lihat `scripts/seed.sh`):**
@@ -51,7 +50,7 @@
   admin `admin@demo.pnj.ac.id`, panitia `panitia@demo.pnj.ac.id`.
   Akun demo BUKAN akun produksi.
 - **Dokumen pendukung:** `SuperPNJ-Paket-Rumusan.zip` (21 file) di
-  `workspace/hackathon-csfest-2026/` — sudah di-rebuild 10.53 WIB.
+  `workspace/hackathon-csfest-2026/` — sudah di-rebuild 27 Nov 2026 (W1, sinkronisasi v1.4).
 
 ## Repo & juri — keputusan yang harus diambil sebelum submit
 

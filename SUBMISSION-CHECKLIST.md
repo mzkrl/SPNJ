@@ -1,5 +1,7 @@
 # SuperPNJ — Submission Checklist (26 Nov 2026, ~18.35 WIB)
 
+> **Update 27 Nov 2026 (W1 — sinkronisasi angka saja):** submission 26 Nov sudah lewat (di tangan rekan tim); dokumen ini dipertahankan sebagai arsip + acuan final 28 Nov. Keadaan akhir: repo 48 commit, HEAD `c693eb7`; **9 modul LIVE** (A–E + F Perpustakaan 11 endpoint, G Academia 14 endpoint, H Repository 6 endpoint, I E-Learning 16 endpoint); OpenAPI live **112 paths**; Neon **54 tabel**; direktori layanan **10 terintegrasi / 15 sebagian / 49 tautan**; data demo IPK **3,63**, kuis **80**, lab **85**. Harness 872 pass di bawah adalah angka terakhir terverifikasi 26 Nov 19.35 WIB (sebelum modul F–I) — harness ulang belum dijalankan di W1 (stack lokal sedang mati, RAM VM ~97%).
+
 Tenggat penyisihan: **Kamis 26 Nov 2026, 23.59 WIB** (portal
 https://hackathon-csfest26.ritsu.my.id/). Juknis mensyaratkan repo
 GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
@@ -10,14 +12,14 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 | Item | Bukti |
 |---|---|
-| Harness | **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect) — `bash scripts/test-with-fixtures.sh` |
+| Harness | **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect) — `bash scripts/test-with-fixtures.sh` — terakhir terverifikasi 26 Nov 19.35 WIB, sebelum modul F–I |
 | Typecheck backend + frontend | 0 error / 0 error |
 | Build backend + frontend | 0 error (frontend ±4,3 dtk) |
 | Batas modul L1–L6 | `bun run check:boundaries` LOLOS |
 | Spike test E-01–E-08 | SEMUA GATE LOLOS |
 | Endpoint test (curl ke server jalan) | SEMUA CHECK LOLOS (login, 4 modul 200, laporan 200, role salah 403, seed-reset tanpa key 404, booking bentrok 409, check-in 200 lalu duplikat 409) |
-| Backend 5/5 modul | Akademik 99, Fasilitas 17, Pengaduan 96 (service beneran, bukan stub), Organisasi 104, Event 116 |
-| Frontend | 47 halaman, 41 route (termasuk `/notifikasi` baru), 0 placeholder; build berisi `localhost:3000` (bukan placeholder domain) |
+| Backend 9/9 modul | Akademik 99, Fasilitas 17, Pengaduan 96 (service beneran, bukan stub), Organisasi 104, Event 116; **+ F Perpustakaan 11 endpoint (migrasi 005), G Academia 14 endpoint (migrasi 006), H Repository 6 endpoint (migrasi 007), I E-Learning 16 endpoint (migrasi 008)** — live API test: F 12/12 LOLOS, G+H 22 cek LOLOS, I 36 cek LOLOS via api.ajsb.tech |
+| Frontend | 47 halaman, 41 route (termasuk `/notifikasi` baru), 0 placeholder; build berisi `localhost:3000` (bukan placeholder domain); **+ halaman `/library`, `/akademia` (presensi/nilai/transkrip/edom/wisuda), `/repository`, `/elearning` (kursus/kuis/lab), `/layanan` (direktori 10/15/49)** |
 | `/auth/me` | Amplop `{ data: User }` datar — `normalizeMe` jalan (bug lama: bentuk bersarang → me null) |
 | Idempotency | Tabel `idempotency_keys` (migrasi 004) — bertahan restart |
 | Repo siap push | 31 commit lokal, `.git` 1,4 MB, **0 blob `local/bin/minio` di histori**, `git status` bersih, `.gitignore` menutup `.env` / `local/bin/` / `local/minio-data/` / `dist/` / `node_modules/` |

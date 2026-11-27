@@ -185,7 +185,7 @@ export const STATUS_PENGUMPULAN_LABEL: Record<PengumpulanStatus, string> = {
   dinilai: 'Dinilai',
 }
 
-/** Bahasa pemrograman yang didukung lab (VPL sederhana — tanpa eksekusi). */
+/** Bahasa pemrograman yang didukung lab (VPL sederhana — eksekusi client-side untuk JavaScript & Python via CodeRunner.ts; bahasa lain dinilai manual). */
 export const BAHASA_OPTIONS: string[] = ['python', 'java', 'c', 'cpp', 'javascript', 'sql']
 
 export const OPSI_LABEL: Array<OpsiKunci> = ['A', 'B', 'C', 'D']

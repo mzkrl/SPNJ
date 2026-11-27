@@ -4,16 +4,20 @@
 -- Idempotent (ON CONFLICT (id) DO NOTHING) supaya aman dijalankan ulang.
 --
 -- Dosen = demo dosen (33333333-...), mahasiswa = demo mahasiswa (22222222-...),
--- mata kuliah = TI101 Pemrograman Web (88888888-...) — UUID yang sama
+-- mata kuliah = TI102 Algoritma & Pemrograman (b5010000-...) — diubah
+-- 27 Nov 2026, W2 (sebelumnya TI101 Pemrograman Web). UUID yang sama
 -- dengan db/seed.sql.
--- 1 kursus 'TI-Pemrograman Web-TI-1A 2026/2027-Ganjil' (aktif) + 3 materi + 1 kuis
--- 'Kuis 1: Dasar HTML' (dibuka, 5 soal) + 1 percobaan selesai demo
--- mahasiswa nilai 80 (4 dari 5 benar — soal ke-5 dijawab B, kuncinya A)
--- + 1 lab Python + 1 pengumpulan dinilai 85.
+-- 1 kursus 'TI-Algoritma & Pemrograman-TI-CCIT 1 A 2026/2027-Ganjil' (aktif)
+-- + 3 materi + 1 kuis 'Kuis 1: Dasar HTML' (dibuka, 5 soal) + 1 percobaan
+-- selesai demo mahasiswa nilai 80 (4 dari 5 benar — soal ke-5 dijawab B,
+-- kuncinya A) + 1 lab Python + 1 pengumpulan dinilai 85.
+-- CATATAN: materi/kuis/lab tetap bertema HTML & Python (tidak diubah, W2) —
+-- isinya peninggalan kursus Pemrograman Web lama, judul kursus yang baru
+-- yang mencerminkan mata kuliah pengampunya.
 
--- 1 kursus demo (TI101, dosen demo, aktif).
+-- 1 kursus demo (TI102 Algoritma & Pemrograman, dosen demo, aktif).
 INSERT INTO kursus (id, mata_kuliah_id, judul, deskripsi, dosen_id, status) VALUES
-  ('b4010000-0000-4000-8000-000000000001', '88888888-8888-4888-8888-888888888888', 'TI-Pemrograman Web-TI-1A 2026/2027-Ganjil', 'Kursus Pemrograman Web untuk kelas TI-1A: HTML, CSS, dan dasar JavaScript.', '33333333-3333-4333-8333-333333333333', 'aktif')
+  ('b4010000-0000-4000-8000-000000000001', 'b5010000-0000-4000-8000-000000000001', 'TI-Algoritma & Pemrograman-TI-CCIT 1 A 2026/2027-Ganjil', 'Kursus Algoritma & Pemrograman untuk kelas TI-CCIT 1 A: dasar algoritma, logika pemrograman, dan praktik pemrograman.', '33333333-3333-4333-8333-333333333333', 'aktif')
 ON CONFLICT (id) DO NOTHING;
 
 -- 3 materi kursus (teks, tautan, video).

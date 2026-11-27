@@ -2,8 +2,11 @@
 // Mahasiswa: kirim kode (textarea + bahasa harus sama dengan lab), bisa
 // kirim ulang sebelum dinilai. Dosen/admin: melihat semua pengumpulan dan
 // memberi nilai + komentar.
-// BATASAN (sama seperti backend): kode TIDAK dieksekusi otomatis — dosen
-// menilai manual dengan membaca kode. Ini pengganti VPL yang disederhanakan.
+// EKSEKUSI (W3 stretch, 27 Nov 2026): tombol "Jalankan" menjalankan kode DI
+// BROWSER (client-side, bukan server) — JavaScript via Web Worker, Python via
+// Pyodide yang dimuat malas dari CDN (lihat CodeRunner.ts). Bahasa lain
+// (java/c/cpp/sql) tetap TANPA eksekusi otomatis — dosen menilai manual.
+// "Jalankan" hanya untuk mencoba kode; pengumpulan tetap jalur lama.
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -12,6 +15,7 @@ import { useAuth } from '@/lib/auth'
 import { getLab, kumpulkanLab, listPengumpulan, nilaiPengumpulan } from './api'
 import type { Lab, PengumpulanLab } from './types'
 import { BAHASA_OPTIONS, STATUS_PENGUMPULAN_LABEL } from './types'
+import { bahasaBisaDijalankan, jalankanKode, type HasilJalankan } from './CodeRunner'
 
 function errMessage(e: unknown): string {
   return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
@@ -81,6 +85,9 @@ export default function Lab() {
   const [error, setError] = useState('')
   const [pesan, setPesan] = useState('')
   const [sibuk, setSibuk] = useState(false)
+  const [hasil, setHasil] = useState<HasilJalankan | null>(null)
+  const [menjalankan, setMenjalankan] = useState(false)
+  const [statusJalankan, setStatusJalankan] = useState('')
 
   const isDosen = me?.role_aktif === 'dosen' || me?.role_aktif === 'admin_jurusan' || me?.role_aktif === 'super_admin'
 
@@ -123,6 +130,32 @@ export default function Lab() {
     }
   }
 
+  async function jalankan() {
+    if (!kode.trim()) {
+      setPesan('Kode tidak boleh kosong.')
+      return
+    }
+    setHasil(null)
+    setStatusJalankan('')
+    setMenjalankan(true)
+    try {
+      // Menjalankan TIDAK mengubah pengumpulan — hanya mencoba kode di browser.
+      const r = await jalankanKode(bahasa, kode, setStatusJalankan)
+      setHasil(r)
+    } catch (e) {
+      setHasil({
+        status: 'error',
+        stdout: '',
+        stderr: errMessage(e),
+        timedOut: false,
+        durasiMs: 0,
+      })
+    } finally {
+      setMenjalankan(false)
+      setStatusJalankan('')
+    }
+  }
+
   if (!id) return <p className="p-6 text-gray-600">Lab tidak ditemukan.</p>
   if (loading) return <p className="p-6">Memuat lab…</p>
   if (error) return <p className="p-6 text-red-700">{error}</p>
@@ -143,7 +176,9 @@ export default function Lab() {
       </p>
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-        Kode tidak dieksekusi otomatis — dosen menilai manual dengan membaca kode yang kamu kirim.
+        {bahasaBisaDijalankan(lab.bahasa)
+          ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") sebelum dikirim — eksekusi tidak memakai server. Penilaian tetap oleh dosen.'
+          : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
       </p>
 
       {!isDosen ? (
@@ -171,9 +206,53 @@ export default function Lab() {
                 placeholder={`Tulis kode ${lab.bahasa} kamu di sini…`}
               />
               {pesan ? <p className="mt-2 text-sm text-red-700">{pesan}</p> : null}
-              <Button className="mt-3" onClick={kirimKode} disabled={sibuk}>
-                {sibuk ? 'Mengirim…' : milikku.length > 0 ? 'Kirim ulang kode' : 'Kirim kode'}
-              </Button>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button onClick={kirimKode} disabled={sibuk}>
+                  {sibuk ? 'Mengirim…' : milikku.length > 0 ? 'Kirim ulang kode' : 'Kirim kode'}
+                </Button>
+                {bahasaBisaDijalankan(bahasa) ? (
+                  <Button variant="outline" onClick={jalankan} disabled={menjalankan || sibuk}>
+                    {menjalankan ? 'Menjalankan…' : '▶ Jalankan'}
+                  </Button>
+                ) : (
+                  <span className="text-sm text-gray-500">
+                    Eksekusi otomatis hanya untuk JavaScript &amp; Python di demo ini.
+                  </span>
+                )}
+              </div>
+              {statusJalankan ? <p className="mt-2 text-sm text-gray-600">{statusJalankan}</p> : null}
+              {hasil ? (
+                <div className="mt-3 rounded-lg border border-gray-200 bg-white p-4">
+                  <h3 className="font-semibold text-gray-900">
+                    Hasil eksekusi{' '}
+                    <span
+                      className={
+                        hasil.status === 'selesai'
+                          ? 'text-green-700'
+                          : hasil.status === 'timeout'
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                      }
+                    >
+                      ({hasil.status === 'selesai' ? 'berhasil' : hasil.status === 'timeout' ? 'timeout' : 'error'})
+                    </span>{' '}
+                    <span className="text-sm font-normal text-gray-500">· {(hasil.durasiMs / 1000).toFixed(2)} dtk</span>
+                  </h3>
+                  {hasil.stdout ? (
+                    <pre className="mt-2 overflow-x-auto rounded-md bg-gray-900 p-3 font-mono text-xs whitespace-pre-wrap text-gray-100">
+                      {hasil.stdout}
+                    </pre>
+                  ) : null}
+                  {hasil.stderr ? (
+                    <pre className="mt-2 overflow-x-auto rounded-md bg-red-50 p-3 font-mono text-xs whitespace-pre-wrap text-red-800">
+                      {hasil.stderr}
+                    </pre>
+                  ) : null}
+                  {!hasil.stdout && !hasil.stderr ? (
+                    <p className="mt-2 text-sm text-gray-500">(Tidak ada output.)</p>
+                  ) : null}
+                </div>
+              ) : null}
             </>
           )}
           {milikku.length > 0 ? (
