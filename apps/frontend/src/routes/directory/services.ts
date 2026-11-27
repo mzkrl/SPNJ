@@ -31,10 +31,10 @@ export const KATEGORI_LAYANAN = [
 
 export const LAYANAN_PNJ: Layanan[] = [
   // A. Hub, direktori & identitas
-  { id: 'A1', nama: 'Website Utama PNJ', url: 'https://pnj.ac.id/', fungsi: 'Beranda kampus, berita, pengumuman, sitemap ±50 subdomain', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
+  { id: 'A1', nama: 'Website Utama PNJ', url: 'https://pnj.ac.id/', fungsi: 'Beranda kampus, berita, pengumuman, peta situs ±50 sub-domain', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
   { id: 'A2', nama: 'PPID PNJ — Portal Aplikasi', url: 'https://ppid.pnj.ac.id/informasi-publik/rekapitulasi-permohonan-informasi-publik', fungsi: 'Rekap permohonan informasi publik + portal aplikasi per jurusan/unit', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
-  { id: 'A3', nama: 'SSO PNJ', url: 'https://accounts.pnj.ac.id/lang/id', fungsi: 'Login pusat (OAuth 2.0) — dipakai WiFi, e-learning, SPIRIT', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Core' },
-  { id: 'A4', nama: 'Pusat Layanan PNJ (Helpdesk UPATIK)', url: 'https://layanan.pnj.ac.id/', fungsi: 'Tiket bantuan: lupa password, kendala SIM, buka kelas e-learning', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Pengaduan' },
+  { id: 'A3', nama: 'SSO PNJ', url: 'https://accounts.pnj.ac.id/lang/id', fungsi: 'Masuk pusat — dipakai WiFi, e-learning, SPIRIT', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Core' },
+  { id: 'A4', nama: 'Pusat Layanan PNJ (UPATIK)', url: 'https://layanan.pnj.ac.id/', fungsi: 'Tiket bantuan: lupa kata sandi, kendala SIM (Sistem Informasi Manajemen), buka kelas e-learning', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Pengaduan' },
   { id: 'A5', nama: 'Shortlink Resmi PNJ', url: 'https://s.pnj.ac.id/', fungsi: 'Pemendek tautan resmi untuk survei, laporan, dokumen kegiatan', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
   { id: 'A6', nama: 'Email Mahasiswa', url: 'https://accounts.pnj.ac.id/lang/id', fungsi: 'Email resmi @stu.pnj.ac.id / @mhsw.pnj.ac.id', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
   // B. Akademik inti

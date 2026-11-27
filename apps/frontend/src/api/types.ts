@@ -47,11 +47,14 @@ export interface User {
   } | null
 }
 
-/** Hasil verifikasi sertifikat — HANYA nama + event + status (tanpa NIM/email). */
+/** Hasil verifikasi sertifikat — HANYA nama + event + valid (tanpa NIM/email).
+ * Backend GET /api/v1/verify/certificate/:kode TIDAK mengirim field `status`
+ * (hanya nama_peserta, nama_event, valid, kode_verifikasi) — status tampil
+ * diturunkan dari `valid` di Verify.tsx. Field ini opsional untuk toleransi. */
 export interface CertificateVerification {
   nama_peserta: string | null
   nama_event: string | null
-  status: string
+  status?: string
   valid: boolean
 }
 

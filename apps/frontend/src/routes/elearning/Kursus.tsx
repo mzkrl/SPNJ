@@ -144,15 +144,15 @@ function FormMateri({ kursusId, onSelesai }: { kursusId: string; onSelesai: () =
       <select className={inputCls} value={tipe} onChange={(e) => setTipe(e.target.value as MateriTipe)}>
         <option value="teks">Teks</option>
         <option value="tautan">Tautan</option>
-        <option value="file">Berkas (URL)</option>
-        <option value="video">Video (URL)</option>
+        <option value="file">Berkas (tautan)</option>
+        <option value="video">Video (tautan)</option>
       </select>
       <textarea
         className={inputCls}
         rows={3}
         value={isi}
         onChange={(e) => setIsi(e.target.value)}
-        placeholder={tipe === 'teks' ? 'Tulis isi materi…' : 'Tempel URL materi…'}
+        placeholder={tipe === 'teks' ? 'Tulis isi materi…' : 'Tempel tautan materi…'}
       />
       {pesan ? <p className="text-sm text-red-700">{pesan}</p> : null}
       <Button onClick={kirim} disabled={sibuk}>

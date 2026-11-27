@@ -79,7 +79,7 @@ export default function Verify() {
             </div>
             <div>
               <dt className="text-sm text-slate-500">Status</dt>
-              <dd className="text-lg font-medium">{result.status}</dd>
+              <dd className="text-lg font-medium">{result.valid ? 'Valid' : 'Tidak valid'}</dd>
             </div>
           </dl>
         </div>

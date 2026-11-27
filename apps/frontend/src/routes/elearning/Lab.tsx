@@ -144,9 +144,9 @@ function JalankanKode({ kode, bahasa }: { kode: string; bahasa: string }) {
                     : 'text-red-700'
               }
             >
-              ({hasil.status === 'selesai' ? 'berhasil' : hasil.status === 'timeout' ? 'timeout' : 'error'})
+              ({hasil.status === 'selesai' ? 'berhasil' : hasil.status === 'timeout' ? 'waktu habis' : 'gagal'})
             </span>{' '}
-            <span className="text-sm font-normal text-gray-500">· {(hasil.durasiMs / 1000).toFixed(2)} dtk</span>
+            <span className="text-sm font-normal text-gray-500">· {(hasil.durasiMs / 1000).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} detik</span>
           </h3>
           {hasil.stdout ? (
             <pre className="mt-2 overflow-x-auto rounded-md bg-gray-900 p-3 font-mono text-xs whitespace-pre-wrap text-gray-100">

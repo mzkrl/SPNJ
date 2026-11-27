@@ -121,7 +121,7 @@ export function jalankanJavaScript(kode: string, timeoutMs = JS_TIMEOUT_MS): Pro
         hasilAkhir(
           'timeout',
           '',
-          `Eksekusi dihentikan: melewati batas ${timeoutMs / 1000} detik (kemungkinan loop tanpa akhir).`,
+          `Kode dihentikan: melewati batas ${timeoutMs / 1000} detik (kemungkinan loop tanpa akhir).`,
           true,
           Date.now() - mulai,
         ),
@@ -143,7 +143,7 @@ export function jalankanJavaScript(kode: string, timeoutMs = JS_TIMEOUT_MS): Pro
       selesai = true
       clearTimeout(timer)
       bersihkan()
-      resolve(hasilAkhir('error', '', e.message || 'Worker error.', false, Date.now() - mulai))
+      resolve(hasilAkhir('error', '', 'Terjadi kesalahan. Coba lagi.', false, Date.now() - mulai))
     }
   })
 }
@@ -249,7 +249,7 @@ export function pastikanPyodideSiap(onStatus?: (pesan: string) => void): Promise
         clearTimeout(timer)
         hancurkanPyWorker()
         URL.revokeObjectURL(url)
-        reject(new Error(`Gagal memuat Pyodide: ${data.error}`))
+        reject(new Error('Gagal memuat Pyodide. Periksa koneksi internet lalu coba lagi.'))
       } else if (data.tipe === 'selesai') {
         const cb = pyPending.get(data.id)
         if (cb) {
@@ -262,7 +262,7 @@ export function pastikanPyodideSiap(onStatus?: (pesan: string) => void): Promise
       clearTimeout(timer)
       hancurkanPyWorker()
       URL.revokeObjectURL(url)
-      reject(new Error(`Gagal memuat Pyodide: ${e.message || 'Worker error.'}`))
+      reject(new Error('Gagal memuat Pyodide. Periksa koneksi internet lalu coba lagi.'))
     }
     worker.postMessage({ tipe: 'muat' })
   })
@@ -284,7 +284,7 @@ export async function jalankanPython(
     return hasilAkhir('error', '', 'Worker Pyodide tidak tersedia. Coba lagi.', false, 0)
   }
   if (pySibuk) {
-    return hasilAkhir('error', '', 'Masih ada eksekusi Python yang berjalan — tunggu sampai selesai lalu coba lagi.', false, 0)
+    return hasilAkhir('error', '', 'Masih ada kode Python yang berjalan — tunggu sampai selesai lalu coba lagi.', false, 0)
   }
   pySibuk = true
   const mulai = Date.now()
@@ -303,7 +303,7 @@ export async function jalankanPython(
         hasilAkhir(
           'timeout',
           '',
-          `Eksekusi dihentikan: melewati batas ${timeoutMs / 1000} detik (kemungkinan loop tanpa akhir). Pyodide akan dimuat ulang pada eksekusi berikutnya.`,
+          `Kode dihentikan: melewati batas ${timeoutMs / 1000} detik (kemungkinan loop tanpa akhir). Pyodide akan dimuat ulang pada saat dijalankan berikutnya.`,
           true,
           Date.now() - mulai,
         ),
@@ -340,5 +340,5 @@ export async function jalankanKode(
 ): Promise<HasilJalankan> {
   if (bahasa === 'javascript') return jalankanJavaScript(kode)
   if (bahasa === 'python') return jalankanPython(kode, PY_TIMEOUT_MS, onStatus)
-  throw new Error(`Eksekusi otomatis hanya untuk JavaScript & Python di demo ini (bahasa lab: ${bahasa}).`)
+  throw new Error(`Kode hanya dijalankan otomatis untuk JavaScript & Python di demo ini (bahasa lab: ${bahasa}).`)
 }

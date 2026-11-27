@@ -20,9 +20,9 @@ import {
   kembalikan,
   serahTerima,
 } from './api'
-import type { Peminjaman } from './types'
+import type { Peminjaman, PeminjamanStatus } from './types'
 import { formatRentangJam, formatTanggal } from './format'
-import { ErrorAlert, PageShell, StatusBadge, toApiError } from './ui'
+import { ErrorAlert, PageShell, STATUS_LABEL, StatusBadge, toApiError } from './ui'
 import { ROUTES, fasilitasDetail } from '@/lib/routes'
 
 export default function PeminjamanDetail() {
@@ -131,7 +131,7 @@ export default function PeminjamanDetail() {
           <ol className="mt-3 flex flex-col gap-2 border-l-2 border-primary-50 pl-4">
             {riwayat.map((r, i) => (
               <li key={i}>
-                <p className="font-medium">{r.status}</p>
+                <p className="font-medium">{STATUS_LABEL[r.status as PeminjamanStatus] ?? r.status}</p>
                 <p className="text-sm text-slate-600">{r.at}{r.catatan ? ` — ${r.catatan}` : ''}</p>
               </li>
             ))}

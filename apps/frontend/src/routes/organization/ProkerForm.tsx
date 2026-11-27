@@ -8,7 +8,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useAuth } from '@/lib/auth'
+import { useAuth, ROLE_LABELS } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { buatProker, getOrganisasi, listAnggota, unwrapAnggota } from './api'
 import { EmptyState, ErrorBox, LoadingSkeleton } from './helpers'
@@ -119,7 +119,7 @@ export default function ProkerForm() {
         <div className="mt-4">
           <EmptyState>
             Hanya pengurus organisasi ini yang bisa membuat proker. Anda membaca sebagai{' '}
-            {me?.role_aktif ?? 'tamu'}.
+            {me?.role_aktif ? (ROLE_LABELS[me.role_aktif] ?? me.role_aktif) : 'tamu'}.
           </EmptyState>
         </div>
       ) : (

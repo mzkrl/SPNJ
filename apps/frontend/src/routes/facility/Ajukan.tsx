@@ -20,7 +20,7 @@ import {
 } from './api'
 import type { Availability, Fasilitas } from './types'
 import { formatRentangJam, formatTanggal, todayIso } from './format'
-import { AccessDenied, ErrorAlert, PageShell, SlotGrid, toApiError } from './ui'
+import { AccessDenied, ErrorAlert, FASILITAS_STATUS_LABEL, PageShell, SlotGrid, toApiError } from './ui'
 import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
 export default function AjukanPeminjaman() {
@@ -239,7 +239,7 @@ export default function AjukanPeminjaman() {
               {submitting ? 'Mengajukan…' : 'Ajukan peminjaman'}
             </Button>
             {fasilitas.status !== 'tersedia' ? (
-              <p className="text-sm text-amber-700">Fasilitas ini sedang {fasilitas.status} — tidak bisa dipinjam.</p>
+              <p className="text-sm text-amber-700">Fasilitas ini sedang {FASILITAS_STATUS_LABEL[fasilitas.status] ?? 'Status tidak diketahui'} — tidak bisa dipinjam.</p>
             ) : null}
           </form>
 

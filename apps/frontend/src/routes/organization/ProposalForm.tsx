@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useAuth } from '@/lib/auth'
+import { useAuth, ROLE_LABELS } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { ajukanProposal, getProker, putuskanProposal } from './api'
 import {
@@ -295,7 +295,7 @@ export default function ProposalForm() {
               <EmptyState>
                 Proposal ini sedang <strong>{labelProposalStatus(status ?? 'draft', jenis)}</strong>. Keputusan
                 berikutnya ada di {status === 'menunggu_pembimbing' ? 'pembimbing' : labelTahapJurusan(jenis)} —
-                Anda membaca sebagai {role ?? 'tamu'}.
+                Anda membaca sebagai {role ? (ROLE_LABELS[role] ?? role) : 'tamu'}.
               </EmptyState>
             </div>
           ) : null}

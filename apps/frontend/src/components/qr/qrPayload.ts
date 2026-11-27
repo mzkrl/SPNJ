@@ -84,7 +84,7 @@ export function mapCheckinError(error: unknown): MappedCheckinError {
     if (error.status === 401) {
       return {
         kind: 'unauthorized',
-        message: 'Sesi berakhir. Masuk dengan akun demo, lalu kembali ke halaman ini — kode presensi tersimpan.',
+        message: 'Sesi berakhir. Masuk kembali, lalu kembali ke halaman ini — kode presensi tersimpan.',
         requestId: error.requestId,
       }
     }

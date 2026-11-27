@@ -34,7 +34,7 @@ export function isCameraDeniedError(error: unknown): boolean {
  * dari panduan §2i butir 7 / §2l D-12.
  */
 export const CAMERA_DENIED_BANNER =
-  'Kamera tidak bisa dipakai di browser ini. Pakai kamera bawaan HP atau ketik kode 6 huruf di bawah.'
+  'Kamera tidak bisa dipakai di perangkat ini. Pakai kamera bawaan HP atau ketik kode 6 huruf di bawah.'
 
 /** Pesan mode manual untuk failure mode 2 (bukan HTTPS / tanpa mediaDevices). */
 export const MANUAL_ONLY_MESSAGE =

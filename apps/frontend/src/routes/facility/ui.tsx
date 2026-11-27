@@ -6,6 +6,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ROLE_LABELS } from '@/lib/auth'
+import type { Role } from '@superpnj/shared'
 import type { FasilitasStatus, PeminjamanStatus } from './types'
 import { FacilityApiError, fotoSrc } from './api'
 import { formatJam } from './format'
@@ -43,7 +45,7 @@ export function ErrorAlert({ error, onRetry }: { error: FacilityApiError; onRetr
   )
 }
 
-const STATUS_LABEL: Record<PeminjamanStatus, string> = {
+export const STATUS_LABEL: Record<PeminjamanStatus, string> = {
   menunggu: 'Menunggu',
   disetujui: 'Disetujui',
   ditolak: 'Ditolak',
@@ -75,7 +77,7 @@ const FASILITAS_STATUS_CLASS: Record<FasilitasStatus, string> = {
   nonaktif: 'bg-slate-200 text-slate-700',
 }
 
-const FASILITAS_STATUS_LABEL: Record<FasilitasStatus, string> = {
+export const FASILITAS_STATUS_LABEL: Record<FasilitasStatus, string> = {
   tersedia: 'Tersedia',
   maintenance: 'Perawatan',
   nonaktif: 'Nonaktif',
@@ -114,7 +116,7 @@ export function AccessDenied({ peran, halaman }: { peran: string; halaman: strin
   return (
     <main className="mx-auto max-w-2xl px-6 py-12">
       <h1 className="text-2xl font-bold">Halaman ini hanya untuk {halaman}.</h1>
-      <p className="mt-2 text-slate-600">Kamu masuk sebagai {peran}.</p>
+      <p className="mt-2 text-slate-600">Kamu masuk sebagai {ROLE_LABELS[peran as Role] ?? peran}.</p>
       <Link to={ROUTES.fasilitas}>
         <Button className="mt-6">Kembali ke Fasilitas</Button>
       </Link>
