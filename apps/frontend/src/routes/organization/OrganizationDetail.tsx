@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useAuth } from '@/lib/auth'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { getOrganisasi, listAnggota, listProker, tambahAnggota, ubahAnggota, unwrapAnggota } from './api'
 import {
@@ -85,7 +85,7 @@ export default function OrganizationDetail() {
     setFormError(null)
     setNotice(null)
     if (!mahasiswaId.trim() || !jabatan.trim() || !/^\d{4}\/\d{4}$/.test(periode.trim())) {
-      setFormError(new Error('Lengkapi ID mahasiswa, jabatan, dan periode (format 2025/2026).'))
+      setFormError(new Error('Lengkapi nama/NIM mahasiswa, jabatan, dan periode (format 2025/2026).'))
       return
     }
     setSaving(true)
@@ -230,17 +230,17 @@ export default function OrganizationDetail() {
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <div>
                       <label htmlFor="mahasiswa-id" className="mb-1 block text-sm font-medium text-slate-900">
-                        ID mahasiswa *
+                        Mahasiswa (NIM atau nama) *
                       </label>
                       <input
                         id="mahasiswa-id"
                         value={mahasiswaId}
                         onChange={(e) => setMahasiswaId(e.target.value)}
-                        placeholder="ID mahasiswa"
+                        placeholder="mis. 23121000 — Andi Pratama"
                         className="h-11 w-full rounded-lg border border-slate-300 px-3 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700"
                       />
                       <p className="mt-1 text-sm text-slate-500">
-                        Pemilihan mahasiswa belum tersedia di sini — isi ID mahasiswa.
+                        Pemilihan mahasiswa belum tersedia di sini — tulis NIM atau nama mahasiswa.
                       </p>
                     </div>
                     <div>
@@ -275,7 +275,7 @@ export default function OrganizationDetail() {
               ) : (
                 <p className="rounded-lg bg-slate-50 px-4 py-2 text-sm text-slate-600">
                   Hanya pengurus organisasi ini yang bisa mengelola anggota. Anda membaca sebagai{' '}
-                  {me?.role_aktif ?? 'tamu'}.
+                  {me ? ROLE_LABELS[me.role_aktif] : 'Tamu'}.
                 </p>
               )}
 

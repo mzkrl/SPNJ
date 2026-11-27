@@ -180,12 +180,12 @@ export default function EventDetail() {
                     : 'Pendaftaran dibuka. Kuota dihitung dari pendaftar terdaftar + hadir.'}
                 </p>
                 <Button onClick={handleRegister} disabled={busy}>
-                  {busy ? 'Mendaftar…' : full ? 'Daftar (waiting list)' : 'Daftar event'}
+                  {busy ? 'Mendaftar…' : full ? 'Daftar (daftar tunggu)' : 'Daftar event'}
                 </Button>
               </div>
             ) : (
               <p className="text-base text-slate-600">
-                {event.status === 'draft' && 'Event masih draft — pendaftaran belum dibuka.'}
+                {event.status === 'draft' && 'Event masih draf — pendaftaran belum dibuka.'}
                 {event.status === 'berlangsung' && 'Acara sedang berlangsung — pendaftaran sudah ditutup.'}
                 {(event.status === 'selesai' || event.status === 'dibatalkan') && 'Event sudah berakhir/dibatalkan — pendaftaran ditutup.'}
                 {me?.role_aktif !== 'mahasiswa' && event.status === 'publikasi' && 'Hanya peran Mahasiswa yang bisa mendaftar (ganti peran aktif bila Anda mahasiswa demo).'}

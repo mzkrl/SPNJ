@@ -117,18 +117,18 @@ export default function JadwalPage() {
         <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
           <div>
             <label htmlFor="filter-kelas" className={labelCls}>
-              Kelas (ID kelas)
+              Kelas
             </label>
             <input
               id="filter-kelas"
               className={inputCls}
               value={kelasInput}
               onChange={(e) => setKelasInput(e.target.value)}
-              placeholder="mis. ID kelas TI-3A"
+              placeholder="mis. TI-3A"
               inputMode="text"
             />
             <p className="mt-2 text-sm text-slate-700">
-              Tanpa ID kelas, jadwal semua kelas yang boleh Anda lihat akan tampil.
+              Tanpa memilih kelas, jadwal semua kelas yang boleh Anda lihat akan tampil.
             </p>
           </div>
           <div className="flex items-end">

@@ -74,7 +74,7 @@ export default function Status() {
   return (
     <main className="mx-auto max-w-xl px-4 py-10">
       <h1 className="text-2xl font-bold">Status Layanan</h1>
-      <p className="mt-1 text-slate-600">Kesehatan backend SuperPNJ dan komponennya.</p>
+      <p className="mt-1 text-slate-600">Kondisi layanan SuperPNJ.</p>
 
       {loading ? (
         <div className="mt-6 h-32 animate-pulse rounded-xl bg-slate-100" aria-busy="true" aria-label="Memeriksa status" />
@@ -84,7 +84,7 @@ export default function Status() {
         </div>
       ) : (
         <ul className="mt-6 space-y-2">
-          <StatusRow name="API" value={health?.status ?? (health?.ok ? 'ok' : 'tidak diketahui')} />
+          <StatusRow name="Layanan utama" value={health?.status ?? (health?.ok ? 'ok' : 'tidak diketahui')} />
           <StatusRow name="Readiness" value={ready?.status ?? (ready?.ok ? 'ok' : 'tidak diketahui')} />
           {Object.entries(components).map(([name, value]) => (
             <StatusRow key={name} name={name} value={String(value)} />

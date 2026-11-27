@@ -32,7 +32,7 @@ export function labelTahapJurusan(jenis: OrganisasiJenis | undefined | null): st
 export function labelProposalStatus(status: ProposalStatus, jenis?: OrganisasiJenis | null): string {
   switch (status) {
     case 'draft':
-      return 'Draft'
+      return 'Draf'
     case 'menunggu_pembimbing':
       return 'Menunggu Pembimbing'
     case 'menunggu_jurusan':
@@ -71,7 +71,7 @@ export function labelTugasStatus(status: TugasProkerStatus): string {
 /** Langkah timeline persetujuan proposal (D-04 layar design-system §6.5). */
 export function proposalSteps(jenis?: OrganisasiJenis | null): { key: ProposalStatus; label: string }[] {
   return [
-    { key: 'draft', label: 'Draft' },
+    { key: 'draft', label: 'Draf' },
     { key: 'menunggu_pembimbing', label: 'Pembimbing' },
     { key: 'menunggu_jurusan', label: labelTahapJurusan(jenis) },
     { key: 'disetujui', label: 'Disetujui' },

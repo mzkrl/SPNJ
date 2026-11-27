@@ -88,10 +88,12 @@ export default function Login() {
         {error ? (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
             <p className="font-medium text-red-800">{error.message}</p>
-            <p className="mt-1 font-mono text-sm text-slate-500">
-              Kode: {error.requestId}
-              {error.code ? ` · ${error.code}` : ''}
-            </p>
+            {error.requestId && error.requestId !== 'req_unknown' ? (
+              <>
+                <p className="mt-1 font-mono text-sm text-slate-500">Kode laporan: {error.requestId}</p>
+                <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi helpdesk.</p>
+              </>
+            ) : null}
             {error.code === 'RATE_LIMITED' && error.retryAfter ? (
               <p className="mt-1 text-sm text-red-700">
                 Terlalu banyak percobaan. Coba lagi setelah {error.retryAfter} detik.

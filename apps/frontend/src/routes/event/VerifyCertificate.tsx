@@ -84,7 +84,6 @@ export default function VerifyCertificate() {
           <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-5">
             <h2 className="text-lg font-semibold text-red-800">Tidak valid</h2>
             <p className="mt-1 text-base text-red-700">Kode tidak ditemukan atau tidak valid. Periksa kembali ketikan Anda — kode yang salah dan kode yang sudah dicabut menampilkan pesan yang sama.</p>
-            <p className="mt-2 text-sm text-red-600">Kode: <code className="font-mono">NOT_FOUND</code> · request_id tercantum di respons server.</p>
           </div>
         ) : null}
         {result ? (

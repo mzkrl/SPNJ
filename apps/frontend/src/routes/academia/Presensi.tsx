@@ -152,16 +152,16 @@ export default function PresensiPage() {
           <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-lg font-semibold">Check-in sesi hari ini</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Masukkan ID sesi kuliah hari ini (ada di jadwal kuliah atau dari dosen).
+              Masukkan kode sesi kuliah hari ini (ada di jadwal kuliah atau dari dosen).
             </p>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitCheckIn}>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID sesi kuliah
+                Sesi kuliah
                 <input
                   value={sesiId}
                   onChange={(e) => setSesiId(e.target.value)}
                   required
-                  placeholder="mis. 13131313-1313-4131-8131-131313131313"
+                  placeholder="mis. Algoritma & Pemrograman — Senin 07.00"
                   className="h-11 w-80 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>
@@ -249,22 +249,22 @@ export default function PresensiPage() {
             <h2 className="text-lg font-semibold">Catat presensi mahasiswa</h2>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitCatat}>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID sesi kuliah
+                Sesi kuliah
                 <input
                   value={catatSesiId}
                   onChange={(e) => setCatatSesiId(e.target.value)}
                   required
-                  placeholder="ID sesi"
+                  placeholder="mis. Algoritma & Pemrograman — Senin 07.00"
                   className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID mahasiswa (user)
+                Nama mahasiswa
                 <input
                   value={catatMhsId}
                   onChange={(e) => setCatatMhsId(e.target.value)}
                   required
-                  placeholder="UUID user mahasiswa"
+                  placeholder="mis. Andi Pratama — NIM 23121000"
                   className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>
@@ -302,12 +302,12 @@ export default function PresensiPage() {
             <h2 className="text-lg font-semibold">Rekap satu sesi</h2>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitRekap}>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID sesi kuliah
+                Sesi kuliah
                 <input
                   value={rekapSesiId}
                   onChange={(e) => setRekapSesiId(e.target.value)}
                   required
-                  placeholder="ID sesi"
+                  placeholder="mis. Algoritma & Pemrograman — Senin 07.00"
                   className="h-11 w-80 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>

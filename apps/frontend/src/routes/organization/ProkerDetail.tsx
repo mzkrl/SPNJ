@@ -235,7 +235,7 @@ export default function ProkerDetail() {
                   Proposal Kegiatan
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Alur persetujuan: Draft → Pembimbing → {labelTahapJurusan(jenis)} → Disetujui. Tidak ada jalan
+                  Alur persetujuan: Draf → Pembimbing → {labelTahapJurusan(jenis)} → Disetujui. Tidak ada jalan
                   pintas.
                 </p>
                 <K07Note jenis={jenis} />

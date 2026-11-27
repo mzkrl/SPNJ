@@ -24,19 +24,24 @@ export function PageHeader({ title, desc, children }: { title: string; desc?: st
   )
 }
 
-/** Semua error API tampil dengan error_code + request_id (OpenAPI §1.4). */
+/** Error API: hanya Kode laporan + kalimat helpdesk; sembunyikan bila req_unknown/kosong. */
 export function ApiErrorBox({ error }: { error: unknown }) {
   if (!error) return null
   const isApi = error instanceof ApiError
-  const code = isApi ? error.code : 'INTERNAL_ERROR'
-  const requestId = isApi ? error.requestId : 'req_unknown'
+  const requestId = isApi ? error.requestId : ''
+  const showCode = Boolean(requestId) && requestId !== 'req_unknown'
   const message = error instanceof Error ? error.message : 'Terjadi kesalahan'
   return (
     <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-base text-red-800">
       <p className="font-medium">{message}</p>
-      <p className="mt-1 text-sm">
-        Kode: <code className="font-mono">{code}</code> · request_id: <code className="font-mono">{requestId}</code>
-      </p>
+      {showCode ? (
+        <>
+          <p className="mt-1 text-sm">
+            Kode laporan: <code className="font-mono">{requestId}</code>
+          </p>
+          <p className="mt-1 text-sm">Sebutkan kode ini bila menghubungi helpdesk.</p>
+        </>
+      ) : null}
     </div>
   )
 }
@@ -66,7 +71,7 @@ export function QuotaBar({ event }: { event: EventItem }) {
     <div>
       <p className="text-base text-slate-700">
         Terdaftar <strong>{occupied}/{event.kuota}</strong>
-        {event.waiting_list > 0 ? <span> · Waiting list: <strong>{event.waiting_list}</strong></span> : null}
+        {event.waiting_list > 0 ? <span> · Daftar tunggu: <strong>{event.waiting_list}</strong></span> : null}
         {event.hadir > 0 ? <span> · Hadir: <strong>{event.hadir}</strong></span> : null}
         <span className="text-slate-500"> · Sisa {sisa} kursi</span>
       </p>

@@ -103,7 +103,7 @@ export default function ProkerForm() {
       </Link>
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Buat Proker</h1>
       <p className="mt-1 text-slate-600">
-        Proker baru berstatus <strong>Rencana</strong> dan proposalnya berstatus <strong>Draft</strong> — ajukan
+        Proker baru berstatus <strong>Rencana</strong> dan proposalnya berstatus <strong>Draf</strong> — ajukan
         proposalnya setelah proker disimpan (D-02 → D-03).
       </p>
 

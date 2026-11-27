@@ -224,7 +224,7 @@ export function ComplaintDetail() {
             <dd>{detail.petugas_nama ?? (detail.petugas_id ? `Petugas ${shortId(detail.petugas_id)}` : 'Belum ditugaskan')}</dd>
           </div>
           <div>
-            <dt className="font-medium text-slate-500">Perkiraan selesai (ETA)</dt>
+            <dt className="font-medium text-slate-500">Perkiraan selesai</dt>
             <dd>{formatTanggal(detail.eta)}</dd>
           </div>
           <div>
@@ -340,7 +340,7 @@ export function ComplaintDetail() {
               <>
                 <div className="mt-4">
                   <label htmlFor="petugas-id" className="block text-base font-medium">
-                    Petugas yang ditugaskan (ID) *
+                    Petugas yang ditugaskan *
                   </label>
                   <input
                     id="petugas-id"
@@ -351,12 +351,12 @@ export function ComplaintDetail() {
                     className={inputCls}
                   />
                   <p className="mt-1 text-sm text-slate-500">
-                    Pemilihan petugas belum tersedia di sini — isi ID petugas yang ditugaskan.
+                    Tulis nama petugas yang menangani laporan ini.
                   </p>
                 </div>
                 <div className="mt-4">
                   <label htmlFor="eta" className="block text-base font-medium">
-                    Perkiraan selesai (ETA)
+                    Perkiraan selesai
                   </label>
                   <input id="eta" type="datetime-local" value={eta} onChange={(e) => setEta(e.target.value)} className={inputCls} />
                 </div>

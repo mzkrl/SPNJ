@@ -198,11 +198,11 @@ export default function UnggahKarya() {
             />
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium">
-            ID pembimbing (UUID dosen, opsional)
+            Dosen pembimbing (opsional)
             <input
               value={pembimbingId}
               onChange={(e) => setPembimbingId(e.target.value)}
-              placeholder="kosongkan bila belum ada pembimbing"
+              placeholder="mis. Dr. Andi Pratama"
               className="h-11 rounded-lg border border-slate-300 bg-white px-3"
             />
           </label>

@@ -76,7 +76,7 @@ export default function KatalogFasilitas() {
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-11 rounded-lg border border-slate-300 bg-white px-3">
             <option value="">Semua status</option>
             <option value="tersedia">Tersedia</option>
-            <option value="maintenance">Maintenance</option>
+            <option value="maintenance">Perawatan</option>
             <option value="nonaktif">Nonaktif</option>
           </select>
         </label>
@@ -115,12 +115,12 @@ export default function KatalogFasilitas() {
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
                       {f.kode} · {JENIS_LABEL[f.jenis] ?? f.jenis}
-                      {f.gedung ? ` · Gedung ${f.gedung}` : ''} · Kapasitas {f.kapasitas} orang
+                      {f.gedung ? ` · Gedung ${f.gedung}` : ''} · {(f.kode === 'AULA-VENUE' || f.kode === 'AULA-01') ? `Kapasitas ±${f.kapasitas} orang (belum terverifikasi)` : `Kapasitas ${f.kapasitas} orang`}
                     </p>
                     {f.deskripsi ? <p className="mt-2 text-slate-700">{f.deskripsi}</p> : null}
                     {!bisaDipinjam ? (
                       <p className="mt-2 text-sm font-medium text-amber-700">
-                        {f.status === 'maintenance' ? 'Maintenance — tidak bisa dipinjam.' : 'Nonaktif — tidak bisa dipinjam.'}
+                        {f.status === 'maintenance' ? 'Perawatan — tidak bisa dipinjam.' : 'Nonaktif — tidak bisa dipinjam.'}
                       </p>
                     ) : null}
                     <div className="mt-4 flex gap-2">

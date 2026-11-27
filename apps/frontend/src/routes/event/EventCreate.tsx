@@ -89,7 +89,7 @@ export default function EventCreate() {
     <main className="mx-auto max-w-2xl px-6 py-8">
       <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       <div className="mt-4">
-        <PageHeader title="Buat event" desc="Event tersimpan sebagai draft — belum terlihat publik sampai dipublikasikan." />
+        <PageHeader title="Buat event" desc="Event tersimpan sebagai draf — belum terlihat publik sampai dipublikasikan." />
       </div>
 
       {!isPanitia ? (
@@ -104,9 +104,9 @@ export default function EventCreate() {
 
       {created ? (
         <section className="rounded-xl border border-emerald-300 bg-emerald-50 p-5">
-          <h2 className="text-lg font-semibold text-emerald-900">Draft tersimpan: {created.judul}</h2>
+          <h2 className="text-lg font-semibold text-emerald-900">Draf tersimpan: {created.judul}</h2>
           <p className="mt-1 text-base text-emerald-800">
-            Draft belum terlihat publik dan belum bisa didaftar. Periksa pratinjau di halaman detail, lalu publikasikan — publikasi mengulang cek bentrok ruangan bila event memakai ruangan.
+            Draf belum terlihat publik dan belum bisa didaftar. Periksa pratinjau di halaman detail, lalu publikasikan — publikasi mengulang cek bentrok ruangan bila event memakai ruangan.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={handlePublish} disabled={busy}>{busy ? 'Mempublikasikan…' : 'Publikasikan'}</Button>
@@ -130,8 +130,8 @@ export default function EventCreate() {
             <input value={posterUrl} onChange={(e) => setPosterUrl(e.target.value)} className={inputCls} placeholder="https://…" inputMode="url" />
           </label>
           <label className="mt-4 block text-base font-medium text-slate-700">
-            Ruangan (ID, opsional — bila diisi, server mengecek bentrok dengan jadwal kuliah + peminjaman + event lain)
-            <input value={ruanganId} onChange={(e) => setRuanganId(e.target.value)} className={inputCls} placeholder="cth. aula-1" />
+            Ruangan (opsional — bila diisi, kami mengecek bentrok dengan jadwal kuliah, peminjaman, dan event lain)
+            <input value={ruanganId} onChange={(e) => setRuanganId(e.target.value)} className={inputCls} placeholder="cth. Aula 1" />
           </label>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="block text-base font-medium text-slate-700">

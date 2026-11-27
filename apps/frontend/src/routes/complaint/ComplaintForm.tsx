@@ -192,14 +192,14 @@ export function ComplaintForm({
 
         <div className="mt-5">
           <label htmlFor="fasilitas_id" className="block text-base font-medium">
-            ID Fasilitas <span className="font-normal text-slate-500">(opsional — bila terkait satu fasilitas)</span>
+            Fasilitas terkait <span className="font-normal text-slate-500">(opsional — bila terkait satu fasilitas)</span>
           </label>
           <input
             id="fasilitas_id"
             type="text"
             value={fasilitasId}
             onChange={(e) => setFasilitasId(e.target.value)}
-            placeholder="Contoh: UUID fasilitas Lab 3"
+            placeholder="Contoh: Lab 3, Gedung TIK"
             className={inputCls}
           />
           <p className="mt-1 text-sm text-slate-500">Bila dibuka dari halaman fasilitas, kolom ini sudah terisi otomatis.</p>

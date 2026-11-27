@@ -215,22 +215,22 @@ export default function NilaiPage() {
             </p>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitInput}>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID mahasiswa (user)
+                Nama mahasiswa
                 <input
                   value={inputMhsId}
                   onChange={(e) => setInputMhsId(e.target.value)}
                   required
-                  placeholder="UUID user mahasiswa"
+                  placeholder="mis. Andi Pratama — NIM 23121000"
                   className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID mata kuliah
+                Mata kuliah
                 <input
                   value={inputMkId}
                   onChange={(e) => setInputMkId(e.target.value)}
                   required
-                  placeholder="UUID mata kuliah"
+                  placeholder="mis. Algoritma & Pemrograman"
                   className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>
@@ -283,12 +283,12 @@ export default function NilaiPage() {
             <h2 className="text-lg font-semibold">Rekap nilai satu mata kuliah</h2>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitRekap}>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                ID mata kuliah
+                Mata kuliah
                 <input
                   value={rekapMkId}
                   onChange={(e) => setRekapMkId(e.target.value)}
                   required
-                  placeholder="UUID mata kuliah"
+                  placeholder="mis. Algoritma & Pemrograman"
                   className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>

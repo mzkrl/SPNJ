@@ -373,14 +373,20 @@ function Kosong({ teks }: { teks: string }) {
   return <p className="rounded-lg bg-slate-50 px-4 py-4 text-base text-slate-600">{teks}</p>
 }
 
-/** Error satu sumber: menampilkan error_code + request_id (§4.2 panduan, §2k). */
+/** Error satu sumber: hanya Kode laporan + kalimat helpdesk; sembunyikan bila req_unknown. */
 function ErrorSumber({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
+  const showCode = Boolean(error.requestId) && error.requestId !== 'req_unknown'
   return (
     <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4">
       <p className="text-base font-semibold text-red-900">Bagian ini belum bisa dimuat: {error.message}</p>
-      <p className="mt-1 text-base text-red-800">
-        Kode error: {error.code} · Kode permintaan: {error.requestId} — sebutkan kode ini bila melapor.
-      </p>
+      {showCode ? (
+        <>
+          <p className="mt-1 text-base text-red-800">
+            Kode laporan: {error.requestId}
+          </p>
+          <p className="mt-1 text-base text-red-800">Sebutkan kode ini bila menghubungi helpdesk.</p>
+        </>
+      ) : null}
       <Button variant="outline" size="default" className="mt-3" onClick={onRetry}>
         Coba lagi
       </Button>
@@ -512,10 +518,14 @@ export default function Dashboard() {
             {hasil.errorDashboard.message} Periksa koneksi internetmu, lalu coba lagi. Bila masih gagal, hubungi admin
             kampus.
           </p>
-          <p className="mt-2 text-base text-red-800">
-            Kode error: {hasil.errorDashboard.code} · Kode permintaan: {hasil.errorDashboard.requestId} — sebutkan kode
-            ini bila melapor.
-          </p>
+          {hasil.errorDashboard.requestId && hasil.errorDashboard.requestId !== 'req_unknown' ? (
+            <>
+              <p className="mt-2 text-base text-red-800">
+                Kode laporan: {hasil.errorDashboard.requestId}
+              </p>
+              <p className="mt-2 text-base text-red-800">Sebutkan kode ini bila menghubungi helpdesk.</p>
+            </>
+          ) : null}
           <Button size="default" className="mt-4" onClick={muatLagi}>
             Coba lagi
           </Button>

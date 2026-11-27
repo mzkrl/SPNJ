@@ -83,14 +83,14 @@ export default function KalenderPage() {
         <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
           <div>
             <label htmlFor="kalender-kelas" className={labelCls}>
-              Kelas (ID kelas, opsional)
+              Kelas (opsional)
             </label>
             <input
               id="kalender-kelas"
               className={inputCls}
               value={kelasInput}
               onChange={(e) => setKelasInput(e.target.value)}
-              placeholder="mis. ID kelas TI-3A — kosongkan untuk semua"
+              placeholder="mis. TI-3A — kosongkan untuk semua"
             />
           </div>
           <div className="flex items-end">

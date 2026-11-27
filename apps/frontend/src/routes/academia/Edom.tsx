@@ -125,22 +125,22 @@ export default function EdomPage() {
             <form className="mt-4 flex flex-col gap-4" onSubmit={submitForm}>
               <div className="flex flex-wrap gap-3">
                 <label className="flex flex-col gap-1 text-sm font-medium">
-                  ID dosen (user)
+                  Nama dosen
                   <input
                     value={dosenId}
                     onChange={(e) => setDosenId(e.target.value)}
                     required
-                    placeholder="UUID user dosen"
+                    placeholder="mis. Dr. Andi Pratama"
                     className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-medium">
-                  ID mata kuliah
+                  Mata kuliah
                   <input
                     value={mkId}
                     onChange={(e) => setMkId(e.target.value)}
                     required
-                    placeholder="UUID mata kuliah"
+                    placeholder="mis. Algoritma & Pemrograman"
                     className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                   />
                 </label>
@@ -246,13 +246,13 @@ export default function EdomPage() {
           </p>
           <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitAgregat}>
             <label className="flex flex-col gap-1 text-sm font-medium">
-              ID dosen (user)
+              Nama dosen
               <input
                 value={agregatDosenId}
                 onChange={(e) => setAgregatDosenId(e.target.value)}
                 required
                 disabled={isDosen}
-                placeholder="UUID user dosen"
+                placeholder="mis. Dr. Andi Pratama"
                 className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3 disabled:bg-slate-100"
               />
             </label>

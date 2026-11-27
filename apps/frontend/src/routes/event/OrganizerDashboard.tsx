@@ -5,8 +5,8 @@
 // presensi /attend (layar QR/scan milik agen QR — di sini hanya tautan).
 //
 // GERBANG SERTIFIKAT (§2i butir 3, dua lapis): tombol "Terbitkan sertifikat"
-// DIMATIKAN bila belum ada registrasi `hadir`; server menolak 422 + trigger
-// DB menolak INSERT bila bukan hadir. Tombol tidak pernah bypass gerbang.
+// DIMATIKAN bila belum ada peserta yang tercatat hadir. Tombol tidak pernah
+// menerbitkan sertifikat tanpa peserta hadir.
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -111,7 +111,7 @@ export default function OrganizerDashboard() {
             {[
               ['Terdaftar', counts.terdaftar],
               ['Hadir', counts.hadir],
-              ['Waiting list', counts.waiting_list],
+              ['Daftar tunggu', counts.waiting_list],
               ['Sertifikat terbit', counts.sertifikat_terbit ?? '—'],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
@@ -170,7 +170,7 @@ export default function OrganizerDashboard() {
             <div className="mt-6 border-t border-slate-200 pt-4">
               <h3 className="text-base font-semibold text-slate-900">Sertifikat</h3>
               <p className="mt-1 text-base text-slate-600">
-                Sertifikat hanya terbit untuk registrasi <strong>hadir</strong> (gerbang dua lapis: service menolak 422 + trigger database menolak INSERT bila bukan hadir).
+                Sertifikat hanya terbit untuk peserta yang tercatat hadir.
                 {hadirCount === 0 ? ' Saat ini belum ada peserta hadir, tombol terbitkan dimatikan.' : ` Saat ini ${hadirCount} peserta hadir.`}
               </p>
               <Button
@@ -187,14 +187,14 @@ export default function OrganizerDashboard() {
                 Terbitkan sertifikat ({hadirCount} hadir)
               </Button>
               {hadirCount === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">Tombol aktif setelah ada presensi hadir — jangan pernah menerbitkan sertifikat tanpa gerbang hadir.</p>
+                <p className="mt-2 text-sm text-slate-500">Tombol aktif setelah ada presensi hadir — tanpa ada peserta yang tercatat hadir, sertifikat tidak diterbitkan.</p>
               ) : null}
             </div>
           </section>
 
           <section aria-label="Daftar peserta" className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-semibold text-slate-900">Daftar peserta ({regs.length})</h2>
-            <p className="mt-1 text-base text-slate-600">Angka cocok dengan baris registrasi_event. Ekspor CSV adalah P1 (backlog E14) — belum didemokan.</p>
+            <p className="mt-1 text-base text-slate-600">Daftar peserta yang terdaftar di event ini.</p>
             {regs.length === 0 ? (
               <p className="mt-4 text-base text-slate-600">Belum ada pendaftar.</p>
             ) : (

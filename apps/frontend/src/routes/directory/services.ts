@@ -104,6 +104,9 @@ export const LAYANAN_PNJ: Layanan[] = [
   { id: 'G20', nama: 'UPG (Unit Pengembangan)', url: 'https://upg.pnj.ac.id/', fungsi: 'Unit pengembangan', kategori: KATEGORI_LAYANAN[6], status: 'tautan' },
   { id: 'G21', nama: 'Peraturan', url: 'https://peraturan.pnj.ac.id/', fungsi: 'Kumpulan peraturan kampus', kategori: KATEGORI_LAYANAN[6], status: 'terintegrasi', modul: 'Dokumen' },
   { id: 'G22', nama: 'Senat PNJ', url: 'https://senat.pnj.ac.id/', fungsi: 'Ketetapan & kebijakan Senat', kategori: KATEGORI_LAYANAN[6], status: 'terintegrasi', modul: 'Dokumen' },
+  // G23 BUKAN duplikat G19 yang tak sengaja: ini entri PUTI (Pusat Unggulan Teknologi & Inovasi)
+  // yang belum punya URL sendiri, jadi memakai URL PUTOI (putoi.pnj.ac.id) yang sama.
+  // Hitungan direktori tetap 33/8/33 (74 layanan) — jangan hapus atau gabung entri ini.
   { id: 'G23', nama: 'PUTOI/PUTI (Penelitian & Inovasi)', url: 'https://putoi.pnj.ac.id/', fungsi: 'Penelitian & inovasi dosen', kategori: KATEGORI_LAYANAN[6], status: 'sebagian', modul: 'Repository' },
   // H. Eksternal / non-pnj.ac.id yang resmi dipakai
   { id: 'H1', nama: 'SIMLITABMAS', url: 'https://simlitabmas.ristekdikti.go.id/', fungsi: 'Sistem penelitian & pengabdian nasional', kategori: KATEGORI_LAYANAN[7], status: 'tautan' },

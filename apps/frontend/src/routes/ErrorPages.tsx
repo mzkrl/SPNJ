@@ -1,6 +1,6 @@
 // SuperPNJ — routes/ErrorPages.tsx — halaman error (design-system X-02).
-// Aturan panduan §4.2 + §2k: halaman error SELALU menampilkan request_id
-// sebagai "Kode: req_…" supaya laporan bug bisa dilacak di log server.
+// De-slop: request_id hanya tampil sebagai "Kode laporan" + kalimat helpdesk,
+// dan disembunyikan bila 'req_unknown' atau kosong (error_code mentah tidak tampil).
 // Pesan memakai `message` dari server apa adanya (Bahasa Indonesia).
 
 import { Link, useLocation } from 'react-router-dom'
@@ -9,11 +9,13 @@ import { ROUTES } from '@/lib/routes'
 
 export function ErrorCode({ error }: { error: unknown }) {
   if (!(error instanceof ApiError)) return null
+  const requestId = error.requestId
+  if (!requestId || requestId === 'req_unknown') return null
   return (
-    <p className="mt-2 font-mono text-sm text-slate-500">
-      Kode: {error.requestId}
-      {error.code ? ` · ${error.code}` : ''}
-    </p>
+    <>
+      <p className="mt-2 font-mono text-sm text-slate-500">Kode laporan: {requestId}</p>
+      <p className="mt-1 text-sm text-slate-500">Sebutkan kode ini bila menghubungi helpdesk.</p>
+    </>
   )
 }
 

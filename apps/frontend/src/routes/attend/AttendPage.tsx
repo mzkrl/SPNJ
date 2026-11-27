@@ -123,7 +123,12 @@ export default function AttendPage() {
       {error ? (
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-base text-red-800">
           {error.message}
-          {error.requestId ? <span className="block text-sm">Kode: {error.requestId}</span> : null}
+          {error.requestId && error.requestId !== 'req_unknown' ? (
+            <>
+              <span className="block text-sm">Kode laporan: {error.requestId}</span>
+              <span className="block text-sm">Sebutkan kode ini bila menghubungi helpdesk.</span>
+            </>
+          ) : null}
         </p>
       ) : null}
 

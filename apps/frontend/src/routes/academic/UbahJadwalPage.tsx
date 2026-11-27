@@ -336,21 +336,21 @@ export default function UbahJadwalPage() {
 
         <div>
           <label htmlFor="ubah-ruangan" className={labelCls}>
-            Ruangan baru (ID ruangan)
+            Ruangan baru
           </label>
           <input
             id="ubah-ruangan"
             className={inputCls}
             value={ruanganId}
             onChange={(e) => setRuanganId(e.target.value)}
-            placeholder="mis. ID fasilitas LAB-TIK-3"
+            placeholder="mis. Lab TIK 3"
             aria-invalid={Boolean(formErrors.ruangan_id)}
           />
           {formErrors.ruangan_id ? (
             <p className={fieldErrorCls}>{formErrors.ruangan_id}</p>
           ) : (
             <p className="mt-2 text-sm text-slate-700">
-              Daftar ruangan belum bisa dipilih di sini — masukkan ID ruangan.
+              Daftar ruangan belum bisa dipilih di sini — tulis nama ruangan.
             </p>
           )}
         </div>
@@ -382,7 +382,7 @@ export default function UbahJadwalPage() {
           <p className="mt-1 text-base text-slate-700">
             Slot baru ({hari}, {formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'} WIB)
             diperiksa terhadap jadwal aktif, peminjaman yang disetujui/dipakai, event,
-            dan maintenance di ruangan tersebut.
+            dan perawatan di ruangan tersebut.
           </p>
           <Button
             type="button"

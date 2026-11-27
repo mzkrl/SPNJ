@@ -97,7 +97,7 @@ export default function DetailFasilitas() {
     setMaintOk(null)
     try {
       await createMaintenance(id, { tanggal, ...maintForm })
-      setMaintOk(`Maintenance tercatat untuk ${formatTanggal(tanggal)} ${formatRentangJam(maintForm.jam_mulai, maintForm.jam_selesai)}. Slot terblokir di kalender.`)
+      setMaintOk(`Perawatan tercatat untuk ${formatTanggal(tanggal)} ${formatRentangJam(maintForm.jam_mulai, maintForm.jam_selesai)}. Slot terblokir di kalender.`)
       await loadAvailability()
       await loadDetail()
     } catch (err) {
@@ -125,7 +125,7 @@ export default function DetailFasilitas() {
   return (
     <PageShell
       title={fasilitas.nama}
-      subtitle={`${fasilitas.kode} · ${JENIS_LABEL[fasilitas.jenis] ?? fasilitas.jenis}${fasilitas.gedung ? ` · Gedung ${fasilitas.gedung}` : ''} · Kapasitas ${fasilitas.kapasitas} orang`}
+      subtitle={`${fasilitas.kode} · ${JENIS_LABEL[fasilitas.jenis] ?? fasilitas.jenis}${fasilitas.gedung ? ` · Gedung ${fasilitas.gedung}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas ±${fasilitas.kapasitas} orang (belum terverifikasi)` : `Kapasitas ${fasilitas.kapasitas} orang`}`}
       actions={
         <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>
@@ -139,7 +139,7 @@ export default function DetailFasilitas() {
             <FasilitasStatusBadge status={fasilitas.status} />
             {!bisaDipinjam ? (
               <span className="text-sm font-medium text-amber-700">
-                {fasilitas.status === 'maintenance' ? 'Maintenance — tidak bisa dipinjam.' : 'Nonaktif — tidak bisa dipinjam.'}
+                {fasilitas.status === 'maintenance' ? 'Perawatan — tidak bisa dipinjam.' : 'Nonaktif — tidak bisa dipinjam.'}
               </span>
             ) : null}
           </div>
@@ -184,16 +184,16 @@ export default function DetailFasilitas() {
             )}
           </div>
           <p className="mt-3 text-sm text-slate-600">
-            Slot Terisi bisa berasal dari jadwal kuliah, peminjaman yang disetujui/dipakai, event, atau maintenance.
+            Slot Terisi bisa berasal dari jadwal kuliah, peminjaman yang disetujui/dipakai, event, atau perawatan.
           </p>
         </section>
       </div>
 
       {isPengelola ? (
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4" aria-label="Atur maintenance">
-          <h2 className="text-lg font-semibold">Atur maintenance (B-06)</h2>
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4" aria-label="Atur perawatan">
+          <h2 className="text-lg font-semibold">Atur perawatan (B-06)</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Slot maintenance memblokir kalender seperti jadwal kuliah. Peminjaman yang disetujui dan tumpang tindih akan diperingatkan server.
+            Slot perawatan memblokir kalender seperti jadwal kuliah. Peminjaman yang disetujui dan tumpang tindih akan diperingatkan server.
           </p>
           {maintOk ? <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-emerald-800">{maintOk}</p> : null}
           {maintError ? <div className="mt-3"><ErrorAlert error={maintError} /></div> : null}
@@ -210,7 +210,7 @@ export default function DetailFasilitas() {
               Alasan
               <input value={maintForm.alasan} onChange={(e) => setMaintForm({ ...maintForm, alasan: e.target.value })} placeholder="mis. AC rusak, perlu servis" className="h-11 w-64 rounded-lg border border-slate-300 px-3" required />
             </label>
-            <Button type="submit">Simpan maintenance</Button>
+            <Button type="submit">Simpan perawatan</Button>
           </form>
         </section>
       ) : null}

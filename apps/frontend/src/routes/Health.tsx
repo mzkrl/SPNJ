@@ -10,7 +10,7 @@ export default function Health() {
   useEffect(() => {
     api
       .get<{ ok: boolean }>('/api/v1/health')
-      .then((r) => setStatus(r.ok ? 'Backend OK' : 'Backend tidak OK'))
+      .then((r) => setStatus(r.ok ? 'Layanan berjalan' : 'Layanan tidak berjalan'))
       .catch((e: unknown) => setError(e instanceof ApiError ? e : null))
   }, [])
 
@@ -20,7 +20,7 @@ export default function Health() {
       <p>Satu Portal untuk Semua Urusan Kampus.</p>
       {error ? (
         <p role="alert">
-          Gagal terhubung ke backend: {error.message}
+          Gagal terhubung ke layanan: {error.message}
           {error.requestId !== 'req_unknown' ? (
             <>
               <br />

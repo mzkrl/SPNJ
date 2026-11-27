@@ -73,7 +73,7 @@ const FASILITAS_STATUS_CLASS: Record<FasilitasStatus, string> = {
 
 const FASILITAS_STATUS_LABEL: Record<FasilitasStatus, string> = {
   tersedia: 'Tersedia',
-  maintenance: 'Maintenance',
+  maintenance: 'Perawatan',
   nonaktif: 'Nonaktif',
 }
 

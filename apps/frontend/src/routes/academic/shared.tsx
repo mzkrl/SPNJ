@@ -44,7 +44,7 @@ const JENIS_META: Record<CalendarJenis, { label: string; cls: string }> = {
   jadwal_kuliah: { label: 'Kuliah', cls: 'bg-blue-100 text-blue-700' },
   peminjaman: { label: 'Peminjaman', cls: 'bg-emerald-100 text-emerald-800' },
   event: { label: 'Event', cls: 'bg-violet-100 text-violet-700' },
-  maintenance: { label: 'Maintenance', cls: 'bg-slate-200 text-slate-700' },
+  maintenance: { label: 'Perawatan', cls: 'bg-slate-200 text-slate-700' },
 }
 
 export function JenisBadge({ jenis }: { jenis: CalendarJenis }) {
