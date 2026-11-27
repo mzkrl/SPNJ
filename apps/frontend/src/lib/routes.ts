@@ -88,7 +88,6 @@ export const ROUTES = {
   elearningKuis: '/elearning/kuis/:id',
   elearningLab: '/elearning/lab/:id',
   // Wiring Fase 1 — modul baru
-  settingsApiKeys: '/settings/api-keys',
   surat: '/surat',
   suratDetail: '/surat/:id',
   beasiswa: '/beasiswa',

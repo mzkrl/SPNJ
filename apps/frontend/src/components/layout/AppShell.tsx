@@ -7,7 +7,7 @@
 // - Sidebar: logo di atas, menu modul di tengah (urutan tetap: Dashboard,
 //   Kalender, Akademik, Jurusan, Fasilitas, Pengaduan, Organisasi, Event,
 //   Perpustakaan, Academia, Repository, E-Learning, Surat Keterangan,
-//   Beasiswa, Dokumen, Direktori Layanan, Kunci API), pemilih peran aktif di
+//   Beasiswa, Dokumen, Direktori Layanan), pemilih peran aktif di
 //   bawah (UC-05 — ganti peran = ganti menu + scope query).
 // - Header: judul halaman + lonceng notifikasi + avatar + nama + peran aktif.
 // - Menu yang tidak boleh dibuka peran aktif DISEMBUNYIKAN (design-system
@@ -27,7 +27,6 @@ import {
   FileText,
   Globe,
   GraduationCap,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -68,14 +67,20 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.library, label: 'Perpustakaan', icon: <BookOpen aria-hidden /> },
   { to: ROUTES.academia, label: 'Academia', icon: <School aria-hidden /> },
   { to: ROUTES.repository, label: 'Repositori', icon: <Archive aria-hidden /> },
-  { to: ROUTES.elearning, label: 'E-Learning', icon: <MonitorPlay aria-hidden /> },
+  // E-Learning: hanya peran yang diizinkan backend (mahasiswa, dosen,
+  // admin_jurusan, super_admin) — pengelola_fasilitas / pengurus_ormawa /
+  // panitia_event mendapat 403 dari API, jadi menunya disembunyikan.
+  {
+    to: ROUTES.elearning,
+    label: 'E-Learning',
+    icon: <MonitorPlay aria-hidden />,
+    roles: ['mahasiswa', 'dosen', 'admin_jurusan', 'super_admin'],
+  },
   // Wiring Fase 1 — modul baru (Beasiswa JANGAN GraduationCap — sudah dipakai Akademik).
   { to: ROUTES.surat, label: 'Surat Keterangan', icon: <Mail aria-hidden /> },
   { to: ROUTES.beasiswa, label: 'Beasiswa', icon: <Award aria-hidden /> },
   { to: ROUTES.dokumen, label: 'Dokumen', icon: <FileText aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
-  // Wiring Fase 1 — Kunci API (tanpa roles = semua peran).
-  { to: ROUTES.settingsApiKeys, label: 'Kunci API', icon: <KeyRound aria-hidden /> },
 ]
 
 const BOTTOM_PROFILE: NavItem = {
@@ -108,7 +113,6 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.beasiswa]: 'Beasiswa',
   [ROUTES.dokumen]: 'Dokumen',
   [ROUTES.jurusan]: 'Jurusan',
-  [ROUTES.settingsApiKeys]: 'Kunci API',
   [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
   [ROUTES.status]: 'Status Layanan',
@@ -126,7 +130,6 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/beasiswa')) return 'Beasiswa'
   if (pathname.startsWith('/dokumen')) return 'Dokumen'
   if (pathname.startsWith('/jurusan')) return 'Jurusan'
-  if (pathname.startsWith('/settings/')) return 'Kunci API'
   return 'SuperPNJ'
 }
 

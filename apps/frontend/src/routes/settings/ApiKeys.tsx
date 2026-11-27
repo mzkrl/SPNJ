@@ -1,4 +1,5 @@
-// SuperPNJ — routes/settings/ApiKeys.tsx — halaman "Kunci API".
+// SuperPNJ — routes/settings/ApiKeys.tsx — bagian "Kunci API" DI DALAM Profil.
+// Ditampilkan lewat routes/Profile.tsx — BUKAN halaman/route terpisah.
 // Kunci API = kata sandi khusus untuk program / automasi milik pengguna
 // sendiri (mis. MCP, skrip) — BUKAN untuk dibagikan ke orang lain.
 // - Key lengkap HANYA ditampilkan sekali, tepat setelah dibuat. Sesudah
@@ -9,8 +10,6 @@
 // - Key memakai peran aktif pengguna SAAT INI dan semua aturan peran yang
 //   sama seperti login web. Key tidak bisa dipakai untuk ganti peran.
 // - Mencabut key langsung membuatnya tidak bisa dipakai lagi.
-// Halaman ini BELUM terdaftar di router (koordinator: ROUTES + App.tsx +
-// tautan di Profile.tsx — lihat laporan wiring).
 
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'

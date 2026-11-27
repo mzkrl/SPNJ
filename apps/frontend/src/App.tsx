@@ -77,9 +77,6 @@ const OrganizerDashboard = lazy(() => import('@/routes/event/OrganizerDashboard'
 // Direktori Layanan (Core)
 const Directory = lazy(() => import('@/routes/directory/Directory'))
 
-// Wiring Fase 1 — Kunci API (settings)
-const ApiKeys = lazy(() => import('@/routes/settings/ApiKeys'))
-
 function LoadingFallback() {
   return (
     <div className="mx-auto max-w-[1120px] px-6 py-10" aria-busy="true" aria-label="Memuat halaman">
@@ -114,8 +111,6 @@ export default function App() {
                 <Route path={ROUTES.dashboard} element={<Dashboard />} />
                 <Route path={ROUTES.calendar} element={<Calendar />} />
                 <Route path={ROUTES.profile} element={<Profile />} />
-                {/* Wiring Fase 1 — Kunci API (setelah profil). */}
-                <Route path={ROUTES.settingsApiKeys} element={<ApiKeys />} />
                 <Route path={ROUTES.notifikasi} element={<Notifications />} />
 
                 {/* Modul A — Akademik */}

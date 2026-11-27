@@ -4,10 +4,11 @@
 // dimiliki server mengembalikan 403 dan ditampilkan apa adanya + Kode req.
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ROUTES } from '@/lib/routes'
+import ApiKeys from '@/routes/settings/ApiKeys'
 
 export default function Profile() {
   const { me, switchRole, logout } = useAuth()
@@ -77,18 +78,9 @@ export default function Profile() {
         ) : null}
       </section>
 
-      {/* Wiring Fase 1 — Kunci API (di bawah "Peran aktif", sebelum Keluar). */}
-      <section className="mt-6 rounded-xl border border-slate-200 p-4">
-        <h3 className="font-semibold">Kunci API</h3>
-        <p className="mt-1 text-slate-600">
-          Buat kunci untuk program atau automasi kamu sendiri.
-        </p>
-        <Link
-          to={ROUTES.settingsApiKeys}
-          className="mt-3 inline-block rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Kelola Kunci API
-        </Link>
+      {/* Kunci API — bagian dari Profil (bukan halaman terpisah). */}
+      <section className="mt-6">
+        <ApiKeys />
       </section>
 
       <button
