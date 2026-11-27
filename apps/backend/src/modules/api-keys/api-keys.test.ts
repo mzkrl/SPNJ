@@ -10,13 +10,16 @@
 //
 // PEMBAGIAN KUOTA RATE-LIMIT (maks 10 pembuatan/jam/user — hitungan tabel,
 // jadi pembuatan di SEMUA test file ini dijumlah per user):
-//   MHS (2222): buat+daftar (1) + cabut (1) + Bearer mahasiswa (1) = 3
+//   MHS (2222): buat+daftar (1) + cabut (1) + Bearer mahasiswa (1) + Bearer
+//     ditolak di manajemen / cookie menang (1) + audit buat+cabut (1) +
+//     switch-role Bearer (1) + fallback cookie-bogus (1) = 7
 //   MHS2 (e2e2): lintas-user (1) + Bearer dicabut (1) + probe Bearer (1) = 3
 //   DOSEN (3333): maks-5 (7) = 7
 //   SUPERADMIN (1111): rate-limit (11 percobaan, 10 lolos + 1 ditolak) = 11
 //   ADMIN (a0a0a0a0): Bearer admin (1) = 1
 // Unit verifyApiKey memakai INSERT SQL langsung (bypass service) sehingga
-// tidak memakan kuota rate-limit.
+// tidak memakan kuota rate-limit. Test penolakan Bearer juga memakai INSERT
+// SQL langsung (bukan pembuatan via service).
 
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
@@ -25,6 +28,7 @@ import {
   MHS2_USER_ID,
   MHS_USER_ID,
   SUPERADMIN_USER_ID,
+  auditActionsFor,
   bodyInit,
   cleanupSessionTokens,
   expectErrorEnvelope,
@@ -334,6 +338,80 @@ describe('DELETE /api/v1/api-keys/:id — cabut + lintas user [standalone]', () 
   })
 })
 
+describe('Bearer spnj_… DITOLAK di manajemen key — cookie-only (Fase 2, putaran 1)', () => {
+  // Sisipkan baris key langsung via SQL (bypass rate-limit pembuatan):
+  // yang diuji adalah penolakan Bearer, bukan pembuatan key.
+  async function sisipkanKunci(userId: string): Promise<{ id: string; key: string }> {
+    const { generateApiKey } = (await import('../../core/api-keys-auth')) as typeof import(
+      '../../core/api-keys-auth'
+    )
+    const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+    const sql = getSql() as unknown as SqlFn
+    const { key, keyPrefix, keyHash } = generateApiKey()
+    const rows = await sql`
+      INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
+      VALUES (${userId}, 'Kunci uji Bearer ditolak', ${keyPrefix}, ${keyHash})
+      RETURNING id`
+    const id = String(rows[0]?.id)
+    keyIds.push(id)
+    return { id, key }
+  }
+
+  test.skipIf(skipLocalDb)('Bearer saja -> 401 untuk POST, GET, dan DELETE /api-keys', async () => {
+    const { id, key } = await sisipkanKunci(MHS_USER_ID)
+    const auth = { authorization: `Bearer ${key}` }
+    try {
+      const post = await reqLocal('/api/v1/api-keys', bodyInit('POST', { nama: 'Turunan' }, undefined, auth))
+      expect(post.status).toBe(401)
+      expectUnauthenticated(post.body)
+      const get = await reqLocal('/api/v1/api-keys', { headers: auth })
+      expect(get.status).toBe(401)
+      expectUnauthenticated(get.body)
+      const del = await reqLocal(`/api/v1/api-keys/${id}`, { method: 'DELETE', headers: auth })
+      expect(del.status).toBe(401)
+      expectUnauthenticated(del.body)
+      // Key induk TIDAK ikut tercabut oleh upaya di atas.
+      const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+      const sql = getSql() as unknown as SqlFn
+      const rows = await sql`SELECT revoked_at FROM api_keys WHERE id = ${id}`
+      expect(rows[0]?.revoked_at).toBeNull()
+    } finally {
+      const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+      const sql = getSql() as unknown as SqlFn
+      await sql`DELETE FROM api_keys WHERE id = ${id}`
+      keyIds.splice(keyIds.indexOf(id), 1)
+    }
+  })
+
+  test.skipIf(skipLocalDb)('cookie valid + Bearer -> lolos (cookie menang, guard tidak menolak)', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const { id, key } = await sisipkanKunci(MHS_USER_ID)
+    try {
+      const { status, body } = await reqLocal(
+        '/api/v1/api-keys',
+        bodyInit('POST', { nama: 'Cookie menang' }, mhs, { authorization: `Bearer ${key}` }),
+      )
+      expect(status).toBe(201)
+      keyIds.push(String(dataOf(body).id))
+    } finally {
+      const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+      const sql = getSql() as unknown as SqlFn
+      await sql`DELETE FROM api_keys WHERE id = ${id}`
+      keyIds.splice(keyIds.indexOf(id), 1)
+    }
+  })
+
+  test.skipIf(skipLocalDb)('buat + cabut menulis audit_log (API_KEY_CREATED / API_KEY_REVOKED)', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const created = await buatKunciOk(mhs, 'Kunci beraudit')
+    const id = String(created.id)
+    expect(await auditActionsFor(id)).toContain('API_KEY_CREATED')
+    const cabut = await cabutKunci(mhs, id)
+    expect(cabut.status).toBe(200)
+    expect(await auditActionsFor(id)).toContain('API_KEY_REVOKED')
+  })
+})
+
 describe('Batas — maks 5 aktif + maks 10/jam [standalone]', () => {
   test.skipIf(skipLocalDb)('key aktif ke-6 -> 409; setelah 1 dicabut, buat lagi 201', async () => {
     const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
@@ -412,6 +490,34 @@ describe('core/api-keys-auth — verifikasi key (unit, tanpa HTTP)', () => {
       expect(identity?.keyId).toBe(id)
       const after = await sql`SELECT last_used_at FROM api_keys WHERE id = ${id}`
       expect(after[0]?.last_used_at).not.toBeNull()
+    } finally {
+      await sql`DELETE FROM api_keys WHERE id = ${id}`
+      keyIds.splice(keyIds.indexOf(id), 1)
+    }
+  })
+
+  test.skipIf(skipLocalDb)('verify: last_used_at di-throttle — verify kedua dalam 1 menit TIDAK menulis ulang', async () => {
+    const { generateApiKey, verifyApiKey } = (await import(
+      '../../core/api-keys-auth'
+    )) as typeof import('../../core/api-keys-auth')
+    const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+    const sql = getSql() as unknown as SqlFn
+    const { key, keyPrefix, keyHash } = generateApiKey()
+    const rows = await sql`
+      INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
+      VALUES (${MHS_USER_ID}, 'Kunci unit throttle', ${keyPrefix}, ${keyHash})
+      RETURNING id`
+    const id = String(rows[0]?.id)
+    keyIds.push(id)
+    try {
+      await verifyApiKey(`Bearer ${key}`)
+      const first = await sql`SELECT last_used_at FROM api_keys WHERE id = ${id}`
+      const t1 = String(first[0]?.last_used_at)
+      expect(first[0]?.last_used_at).not.toBeNull()
+      await verifyApiKey(`Bearer ${key}`)
+      const second = await sql`SELECT last_used_at FROM api_keys WHERE id = ${id}`
+      // Tanpa throttle, UPDATE kedua akan menggeser last_used_at (now() baru).
+      expect(String(second[0]?.last_used_at)).toBe(t1)
     } finally {
       await sql`DELETE FROM api_keys WHERE id = ${id}`
       keyIds.splice(keyIds.indexOf(id), 1)
@@ -523,6 +629,28 @@ describe('Bearer spnj_… di endpoint lain (butuh wiring koordinator)', () => {
       )
       expect(status).toBe(401)
       expectUnauthenticated(body)
+    } finally {
+      await cabutKunci(mhs, String(created.id))
+    }
+  })
+
+  test.skipIf(skipBearer)('presedence (Fase 2, putaran 1): cookie valid + Bearer INVALID -> 200 (cookie menang)', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const { status } = await reqJson('/api/v1/perpustakaan/buku', {
+      headers: { cookie: mhs, authorization: `Bearer spnj_${'z'.repeat(43)}` },
+    })
+    expect(status).toBe(200)
+  })
+
+  test.skipIf(skipBearer)('presedence: cookie TIDAK VALID + Bearer valid -> 200 via Bearer (fallback)', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const created = await buatKunciOk(mhs, 'Kunci Bearer fallback')
+    const key = String(created.key)
+    try {
+      const { status } = await reqJson('/api/v1/perpustakaan/buku', {
+        headers: { cookie: '__Host-sid=sesi-bogus', authorization: `Bearer ${key}` },
+      })
+      expect(status).toBe(200)
     } finally {
       await cabutKunci(mhs, String(created.id))
     }

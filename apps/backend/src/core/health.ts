@@ -1,18 +1,26 @@
 // SuperPNJ — core/health.ts — liveness vs readiness + /status + metrics.
 // - GET /api/v1/health — liveness: proses hidup? (tanpa cek DB/MinIO).
 // - GET /api/v1/health/ready — readiness: DB + MinIO OK? (OUT-16, observabilitas).
+// - GET /api/v1/status/summary — publik, MINIMAL: ok + uptimeSec saja
+//   (dipindah dari src/health.ts yang MATI — file itu tidak diimpor app;
+//   Fase 2, putaran 1).
 // - GET /api/v1/status — halaman status terproteksi (X-Status-Key, timingSafeEqual):
 //   dibaca dari HP kedua tanpa login. Tanpa key -> 404 (jangan bocorkan keberadaan).
-// - GET /api/v1/admin/metrics — Super Admin saja: 6 metrik in-memory.
+// - GET /api/v1/admin/metrics — Super Admin saja: 6 metrik in-memory
+//   (core/metrics.ts — snapshot apa adanya; latensi/error 5 menit hanya
+//   terisi bila observabilityPlugin di-wire ke app.ts, saat ini belum).
 
 import { Elysia, t } from 'elysia'
 import { timingSafeEqual, createHash } from 'node:crypto'
 import { pingDb } from './db'
 import { env } from '../env'
+import { auth } from './auth'
 import { lastErrors } from './logger'
+import { getMetricsSnapshot } from './metrics'
 import {
   ErrorResponse,
   HealthResponse,
+  MetricsResponse,
   ReadinessResponse,
   StatusResponse,
 } from '../lib/response-schemas'
@@ -53,18 +61,43 @@ async function pingMinio(): Promise<boolean> {
 }
 
 export const health = new Elysia({ name: 'health' })
-  .get('/api/v1/health', { response: { 200: HealthResponse } }, () => ({ ok: true, uptimeSec: Math.floor((Date.now() - startedAt) / 1000) }))
-  .get('/api/v1/health/ready', { response: { 200: ReadinessResponse, 503: ReadinessResponse } }, async ({ status }) => {
-    const [dbOk, minioOk] = await Promise.all([
-      withTimeout(pingDb().catch(() => false), CHECK_TIMEOUT_MS, false),
-      withTimeout(pingMinio().catch(() => false), CHECK_TIMEOUT_MS, false),
-    ])
-    if (!dbOk || !minioOk) return status(503, { ok: false, db: dbOk ? 'ok' : 'down', minio: minioOk ? 'ok' : 'down' })
-    return { ok: true, db: 'ok', minio: 'ok' }
-  })
+  .get(
+    '/api/v1/health',
+    {
+      detail: { tags: ['Kesehatan'], summary: 'Liveness publik (tanpa cek DB/MinIO)', security: [] },
+      response: { 200: HealthResponse },
+    },
+    () => ({ ok: true, uptimeSec: Math.floor((Date.now() - startedAt) / 1000) }),
+  )
+  .get(
+    '/api/v1/health/ready',
+    {
+      detail: { tags: ['Kesehatan'], summary: 'Readiness publik (DB + MinIO)', security: [] },
+      response: { 200: ReadinessResponse, 503: ReadinessResponse },
+    },
+    async ({ status }) => {
+      const [dbOk, minioOk] = await Promise.all([
+        withTimeout(pingDb().catch(() => false), CHECK_TIMEOUT_MS, false),
+        withTimeout(pingMinio().catch(() => false), CHECK_TIMEOUT_MS, false),
+      ])
+      if (!dbOk || !minioOk) return status(503, { ok: false, db: dbOk ? 'ok' : 'down', minio: minioOk ? 'ok' : 'down' })
+      return { ok: true, db: 'ok', minio: 'ok' }
+    },
+  )
+  // Status publik minimal — tanpa detail internal (tanpa RSS, tanpa error
+  // terakhir — itu di /api/v1/status yang terproteksi X-Status-Key).
+  .get(
+    '/api/v1/status/summary',
+    {
+      detail: { tags: ['Kesehatan'], summary: 'Status publik minimal (ok + uptimeSec)', security: [] },
+      response: { 200: HealthResponse },
+    },
+    () => ({ ok: true, uptimeSec: Math.floor((Date.now() - startedAt) / 1000) }),
+  )
   .get(
     '/api/v1/status',
     {
+      detail: { tags: ['Kesehatan'], summary: 'Status terproteksi (X-Status-Key)', security: [] },
       headers: t.Object({ 'x-status-key': t.Optional(t.String()) }),
       response: { 200: StatusResponse, 404: ErrorResponse },
     },
@@ -85,5 +118,24 @@ export const health = new Elysia({ name: 'health' })
         lastErrors: lastErrors.slice(-10),
       }
     },
+  )
+  // GET /api/v1/admin/metrics — Super Admin saja (Fase 2, putaran 1:
+  // sebelumnya hanya library core/metrics.ts tanpa route). Derive `auth`
+  // di-scoped ke grup ini saja supaya /health, /ready, /status/summary,
+  // dan /status di atas TETAP publik (tanpa cookie).
+  .group('/api/v1/admin', (group) =>
+    group.use(auth).get(
+      '/metrics',
+      {
+        detail: {
+          tags: ['Admin'],
+          summary: 'Metrik in-memory (Super Admin saja)',
+          security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        },
+        role: ['super_admin'],
+        response: { 200: MetricsResponse },
+      },
+      () => getMetricsSnapshot(),
+    ),
   )
   .as('plugin')

@@ -17,21 +17,11 @@
 //   tugas tidak menetapkan gerbang status; bila Lead mau gerbang 'selesai',
 //   tambah satu cek di unduhSurat sebelum buildSuratPdf).
 //
-// AUDIT — PERHATIAN UNTUK PEMILIK WIRING (file ini TIDAK BOLEH jalan penuh
-// sebelum audit.ts dilengkapi — pemanggilan di bawah sudah ditulis dengan
-// nama aksi/entitas final, tinggal tambah ke daftar tertutup; pola yang
-// sama dipakai Modul G Academia di service.ts):
-//  - core/audit.ts AUDIT_ACTIONS += 'SURAT_DIAJUKAN', 'SURAT_DIPUTUSKAN'.
-//  - core/audit.ts AUDIT_ENTITIES += 'surat_keterangan'.
-//  - core/audit.ts modulForEntity(): 'surat_keterangan' -> 'surat'
-//    (kolom modul VARCHAR(10); 'surat' = 5 karakter, muat).
-//  Sampai ketiganya ditambah, writeAudit() MENOLAK di runtime ("aksi tidak
-//  dikenal") sehingga POST /surat dan PATCH /surat/:id/putuskan akan 500 —
-//  itu sengaja (mutasi tanpa jejak audit DILARANG, P0-05): JANGAN jalankan
-//  test DB Modul B7 sebelum audit.ts dilengkapi. Cast `as AuditAction` /
-//  `as AuditEntity` di bawah hanya supaya file ini lolos typecheck sebelum
-//  wiring; cast HARUS tetap ada sesudah wiring (tipe union di audit.ts
-//  baru mengenal nama-nama itu setelah ditambah — cast tidak merugikan).
+// AUDIT — mutasi menulis audit_log DALAM transaksi yang sama (P0-05):
+// aksi 'SURAT_DIAJUKAN' / 'SURAT_DIPUTUSKAN' + entitas 'surat_keterangan'
+// sudah terdaftar di core/audit.ts (modulForEntity: 'surat_keterangan'
+// -> 'surat'). Cast `as AuditAction` / `as AuditEntity` di bawah hanya
+// supaya file ini lolos typecheck; cast tidak merugikan.
 //
 // ASUMSI YANG DISEDERHANAKAN:
 //  A1. TIDAK ADA NOTIFIKASI. Seperti Modul G (A2 di service.ts-nya):
@@ -266,7 +256,9 @@ export const suratService: SuratService = {
   async putuskanSurat(auth, id, input) {
     await requireAdmin(auth)
     const sql = getSql()
-    const updated = await sql.begin(async (tx) => {
+    let updated: string | null
+    try {
+      updated = await sql.begin(async (tx) => {
       const rows = (await tx`
         SELECT s.id, s.pemohon_id, u.nama AS pemohon_nama, m.nim,
                s.jenis, s.keperluan, s.status,
@@ -285,11 +277,15 @@ export const suratService: SuratService = {
           `Surat berstatus ${row.status} — tidak bisa diubah ke ${input.status}`,
         )
       }
+      // Field yang tidak dikirim dipertahankan (pola dokumen updateDokumen):
+      // putusan tanpa catatan_admin TIDAK menimpa catatan lama jadi NULL.
+      // Field yang dikirim eksplisit null menimpa jadi NULL.
+      const nextCatatan = input.catatan_admin !== undefined ? input.catatan_admin : row.catatan_admin
       const updatedRows = (await tx`
         UPDATE surat_keterangan
         SET status = ${input.status},
             diputuskan_oleh = ${auth.userId},
-            catatan_admin = ${input.catatan_admin ?? null},
+            catatan_admin = ${nextCatatan},
             updated_at = now()
         WHERE id = ${id}
         RETURNING id`) as Array<{ id: string }>
@@ -300,11 +296,14 @@ export const suratService: SuratService = {
         action: 'SURAT_DIPUTUSKAN' as AuditAction,
         entity: 'surat_keterangan' as AuditEntity,
         entityId: id,
-        meta: { dari: row.status, ke: input.status, jenis: row.jenis, catatan_admin: input.catatan_admin ?? null },
+        meta: { dari: row.status, ke: input.status, jenis: row.jenis, catatan_admin: nextCatatan },
         sebelum: { status: row.status },
       })
       return id
     })
+    } catch (e) {
+      throw mapPgError(e)
+    }
     if (!updated) return null
     return fetchSuratRow(updated)
   },

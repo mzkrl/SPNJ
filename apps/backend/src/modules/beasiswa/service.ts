@@ -17,25 +17,14 @@
 // - TIDAK ADA akses tabel lintas modul langsung selain baca JOIN untuk
 //   label (users.nama, beasiswa.nama — baca saja, L1–L6).
 //
-// AUDIT — PERHATIAN UNTUK PEMILIK WIRING (file ini TIDAK BOLEH jalan penuh
-// sebelum audit.ts dilengkapi — pemanggilan di bawah sudah ditulis dengan
-// nama aksi/entitas final, tinggal tambah ke daftar tertutup; pola yang
-// sama dipakai Modul G/H/I):
-//  - core/audit.ts AUDIT_ACTIONS += 'BEASISWA_DIAJUKAN', 'BEASISWA_DIPUTUSKAN'.
-//  - core/audit.ts AUDIT_ENTITIES += 'beasiswa', 'pengajuan_beasiswa'.
-//  - core/audit.ts modulForEntity(): 'beasiswa' | 'pengajuan_beasiswa' ->
-//    'beasiswa' (kolom modul VARCHAR(10); 'beasiswa' = 8 karakter, muat).
-//  Sampai ketiganya ditambah, writeAudit() MENOLAK di runtime ("aksi tidak
-//  dikenal") sehingga POST ajukan / PATCH putuskan akan 500 — itu sengaja
-//  (mutasi tanpa jejak audit DILARANG, P0-05): JANGAN jalankan test DB
-//  mutasi Modul C2 sebelum audit.ts dilengkapi. Cast `as AuditAction` /
-//  `as AuditEntity` di bawah hanya supaya file ini lolos typecheck sebelum
-//  wiring; cast HARUS tetap ada sesudah wiring (tipe union di audit.ts
-//  baru mengenal nama-nama itu setelah ditambah — cast tidak merugikan).
-//  Endpoint BACA (GET daftar/detail) tidak menyentuh audit dan jalan
-//  tanpa wiring audit.
+// AUDIT — mutasi menulis audit_log DALAM transaksi yang sama (P0-05):
+// aksi 'BEASISWA_DIAJUKAN' / 'BEASISWA_DIPUTUSKAN' + entitas 'beasiswa' /
+// 'pengajuan_beasiswa' sudah terdaftar di core/audit.ts (modulForEntity:
+// keduanya -> 'beasiswa'). Cast `as AuditAction` / `as AuditEntity` di
+// bawah hanya supaya file ini lolos typecheck; cast tidak merugikan.
+// Endpoint BACA (GET daftar/detail) tidak menyentuh audit.
 
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { write as writeAudit, type AuditAction, type AuditEntity, type AuditTx } from '../../core/audit'
 import { AppError, mapPgError, notFound } from '../../errors'
 import type {
@@ -185,7 +174,7 @@ export const beasiswaService: BeasiswaService = {
   // --- C2-01 — daftar beasiswa (semua peran login, tanpa scope) ---
   async listBeasiswa(_auth, query) {
     const sql = getSql()
-    const q = query.q?.trim() ? `%${query.q.trim()}%` : null
+    const q = query.q?.trim() ? `%${escapeLikePattern(query.q.trim())}%` : null
     const rows = await sql<Array<BeasiswaRow>>`
       SELECT id, nama, pemberi, jenis, kuota,
              deadline::text AS deadline, deskripsi, dibuka, created_at
@@ -221,11 +210,14 @@ export const beasiswaService: BeasiswaService = {
     try {
       pengajuanId = await sql.begin(async (tx) => {
         const rows = (await tx`
-          SELECT id, nama, dibuka FROM beasiswa
+          SELECT id, nama, dibuka, deadline, (deadline < CURRENT_DATE) AS sudah_lewat
+          FROM beasiswa
           WHERE id = ${beasiswaId} FOR UPDATE`) as Array<{
           id: string
           nama: string
           dibuka: boolean
+          deadline: string | null
+          sudah_lewat: boolean | null
         }>
         const beasiswa = rows[0]
         if (!beasiswa) throw notFound('Beasiswa')
@@ -233,6 +225,12 @@ export const beasiswaService: BeasiswaService = {
           throw validationError('Beasiswa sudah ditutup — tidak bisa diajukan lagi', [
             { field: 'beasiswa_id', issue: 'beasiswa sudah ditutup' },
           ])
+        }
+        if (beasiswa.sudah_lewat) {
+          throw validationError(
+            `Beasiswa sudah melewati deadline (${beasiswa.deadline}) — tidak bisa diajukan lagi`,
+            [{ field: 'beasiswa_id', issue: 'deadline sudah lewat' }],
+          )
         }
         const inserted = (await tx`
           INSERT INTO pengajuan_beasiswa (beasiswa_id, pemohon_id, status)
@@ -296,7 +294,9 @@ export const beasiswaService: BeasiswaService = {
   async putuskan(auth, id, input) {
     await requireAdmin(auth)
     const sql = getSql()
-    const updated = await sql.begin(async (tx) => {
+    let updated: string | null
+    try {
+      updated = await sql.begin(async (tx) => {
       const rows = (await tx`
         SELECT pb.id, pb.beasiswa_id, b.nama AS beasiswa_nama,
                pb.pemohon_id, u.nama AS pemohon_nama,
@@ -313,9 +313,13 @@ export const beasiswaService: BeasiswaService = {
           `Pengajuan beasiswa berstatus ${row.status} — tidak bisa diubah ke ${input.status}`,
         )
       }
+      // Field yang tidak dikirim dipertahankan (pola dokumen updateDokumen):
+      // putusan tanpa catatan_admin TIDAK menimpa catatan lama jadi NULL.
+      // Field yang dikirim eksplisit null menimpa jadi NULL.
+      const nextCatatan = input.catatan_admin !== undefined ? input.catatan_admin : row.catatan_admin
       const updatedRows = (await tx`
         UPDATE pengajuan_beasiswa
-        SET status = ${input.status}, catatan_admin = ${input.catatan_admin ?? null}, updated_at = now()
+        SET status = ${input.status}, catatan_admin = ${nextCatatan}, updated_at = now()
         WHERE id = ${id}
         RETURNING id`) as Array<{ id: string }>
       if (!updatedRows[0]) return null
@@ -329,12 +333,15 @@ export const beasiswaService: BeasiswaService = {
           dari: row.status,
           ke: input.status,
           beasiswa_id: row.beasiswa_id,
-          catatan_admin: input.catatan_admin ?? null,
+          catatan_admin: nextCatatan,
         },
         sebelum: { status: row.status },
       })
       return id
     })
+    } catch (e) {
+      throw mapPgError(e)
+    }
     if (!updated) return null
     return fetchPengajuanRow(updated)
   },

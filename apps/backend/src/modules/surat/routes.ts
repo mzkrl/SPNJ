@@ -141,15 +141,23 @@ const MAHASISWA_SAJA: readonly Role[] = ['mahasiswa']
 /** Pembaca satu surat: pemohon (mahasiswa) atau admin. */
 const PEMBACA_SURAT: readonly Role[] = ['mahasiswa', 'admin_jurusan', 'super_admin']
 
+
+/** request_id top-level (observabilitas §2.3.2) untuk respons 403 guard:
+ *  onError global tidak berjalan untuk return dari onBeforeHandle, jadi
+ *  request_id harus disertakan manual di sini (pola modules/academic). */
+function requestIdOf(request: Request): string {
+  return (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+}
+
 export const suratRoutes = new Elysia({ name: 'surat-routes' })
   .use(auth)
 
   // --- Ajukan surat — mahasiswa saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengajukan surat keterangan' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengajukan surat keterangan' }, request_id: requestIdOf(request) })
         }
       })
       // B7-01 — POST /api/v1/surat
@@ -173,9 +181,9 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
   // --- Surat saya — mahasiswa saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh melihat suratnya' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh melihat suratnya' }, request_id: requestIdOf(request) })
         }
       })
       // B7-02 — GET /api/v1/surat/me
@@ -202,9 +210,9 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
   // --- Semua surat — admin saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_SURAT.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh melihat semua surat keterangan' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh melihat semua surat keterangan' }, request_id: requestIdOf(request) })
         }
       })
       // B7-03 — GET /api/v1/surat?status=
@@ -232,9 +240,9 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
   // --- Detail + unduh — pemohon sendiri / admin (scope dicek service → null → 404) ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PEMBACA_SURAT.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh melihat surat keterangan ini' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh melihat surat keterangan ini' }, request_id: requestIdOf(request) })
         }
       })
       // B7-04 — GET /api/v1/surat/{id}
@@ -274,9 +282,9 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
   // --- Putuskan — admin saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_SURAT.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh memutuskan surat keterangan' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh memutuskan surat keterangan' }, request_id: requestIdOf(request) })
         }
       })
       // B7-05 — PATCH /api/v1/surat/{id}/putuskan

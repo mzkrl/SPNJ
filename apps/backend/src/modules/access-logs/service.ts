@@ -17,7 +17,7 @@
 //   secret apa pun (hanya key_prefix + key_id); kolom yang dikembalikan
 //   adalah metadata request apa adanya.
 
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { AppError } from '../../errors'
 import type { Role } from '../../core/auth/types'
 import type { AccessLogDTO, AccessLogFilters, AccessLogRowDTO, AccessLogsService, ServiceAuth } from './routes'
@@ -90,8 +90,10 @@ export const accessLogsService: AccessLogsService = {
       throw new AppError(400, 'VALIDATION_ERROR', "Parameter 'from' tidak boleh lebih besar dari 'to'")
     }
     // Filter endpoint = PREFIX path ('/api/v1/dokumen' cocok dengan
-    // '/api/v1/dokumen' dan '/api/v1/dokumen/:id').
-    const endpointPattern = filters.endpoint ? `${filters.endpoint}%` : null
+    // '/api/v1/dokumen' dan '/api/v1/dokumen/:id'). Prefix dari user
+    // di-escape dulu: `%`/`_` di dalamnya harus literal, bukan wildcard
+    // (hanya `%` AKHIR yang sengaja jadi wildcard prefix).
+    const endpointPattern = filters.endpoint ? `${escapeLikePattern(filters.endpoint)}%` : null
     const sql = getSql()
     // Pola NULL-param (sama seperti audit-log S02): satu WHERE untuk list + count.
     const rows = await sql<Array<AccessLogRow>>`

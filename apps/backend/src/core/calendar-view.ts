@@ -670,6 +670,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
   .get(
     '/api/v1/calendar',
     {
+      detail: { tags: ['Kalender'], summary: 'C07 — Kalender terpadu' },
       query: t.Object({
         dari: t.Optional(t.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' })),
         sampai: t.Optional(t.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' })),
@@ -694,6 +695,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
   .get(
     '/api/v1/calendar/conflicts',
     {
+      detail: { tags: ['Kalender'], summary: 'C08 — Cek bentrok jadwal/ruangan' },
       query: t.Object({
         fasilitas_id: t.String({ format: 'uuid' }),
         tanggal: t.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' }),
@@ -715,7 +717,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
     },
   )
   // C06 — dashboard hari ini.
-  .get('/api/v1/dashboard', { response: { 200: DataEnvelope(Dashboard) } }, async ({ user, activeRole }) => {
+  .get('/api/v1/dashboard', { detail: { tags: ['Kalender'], summary: 'C06 — Dashboard hari ini' }, response: { 200: DataEnvelope(Dashboard) } }, async ({ user, activeRole }) => {
     const scope = await resolveScope(execDefault, user.id, activeRole)
     const dashboard = await getDashboard(execDefault, scope)
     return { data: dashboard }
@@ -724,6 +726,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
   .get(
     '/api/v1/search',
     {
+      detail: { tags: ['Kalender'], summary: 'C12 — Pencarian global' },
       query: t.Object({ q: t.String({ minLength: 2, maxLength: 100 }) }),
       response: { 200: SearchResponse },
     },

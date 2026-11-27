@@ -934,6 +934,45 @@ export const SearchResponse = t.Object({
   }),
 })
 
+/** Metrik in-memory (GET /api/v1/admin/metrics, Super Admin saja). */
+export const MetricsResponse = t.Object({
+  uptime_s: t.Integer(),
+  restart_count: t.Integer(),
+  rss_mb: t.Integer(),
+  rss_limit_mb: t.Integer(),
+  disk_free_pct: t.Union([t.Number(), t.Null()]),
+  db_pool: t.Object({
+    total: t.Integer(),
+    idle: t.Integer(),
+    waiting: t.Integer(),
+    max: t.Integer(),
+  }),
+  error_rate_5m_pct: t.Number(),
+  errors_5m: t.Integer(),
+  requests_5m: t.Integer(),
+  slowest_routes_p95_ms: t.Array(
+    t.Object({
+      route: t.String(),
+      p50_ms: t.Number(),
+      p95_ms: t.Number(),
+      count: t.Integer(),
+    }),
+  ),
+  status_counts: t.Record(t.String(), t.Integer()),
+  recent_errors: t.Array(
+    t.Object({
+      ts: t.String(),
+      request_id: t.String(),
+      method: t.String(),
+      route: t.String(),
+      status: t.Integer(),
+      error_code: t.String(),
+      error_name: t.String(),
+      msg: t.String(),
+    }),
+  ),
+})
+
 /** Liveness (tanpa cek DB/MinIO). */
 export const HealthResponse = t.Object({
   ok: t.Literal(true),

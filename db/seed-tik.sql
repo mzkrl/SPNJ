@@ -14,6 +14,7 @@
 --   jadi karya lama ikut tampil di koleksi TIK).
 -- Dipakai halaman koleksi TIK (apps/frontend/src/routes/repository/
 -- TikCollection.tsx): filter prodi=TIK + jenis laporan_pkl/laporan.
+-- SUDAH DIGABUNG ke db/seed.sql — jangan jalankan dua kali bila seed.sql sudah dipakai.
 
 INSERT INTO karya_ilmiah (id, judul, penulis_id, pembimbing_id, prodi, tahun, jenis, abstrak, kata_kunci, file_key, file_nama, status) VALUES
   ('b5400000-0000-4000-8000-000000000001', 'Laporan Praktik Kerja Lapangan di PT Telkom Indonesia: Migrasi Layanan IndiHome ke Fiber Optik', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2025, 'laporan_pkl', 'Laporan praktik kerja lapangan ini mendokumentasikan keterlibatan penulis dalam migrasi layanan IndiHome ke jaringan fiber optik di wilayah Jakarta, meliputi pendataan pelanggan, penjadwalan migrasi, instalasi ONT, dan pengujian kualitas layanan setelah migrasi.', 'pkl, telkom, fiber optik, indihome', NULL, NULL, 'dipublikasikan'),

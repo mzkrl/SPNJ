@@ -231,6 +231,20 @@ describe('C2-03 — ajukan beasiswa', () => {
     expectErrorEnvelope(body, 'VALIDATION_ERROR')
   })
 
+  test.skipIf(skipBeasiswaDb)('ajukan melewati deadline -> 400 (Fase 2, putaran 1)', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const { getSql } = (await import('../../core/db')) as typeof import('../../core/db')
+    const sql = getSql() as unknown as SqlFn
+    const id = uuid()
+    // Deadline kemarin (relatif terhadap CURRENT_DATE server — tidak hardcode tanggal).
+    await sql`INSERT INTO beasiswa (id, nama, pemberi, jenis, kuota, deadline, deskripsi, dibuka)
+      VALUES (${id}, 'Beasiswa Lewat Deadline', 'Penguji', 'pemerintah', 5, CURRENT_DATE - interval '1 day', 'Lewat.', true)`
+    beasiswaIds.push(id)
+    const { status, body } = await ajukan(mhs2, id)
+    expect(status).toBe(400)
+    expectErrorEnvelope(body, 'VALIDATION_ERROR')
+  })
+
   test.skipIf(skipBeasiswaDb)('ajukan beasiswa tidak ada -> 404', async () => {
     const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
     const { status, body } = await ajukan(mhs2, uuid())
@@ -297,6 +311,8 @@ describe('C2-06 — putuskan pengajuan', () => {
     )
     expect(second.status).toBe(200)
     expect(dataOf(second.body).status).toBe('diterima')
+    // Putusan tanpa catatan_admin TIDAK menimpa catatan lama jadi NULL.
+    expect(dataOf(second.body).catatan_admin).toBe('Berkas lengkap')
   })
 
   test.skipIf(skipBeasiswaDb)('transisi tidak valid -> 422 (diterima -> ditolak)', async () => {

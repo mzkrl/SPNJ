@@ -877,7 +877,7 @@ export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/ap
         '/public/events',
         {
           query: ListPublicEventsQuery,
-          detail: { summary: 'Daftar event publik (tanpa login)', tags: ['Publik'] },
+          detail: { summary: 'Daftar event publik (tanpa login)', tags: ['Publik'], security: [] },
           response: { 200: PagedEnvelope(Event) },
         },
         async ({ query }) => {
@@ -900,7 +900,7 @@ export const publicEventRoutes = new Elysia({ name: 'event-publik', prefix: '/ap
         '/verify/certificate/:kode',
         {
           params: t.Object({ kode: t.String({ minLength: 1, maxLength: 50 }) }),
-          detail: { summary: 'Verifikasi sertifikat (publik, tanpa login)', tags: ['Publik'] },
+          detail: { summary: 'Verifikasi sertifikat (publik, tanpa login)', tags: ['Publik'], security: [] },
           response: { 200: DataEnvelope(PublicVerification) },
         },
         async ({ params }) => {

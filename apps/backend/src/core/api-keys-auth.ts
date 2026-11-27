@@ -90,12 +90,13 @@ export async function verifyApiKey(
     key_id: string
     revoked_at: Date | string | null
     expires_at: Date | string | null
+    last_used_at: Date | string | null
     user_id: string
     nama: string
     role_aktif: Role
     roles: Role[]
   }>>`
-    SELECT k.id AS key_id, k.revoked_at, k.expires_at,
+    SELECT k.id AS key_id, k.revoked_at, k.expires_at, k.last_used_at,
            u.id AS user_id, u.nama, u.role_aktif,
            COALESCE(jsonb_agg(pp.role) FILTER (WHERE pp.role IS NOT NULL), '[]') AS roles
     FROM api_keys k
@@ -115,12 +116,19 @@ export async function verifyApiKey(
     throw new AppError(403, 'FORBIDDEN', 'Peran tidak dimiliki')
   }
   // last_used_at: best-effort — kegagalan UPDATE tidak boleh menggagalkan request.
-  try {
-    await sql`
-      UPDATE api_keys SET last_used_at = now(), updated_at = now()
-      WHERE id = ${row.key_id}`
-  } catch {
-    // Ditelan sengaja: pencatatan pemakaian bukan bagian dari otorisasi.
+  // Di-throttle (Fase 2, putaran 1): UPDATE hanya bila belum pernah dicatat
+  // atau terakhir dicatat > 1 menit lalu — sebelumnya SETIAP request Bearer
+  // menunggu satu UPDATE sinkron. Selisih <= 60 detik tidak berharga untuk
+  // jejak pemakaian, tapi satu tulis per menit sudah cukup.
+  const lastUsedMs = row.last_used_at ? new Date(row.last_used_at).getTime() : 0
+  if (!row.last_used_at || Number.isNaN(lastUsedMs) || Date.now() - lastUsedMs > 60_000) {
+    try {
+      await sql`
+        UPDATE api_keys SET last_used_at = now(), updated_at = now()
+        WHERE id = ${row.key_id}`
+    } catch {
+      // Ditelan sengaja: pencatatan pemakaian bukan bagian dari otorisasi.
+    }
   }
   return { keyId: row.key_id, user: { id: row.user_id, nama: row.nama }, activeRole: row.role_aktif }
 }

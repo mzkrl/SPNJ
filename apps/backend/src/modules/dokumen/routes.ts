@@ -137,15 +137,23 @@ const PENGELOLA: readonly Role[] = ['admin_jurusan', 'super_admin']
 /** Hapus = super_admin saja. */
 const SUPER_ADMIN: readonly Role[] = ['super_admin']
 
+
+/** request_id top-level (observabilitas §2.3.2) untuk respons 403 guard:
+ *  onError global tidak berjalan untuk return dari onBeforeHandle, jadi
+ *  request_id harus disertakan manual di sini (pola modules/academic). */
+function requestIdOf(request: Request): string {
+  return (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+}
+
 export const dokumenRoutes = new Elysia({ name: 'dokumen-routes' })
   .use(auth)
 
   // --- Katalog dokumen — semua peran login ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!DOKUMEN_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka katalog dokumen' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka katalog dokumen' }, request_id: requestIdOf(request) })
         }
       })
       // D01 — GET /api/v1/dokumen?q=&kategori=&unit=&tahun=&page=&per_page=
@@ -189,9 +197,9 @@ export const dokumenRoutes = new Elysia({ name: 'dokumen-routes' })
   // --- Tambah / ubah dokumen — admin_jurusan + super_admin ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!PENGELOLA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan yang boleh mengelola dokumen' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Admin Jurusan yang boleh mengelola dokumen' }, request_id: requestIdOf(request) })
         }
       })
       // D03 — POST /api/v1/dokumen
@@ -249,9 +257,9 @@ export const dokumenRoutes = new Elysia({ name: 'dokumen-routes' })
   // --- Hapus dokumen — super_admin saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!SUPER_ADMIN.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Super Admin yang boleh menghapus dokumen' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya Super Admin yang boleh menghapus dokumen' }, request_id: requestIdOf(request) })
         }
       })
       // D05 — DELETE /api/v1/dokumen/{id} (200 { data: baris yang dihapus }, pola api-keys revoke)

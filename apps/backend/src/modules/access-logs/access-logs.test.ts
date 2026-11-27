@@ -211,7 +211,7 @@ describe('core/access-log.ts — unit (tanpa DB)', () => {
     expect(shouldLogRequest('GET', '/api/v1/unknown-route')).toBe(true) // 404 tetap dicatat
   })
 
-  test('resolveRoutePattern: pathname -> pola route; tidak cocok -> pathname mentah (tanpa query)', () => {
+  test('resolveRoutePattern: pathname -> pola route; tidak cocok -> pola generik /api/v1/:unknown', () => {
     const routes = [
       { method: 'GET', path: '/api/v1/dokumen' },
       { method: 'GET', path: '/api/v1/dokumen/:id' },
@@ -221,7 +221,7 @@ describe('core/access-log.ts — unit (tanpa DB)', () => {
     expect(resolveRoutePattern(routes, 'GET', '/api/v1/dokumen/123e4567-e89b-12d3-a456-426614174000')).toBe(
       '/api/v1/dokumen/:id',
     )
-    expect(resolveRoutePattern(routes, 'GET', '/api/v1/tidak-ada')).toBe('/api/v1/tidak-ada')
+    expect(resolveRoutePattern(routes, 'GET', '/api/v1/tidak-ada')).toBe('/api/v1/:unknown')
   })
 
   test('buildAccessLogEntry: TIDAK PERNAH memuat raw key / body / cookie — hanya prefix', () => {

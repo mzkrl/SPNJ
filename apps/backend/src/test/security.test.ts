@@ -95,7 +95,7 @@ if (!dbAvailable) console.log('[security.test] DB tidak terjangkau — test berl
 if (dbAvailable && !roomResTableExists) console.log('[security.test] Tabel room_reservations belum ada — test EXCLUDE di-SKIP (menunggu skema + EXCLUDE USING gist).')
 if (!loginRouteExists) console.log('[security.test] POST /api/v1/auth/login belum ada — skenario 2 & 3 (aliran penuh) di-SKIP (menunggu panduan §5 langkah 8).')
 
-const canRunRoleFlow = loginRouteExists && metricsRouteExists && dbAvailable && Boolean(Bun.env.DEMO_PASSWORD)
+const canRunRoleFlow = loginRouteExists && metricsRouteExists && dbAvailable
 const canRunLockoutFlow = loginRouteExists && dbAvailable
 const canRunAuditTest = dbAvailable && auditRowId !== null
 const canRunBookingTest = dbAvailable && roomResTableExists && roomId !== null && eventFixtureId !== null
@@ -128,17 +128,40 @@ describe('2 — role salah -> 403 (P0-02)', () => {
   test.skipIf(!canRunRoleFlow)(
     'mahasiswa login lalu GET /api/v1/admin/metrics -> 403',
     async () => {
-      const login = await loginJson(
-        Bun.env.DEMO_EMAIL ?? 'mahasiswa@demo.pnj.ac.id',
-        Bun.env.DEMO_PASSWORD ?? '',
-      )
-      expect(login.status).toBe(200)
-      const cookie = login.headers.get('set-cookie') ?? ''
-      expect(cookie).toContain('__Host-sid')
-      const res = await req('/api/v1/admin/metrics', { headers: { cookie } })
-      expect(res.status).toBe(403)
-      const body = (await res.json()) as { error: { code: string } }
-      expect(body.error.code).toBe('FORBIDDEN')
+      // User SEMENTARA milik test ini (bukan akun demo): login memutar sesi
+      // (single-session by design — DELETE FROM sessions WHERE user_id) —
+      // login sebagai mahasiswa@demo.pnj.ac.id akan MENCABUT sesi harness
+      // SUPERPNJ_TEST_COOKIE_MAHASISWA yang dipakai academic.contract.test
+      // (bun test jalan paralel) sehingga 31 test academic 401. Password
+      // di-hash di sini (Bun.password, cost 10) — TIDAK ADA secret di file.
+      const email = 'security-metrics@demo.pnj.ac.id'
+      const password = 'Security-Metrics-1'
+      const userId = '12121212-1212-4121-8121-121212121212'
+      const sql = getSql()
+      const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 })
+      try {
+        await sql`
+          INSERT INTO users (id, nama, email, password_hash, role_aktif)
+          VALUES (${userId}, 'Uji Metrik Keamanan', ${email}, ${hash}, 'mahasiswa')
+          ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash`
+        await sql`
+          INSERT INTO pengguna_peran (user_id, role, aktif)
+          VALUES (${userId}, 'mahasiswa', true)
+          ON CONFLICT DO NOTHING`
+        const login = await loginJson(email, password)
+        expect(login.status).toBe(200)
+        const cookie = login.headers.get('set-cookie') ?? ''
+        expect(cookie).toContain('__Host-sid')
+        const res = await req('/api/v1/admin/metrics', { headers: { cookie } })
+        expect(res.status).toBe(403)
+        const body = (await res.json()) as { error: { code: string } }
+        expect(body.error.code).toBe('FORBIDDEN')
+      } finally {
+        // Bersihkan user sementara + sesinya (jangan bocor ke run berikut).
+        await sql`DELETE FROM sessions WHERE user_id = ${userId}`
+        await sql`DELETE FROM pengguna_peran WHERE user_id = ${userId}`
+        await sql`DELETE FROM users WHERE id = ${userId}`
+      }
     },
   )
 

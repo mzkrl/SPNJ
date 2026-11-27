@@ -146,7 +146,11 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
     // C01 — login (publik). Rotasi session + cookie __Host-sid.
     .post(
       '/login',
-      { body: LoginBody, response: { 200: LoginResponse } },
+      {
+        detail: { tags: ['Autentikasi'], summary: 'Login (publik, cookie sesi)', security: [] },
+        body: LoginBody,
+        response: { 200: LoginResponse },
+      },
       async ({ body, cookie, request, set }) => {
         try {
           const result = await login(store, audit, {
@@ -178,7 +182,13 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
       },
     )
     // C02 — logout (A-06): cabut session di DB + bersihkan cookie.
-    .post('/logout', { response: { 200: LogoutResponse } }, async ({ cookie }) => {
+    .post(
+      '/logout',
+      {
+        detail: { tags: ['Autentikasi'], summary: 'Logout (cabut sesi)' },
+        response: { 200: LogoutResponse },
+      },
+      async ({ cookie }) => {
       const token = cookie[SESSION_COOKIE]?.value as string | undefined
       await logout(store, token)
       cookie[SESSION_COOKIE].set({
@@ -199,11 +209,22 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
           return { session: await resolveSession(store, token) }
         })
         // C04 — profil + peran aktif + daftar peran yang dimiliki.
-        .get('/me', { response: { 200: MeResponse } }, ({ session }) => me(session))
+        .get(
+          '/me',
+          {
+            detail: { tags: ['Autentikasi'], summary: 'Profil saya + peran aktif' },
+            response: { 200: MeResponse },
+          },
+          ({ session }) => me(session),
+        )
         // C05 — ganti peran aktif (hanya ke peran yang dimiliki).
         .post(
           '/switch-role',
-          { body: SwitchRoleBody, response: { 200: SwitchRoleResponse } },
+          {
+            detail: { tags: ['Autentikasi'], summary: 'Ganti peran aktif' },
+            body: SwitchRoleBody,
+            response: { 200: SwitchRoleResponse },
+          },
           async ({ body, request, session }) => {
             const res = await switchRole(store, audit, session, body.role as Role, clientIp(request))
             return { role_aktif: res.activeRole, roles: res.roles }

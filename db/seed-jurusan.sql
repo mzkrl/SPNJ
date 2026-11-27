@@ -28,6 +28,7 @@
 -- UUID tetap (deterministik, prefix b53...) + ON CONFLICT DO NOTHING.
 -- Pembuat pengumuman = Demo Admin Jurusan ('aaaaaaaa-aaaa-...', seed.sql).
 -- Tanggal pengumuman 27 Nov 2026 (membantu dashboard demo-day yang kosong).
+-- SUDAH DIGABUNG ke db/seed.sql — jangan jalankan dua kali bila seed.sql sudah dipakai.
 
 BEGIN;
 

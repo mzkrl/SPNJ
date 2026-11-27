@@ -17,18 +17,18 @@
 //   baris yang sama. Revoke HANYA pemilik atau super_admin; di luar itu
 //   null -> 404 (IDOR tidak membocorkan keberadaan key — sama seperti
 //   getLoan library).
-// - Audit: SENGAJA TIDAK menulis audit_log — aksi API_KEY_CREATED /
-//   API_KEY_REVOKED belum ada di daftar tertutup AUDIT_ACTIONS
-//   (core/audit.ts) dan entitas 'api_keys' belum ada di AUDIT_ENTITIES;
-//   writeAudit menolak aksi di luar daftar. Koordinator menambahkan
-//   keduanya (lihat laporan wiring), lalu service ini bisa menulis audit
-//   best-effort. Sampai saat itu, jejaknya adalah baris api_keys sendiri
-//   (created_at / revoked_at / last_used_at).
+// - Audit: create + revoke menulis audit_log DALAM transaksi yang sama
+//   dengan mutasinya (P0-05) — aksi 'API_KEY_CREATED' / 'API_KEY_REVOKED'
+//   + entitas 'api_keys' sudah terdaftar di core/audit.ts.
 
 import { getSql } from '../../core/db'
+import { write as writeAudit, type AuditAction, type AuditEntity, type AuditTx } from '../../core/audit'
 import { generateApiKey } from '../../core/api-keys-auth'
 import { AppError } from '../../errors'
 import type { ApiKeyCreatedDTO, ApiKeyMetaDTO, ApiKeysService, ServiceAuth } from './routes'
+
+/** Cast tx postgres.js (punya .savepoint) ke tipe template-tag Core. */
+const asAuditTx = (tx: unknown): AuditTx => tx as AuditTx
 
 /** Maksimal key AKTIF (belum dicabut + belum kedaluwarsa) per user. */
 export const MAX_KUNCI_AKTIF = 5
@@ -77,37 +77,55 @@ export const apiKeysService: ApiKeysService = {
       throw new AppError(400, 'VALIDATION_ERROR', 'Nama kunci API harus 1–100 karakter')
     }
     const sql = getSql()
-    // 1. Rate-limit pembuatan (dihitung dari tabel — selamat dari restart).
-    const dibuat = await sql<Array<{ n: number }>>`
-      SELECT count(*)::int AS n FROM api_keys
-      WHERE user_id = ${auth.userId} AND created_at > now() - interval '1 hour'`
-    if ((dibuat[0]?.n ?? 0) >= MAX_BUAT_PER_JAM) {
-      throw new AppError(
-        429,
-        'RATE_LIMITED',
-        'Terlalu banyak pembuatan kunci API. Coba lagi nanti.',
-      )
-    }
-    // 2. Batas key aktif (revoked_at NULL + belum kedaluwarsa).
-    const aktif = await sql<Array<{ n: number }>>`
-      SELECT count(*)::int AS n FROM api_keys
-      WHERE user_id = ${auth.userId} AND revoked_at IS NULL
-        AND (expires_at IS NULL OR expires_at > now())`
-    if ((aktif[0]?.n ?? 0) >= MAX_KUNCI_AKTIF) {
-      throw new AppError(
-        409,
-        'CONFLICT_DETECTED',
-        `Maksimal ${MAX_KUNCI_AKTIF} kunci API aktif. Cabut kunci yang tidak dipakai dulu.`,
-      )
-    }
-    // 3. Bangkitkan + simpan hash saja (raw key tidak pernah masuk DB).
+    // Cek batas + INSERT + audit dalam SATU transaksi dengan lock per-user
+    // (Fase 2, putaran 1): `SELECT ... FOR UPDATE` pada baris users
+    // menyeragamkan pembuatan key satu user — dua request bersamaan tidak
+    // bisa sama-sama lolos cek "maks 5 aktif / 10 per jam" lalu INSERT.
     const { key, keyPrefix, keyHash } = generateApiKey()
-    const rows = await sql<Array<ApiKeyRow>>`
-      INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
-      VALUES (${auth.userId}, ${nama}, ${keyPrefix}, ${keyHash})
-      RETURNING ${sql.unsafe(META_COLUMNS)}`
-    const row = rows[0]
-    if (!row) throw new Error('INSERT api_keys tidak mengembalikan baris')
+    const row = await sql.begin(async (tx) => {
+      // Lock baris user (harus ada — FK api_keys.user_id). Bila user tidak
+      // ada, INSERT di bawah gagal FK seperti sebelumnya.
+      await tx`SELECT id FROM users WHERE id = ${auth.userId} FOR UPDATE`
+      // 1. Rate-limit pembuatan (dihitung dari tabel — selamat dari restart).
+      const dibuat = (await tx`
+        SELECT count(*)::int AS n FROM api_keys
+        WHERE user_id = ${auth.userId} AND created_at > now() - interval '1 hour'`) as Array<{ n: number }>
+      if ((dibuat[0]?.n ?? 0) >= MAX_BUAT_PER_JAM) {
+        throw new AppError(
+          429,
+          'RATE_LIMITED',
+          'Terlalu banyak pembuatan kunci API. Coba lagi nanti.',
+        )
+      }
+      // 2. Batas key aktif (revoked_at NULL + belum kedaluwarsa).
+      const aktif = (await tx`
+        SELECT count(*)::int AS n FROM api_keys
+        WHERE user_id = ${auth.userId} AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > now())`) as Array<{ n: number }>
+      if ((aktif[0]?.n ?? 0) >= MAX_KUNCI_AKTIF) {
+        throw new AppError(
+          409,
+          'CONFLICT_DETECTED',
+          `Maksimal ${MAX_KUNCI_AKTIF} kunci API aktif. Cabut kunci yang tidak dipakai dulu.`,
+        )
+      }
+      // 3. Bangkitkan + simpan hash saja (raw key tidak pernah masuk DB).
+      const rows = (await tx`
+        INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
+        VALUES (${auth.userId}, ${nama}, ${keyPrefix}, ${keyHash})
+        RETURNING ${tx.unsafe(META_COLUMNS)}`) as Array<ApiKeyRow>
+      const created = rows[0]
+      if (!created) throw new Error('INSERT api_keys tidak mengembalikan baris')
+      await writeAudit(asAuditTx(tx), {
+        actor: auth.userId,
+        role: auth.activeRole,
+        action: 'API_KEY_CREATED' as AuditAction,
+        entity: 'api_keys' as AuditEntity,
+        entityId: created.id,
+        meta: { nama, key_prefix: keyPrefix },
+      })
+      return created
+    })
     return { ...toMetaDTO(row), key }
   },
 
@@ -125,22 +143,36 @@ export const apiKeysService: ApiKeysService = {
   // --- DELETE /api/v1/api-keys/:id — cabut (langsung efektif) ---
   async revokeApiKey(auth, id) {
     const sql = getSql()
-    const rows = await sql<Array<ApiKeyRow & { user_id: string }>>`
-      SELECT ${sql.unsafe(META_COLUMNS)}, user_id FROM api_keys
-      WHERE id = ${id} LIMIT 1`
-    const row = rows[0]
-    if (!row) return null
-    // Hanya pemilik atau super_admin — di luar itu null -> 404 (IDOR).
-    if (row.user_id !== auth.userId && auth.activeRole !== 'super_admin') return null
-    if (row.revoked_at) return toMetaDTO(row) // sudah dicabut — idempotent
-    const updated = await sql<Array<ApiKeyRow>>`
-      UPDATE api_keys
-      SET revoked_at = now(), updated_at = now()
-      WHERE id = ${id} AND revoked_at IS NULL
-      RETURNING ${sql.unsafe(META_COLUMNS)}`
-    const done = updated[0]
-    if (!done) return toMetaDTO(row) // balapan revoke bersamaan — sudah dicabut
-    return toMetaDTO(done)
+    // SELECT + UPDATE + audit dalam SATU transaksi (row lock: dua revoke
+    // bersamaan tidak bisa sama-sama menulis audit / mengembalikan state
+    // berbeda).
+    const done = await sql.begin(async (tx) => {
+      const rows = (await tx`
+        SELECT ${tx.unsafe(META_COLUMNS)}, user_id FROM api_keys
+        WHERE id = ${id} FOR UPDATE LIMIT 1`) as Array<ApiKeyRow & { user_id: string }>
+      const row = rows[0]
+      if (!row) return null
+      // Hanya pemilik atau super_admin — di luar itu null -> 404 (IDOR).
+      if (row.user_id !== auth.userId && auth.activeRole !== 'super_admin') return null
+      if (row.revoked_at) return toMetaDTO(row) // sudah dicabut — idempotent
+      const updated = (await tx`
+        UPDATE api_keys
+        SET revoked_at = now(), updated_at = now()
+        WHERE id = ${id} AND revoked_at IS NULL
+        RETURNING ${tx.unsafe(META_COLUMNS)}`) as Array<ApiKeyRow>
+      const updatedRow = updated[0]
+      if (!updatedRow) return toMetaDTO(row) // balapan revoke bersamaan — sudah dicabut
+      await writeAudit(asAuditTx(tx), {
+        actor: auth.userId,
+        role: auth.activeRole,
+        action: 'API_KEY_REVOKED' as AuditAction,
+        entity: 'api_keys' as AuditEntity,
+        entityId: id,
+        meta: { nama: updatedRow.nama, key_prefix: updatedRow.key_prefix },
+      })
+      return toMetaDTO(updatedRow)
+    })
+    return done
   },
 }
 

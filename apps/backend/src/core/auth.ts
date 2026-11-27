@@ -107,10 +107,36 @@ export const auth = new Elysia({ name: 'auth' })
     const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
     // Wiring Fase 1 — Bearer spnj_…: key per-user berlaku sebagai pengganti
     // cookie session. SETELAH semua bypass di atas (seed-reset tetap 404
-    // tanpa key-nya sendiri — key TIDAK PERNAH berlaku untuk seed-reset),
-    // SEBELUM cookie: cookie didahulukan bila keduanya ada (sesi menang).
-    // verifyApiKey mengembalikan null bila bukan Bearer spnj_… (lanjut ke
-    // cookie), atau melempar 401/403 bila key spnj_… tidak sah.
+    // tanpa key-nya sendiri — key TIDAK PERNAH berlaku untuk seed-reset).
+    // URUTAN (Fase 2, putaran 1): cookie DULU, Bearer HANYA bila tidak ada
+    // cookie yang valid — cookie didahulukan bila keduanya ada (sesi menang).
+    // Sebelumnya Bearer diperiksa dulu sehingga cookie valid + Bearer
+    // invalid -> 401, bertentangan dengan komentar ini.
+    // Cookie yang ADA tapi tidak valid TIDAK langsung 401: Bearer masih
+    // dicoba (bila ada), dan hanya bila keduanya gagal barulah 401 cookie
+    // ('Sesi tidak valid') yang dikembalikan.
+    const token = cookie['__Host-sid']?.value as string | undefined
+    if (token) {
+      const sql = getSql()
+      const [s] = await sql`
+        SELECT u.id, u.nama, u.role_aktif AS primary_role, s.active_role,
+               COALESCE(jsonb_agg(pp.role) FILTER (WHERE pp.role IS NOT NULL), '[]') AS roles
+        FROM sessions s
+        JOIN users u ON u.id = s.user_id AND u.is_active
+        LEFT JOIN pengguna_peran pp ON pp.user_id = u.id AND pp.aktif
+        WHERE s.token_hash = ${sha256(token)}
+          AND s.expires_at > now() AND s.revoked_at IS NULL
+        GROUP BY u.id, s.active_role`
+      if (s) {
+        // active_role HARUS ada di pengguna_peran user itu — header/body tidak dipercaya.
+        if (!(s.roles as Role[]).includes(s.active_role as Role)) {
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran tidak dimiliki' }, request_id: reqId })
+        }
+        return { user: { id: s.id as string, nama: s.nama as string }, activeRole: s.active_role as Role }
+      }
+      // Cookie tidak valid (kedaluwarsa / dicabut / tidak dikenal): jatuh
+      // ke Bearer di bawah; bila tidak ada Bearer, 401 'Sesi tidak valid'.
+    }
     const authHeader = request.headers.get('authorization')
     if (authHeader?.startsWith('Bearer spnj_')) {
       const identity = await verifyApiKey(authHeader)
@@ -129,26 +155,9 @@ export const auth = new Elysia({ name: 'auth' })
         return { user: identity.user, activeRole: identity.activeRole }
       }
     }
-    const token = cookie['__Host-sid']?.value as string | undefined
     if (!token)
       return status(401, { error: { code: 'UNAUTHORIZED', message: 'Belum login' }, request_id: reqId })
-    const sql = getSql()
-    const [s] = await sql`
-      SELECT u.id, u.nama, u.role_aktif AS primary_role, s.active_role,
-             COALESCE(jsonb_agg(pp.role) FILTER (WHERE pp.role IS NOT NULL), '[]') AS roles
-      FROM sessions s
-      JOIN users u ON u.id = s.user_id AND u.is_active
-      LEFT JOIN pengguna_peran pp ON pp.user_id = u.id AND pp.aktif
-      WHERE s.token_hash = ${sha256(token)}
-        AND s.expires_at > now() AND s.revoked_at IS NULL
-      GROUP BY u.id, s.active_role`
-    if (!s)
-      return status(401, { error: { code: 'UNAUTHORIZED', message: 'Sesi tidak valid' }, request_id: reqId })
-    // active_role HARUS ada di pengguna_peran user itu — header/body tidak dipercaya.
-    if (!(s.roles as Role[]).includes(s.active_role as Role)) {
-      return status(403, { error: { code: 'FORBIDDEN', message: 'Peran tidak dimiliki' }, request_id: reqId })
-    }
-    return { user: { id: s.id as string, nama: s.nama as string }, activeRole: s.active_role as Role }
+    return status(401, { error: { code: 'UNAUTHORIZED', message: 'Sesi tidak valid' }, request_id: reqId })
   })
   // Macro guard peran `role` — SATU definisi di sini (dipindah dari
   // modules/event/routes.ts, rekonsiliasi 25 Nov 2026). Dua plugin route

@@ -128,12 +128,12 @@ export function extractUserAgent(headers: Headers): string | null {
 }
 
 /** Cara request ini terautentikasi — dari header SAJA (derive belum tentu
- *  jalan saat 401 pra-cek). Urutan mengikuti derive core/auth.ts: Bearer
- *  spnj_… diperiksa dulu, cookie sesudahnya. */
+ *  jalan saat 401 pra-cek). Urutan mengikuti derive core/auth.ts: cookie
+ *  didahulukan, Bearer spnj_… hanya bila tidak ada cookie valid. */
 export function authMethodFromHeaders(headers: Headers): AuthMethod {
-  if ((headers.get('authorization') ?? '').startsWith('Bearer spnj_')) return 'bearer'
   const cookie = headers.get('cookie') ?? ''
   if (cookie.split(';').some((part) => part.trim().startsWith('__Host-sid='))) return 'cookie'
+  if ((headers.get('authorization') ?? '').startsWith('Bearer spnj_')) return 'bearer'
   return 'none'
 }
 
@@ -161,8 +161,10 @@ export function shouldLogRequest(method: string, pathname: string): boolean {
  * Cocokkan (method, pathname) ke pola route terdaftar (mis. pathname
  * /api/v1/dokumen/<uuid> -> pola /api/v1/dokumen/:id). Pola `:param` cocok
  * dengan segmen apa pun; trailing slash dinormalisasi. Bila tidak ada route
- * yang cocok (404), kembalikan pathname mentah (tanpa query string).
- * Pola yang sama dipakai `isKnownRoute` di app.ts.
+ * yang cocok (404), kembalikan pola generik `/api/v1/:unknown` — BUKAN
+ * pathname mentah: segmen terakhir path 404 bisa memuat ID / token /
+ * nilai yang diketik user (Fase 2, putaran 1). Pola yang sama dipakai
+ * `isKnownRoute` di app.ts.
  */
 export function resolveRoutePattern(
   routes: ReadonlyArray<{ method: string; path: string }>,
@@ -179,7 +181,7 @@ export function resolveRoutePattern(
       return r.path
     }
   }
-  return clean
+  return '/api/v1/:unknown'
 }
 
 // ---------------------------------------------------------------------------
@@ -208,14 +210,20 @@ export interface BuildAccessLogInput {
  *  TIDAK PERNAH membaca body, cookie mentah, atau header Authorization utuh. */
 export function buildAccessLogEntry(input: BuildAccessLogInput): AccessLogEntry | null {
   if (!shouldLogRequest(input.method, input.pathname)) return null
+  // Tanpa pola route (404 / konteks tanpa `route`): JANGAN simpan pathname
+  // mentah — pakai pola generik yang sama seperti resolveRoutePattern.
   const path =
     input.routePattern ??
-    (input.routes ? resolveRoutePattern(input.routes, input.method, input.pathname) : input.pathname)
+    (input.routes ? resolveRoutePattern(input.routes, input.method, input.pathname) : '/api/v1/:unknown')
   return {
     requestId: input.requestId,
     userId: input.userId ?? null,
     activeRole: input.activeRole ?? null,
-    authMethod: authMethodFromHeaders(input.headers),
+    // Cara auth EFEKTIF: keyId hanya ada bila derive memakai Bearer
+    // (cookie yang menang tidak menyetel _apiKey) — jadi keyId yang ada
+    // berarti 'bearer', apa pun isi header-nya. Tanpa keyId, ditebak dari
+    // header (cookie didahulukan, mengikuti derive core/auth.ts).
+    authMethod: input.keyId ? 'bearer' : authMethodFromHeaders(input.headers),
     keyId: input.keyId ?? null,
     keyPrefix: input.keyPrefix ?? keyPrefixFromHeaders(input.headers),
     method: input.method,
@@ -246,9 +254,14 @@ export interface AccessLogContextLike {
  * identitas key dari `request._apiKey` (dipasang derive core/auth.ts).
  * Melewati request yang SUDAH dicatat inline (`_accessLogged`, dipasang
  * recordAccessLogDenied) supaya 401 pra-cek tidak tercatat ganda.
+ * `routes` (app.routes) dipakai untuk memetakan path statis ke polanya —
+ * tanpa itu, route statis yang cocok akan tercatat sebagai /api/v1/:unknown.
  * TIDAK PERNAH melempar — kegagalan di sini tidak boleh menyentuh request.
  */
-export function recordAccessLog(ctx: AccessLogContextLike): void {
+export function recordAccessLog(
+  ctx: AccessLogContextLike,
+  routes?: ReadonlyArray<{ method: string; path: string }>,
+): void {
   try {
     const req = ctx.request
     const extra = req as unknown as {
@@ -268,16 +281,21 @@ export function recordAccessLog(ctx: AccessLogContextLike): void {
         : typeof ctx.set?.status === 'number'
           ? ctx.set.status
           : 200
+    // Cara auth EFEKTIF: _apiKey hanya diset derive bila Bearer yang
+    // dipakai (cookie yang menang tidak menyetelnya) — keyId diteruskan ke
+    // buildAccessLogEntry yang memakainya untuk authMethod.
+    const keyId = typeof extra._apiKey?.keyId === 'string' ? extra._apiKey.keyId : null
     const entry = buildAccessLogEntry({
       requestId: typeof extra._reqId === 'string' ? extra._reqId : 'req_unknown',
       method: req.method,
       pathname: new URL(req.url).pathname,
       routePattern: typeof ctx.route === 'string' ? ctx.route : undefined,
+      routes,
       status,
       headers: req.headers,
       userId: typeof ctx.user?.id === 'string' ? ctx.user.id : null,
       activeRole: typeof ctx.activeRole === 'string' ? (ctx.activeRole as Role) : null,
-      keyId: typeof extra._apiKey?.keyId === 'string' ? extra._apiKey.keyId : null,
+      keyId,
       keyPrefix:
         typeof extra._apiKey?.keyPrefix === 'string' ? extra._apiKey.keyPrefix : null,
       startedAtMs: typeof extra._t0 === 'number' ? extra._t0 : undefined,

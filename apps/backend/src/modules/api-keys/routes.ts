@@ -3,11 +3,13 @@
 //
 // BATAS FILE INI (routes + validasi saja):
 // - TIDAK ADA query SQL / Drizzle di sini — semua logika bisnis ada di
-//   service.ts. TIDAK ADA penulisan langsung ke audit_log (lihat service.ts:
-//   aksi audit belum ada di daftar tertutup core/audit.ts).
-// - Endpoint manajemen ini HANYA lewat cookie session (.use(auth)):
-//   pembuatan / pencabutan key adalah aksi akun yang sensitif — key yang
-//   sudah ada TIDAK BISA membuat key baru (tidak ada eskalasi lewat key).
+//   service.ts (termasuk penulisan audit_log dalam transaksi yang sama
+//   dengan mutasi — aksi API_KEY_CREATED / API_KEY_REVOKED).
+// - Endpoint manajemen ini HANYA lewat cookie session (.use(auth) +
+//   guard onBeforeHandle di bawah yang menolak request Bearer — lihat
+//   `request._apiKey`): pembuatan / pencabutan key adalah aksi akun yang
+//   sensitif — key yang sudah ada TIDAK BISA membuat key baru (tidak ada
+//   eskalasi lewat key).
 //   Pemakaian key sebagai Bearer di endpoint LAIN ditangani derive
 //   core/auth.ts + pra-cek app.ts (wiring koordinator, lihat laporan).
 //
@@ -102,8 +104,36 @@ const ApiKeyCreateBody = t.Object({
 
 export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
   .use(auth)
-  // POST /api/v1/api-keys — buat key baru (key lengkap hanya di respons ini)
-  .post(
+  // Manajemen key HANYA lewat cookie session (Fase 2, putaran 1 — dulu
+  // kontrak ini hanya tertulis di header, tidak ditegakkan: Bearer spnj_…
+  // bisa membuat/mencabut key baru dan key turunan hidup setelah induk
+  // dicabut). Derive core/auth.ts menandai request Bearer lewat
+  // `request._apiKey` (hanya diset bila key VALID); guard ini menolaknya
+  // dengan 401 sebelum handler mana pun jalan — berlaku untuk POST, GET,
+  // dan DELETE (daftar juga cookie-only, demi konsistensi: key tidak boleh
+  // mengintip key lain). Cookie valid + Bearer (valid/invalid) tetap lolos:
+  // derive sudah mendahulukan cookie (item 13) sehingga _apiKey tidak diset.
+  // Guard HARUS di dalam .guard() — .onBeforeHandle di level plugin BOCOR
+  // ke route parent yang didaftarkan SETELAH .use(apiKeysModule) di app.ts
+  // (surat/beasiswa/dokumen ikut 401 untuk Bearer — terbukti 28 Nov 2026);
+  // di dalam guard, hook hanya berlaku untuk 3 route modul ini.
+  .guard({ schema: 'merge' }, (app) =>
+    app
+      .onBeforeHandle(({ request, status }) => {
+        if ((request as unknown as { _apiKey?: unknown })._apiKey) {
+          const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+          return status(401, {
+            error: {
+              code: 'UNAUTHORIZED',
+              message:
+                'Manajemen kunci API hanya lewat sesi web (cookie) — kunci API tidak bisa membuat atau mencabut kunci lain',
+            },
+            request_id: reqId,
+          })
+        }
+      })
+      // POST /api/v1/api-keys — buat key baru (key lengkap hanya di respons ini)
+      .post(
     '/api-keys',
     {
       detail: {
@@ -170,5 +200,6 @@ export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
       if (!revoked) throw notFound('Kunci API')
       return { data: revoked }
     },
+  )
   )
   .as('plugin')

@@ -535,6 +535,7 @@ export const auditLog = new Elysia({ name: 'audit-log' })
     app.get(
       '/api/v1/audit-log',
       {
+        detail: { tags: ['Audit'], summary: 'Daftar audit log (Super Admin / Admin Jurusan)' },
         query: t.Object({
           entitas: t.Optional(t.String({ minLength: 1 })),
           entitas_id: t.Optional(t.String({ format: 'uuid' })),

@@ -16,25 +16,13 @@
 //   URL http(s) (cek ringan di sini; TypeBox hanya cek panjang).
 // - Mutasi menulis audit_log DALAM transaksi yang sama (P0-05).
 //
-// PERHATIAN — WIRING AUDIT (koordinator, SEBELUM modul ini di-mount):
-//   Pemanggilan audit di bawah memakai aksi 'DOKUMEN_DIBUAT' /
-//   'DOKUMEN_DIUBAH' / 'DOKUMEN_DIHAPUS' + entitas 'dokumen' yang BELUM
-//   ADA di core/audit.ts (file shared — modul ini DILARANG mengubahnya).
-//   Supaya typecheck tetap hijau, ketiganya di-cast (`as AuditAction` /
-//   `as AuditEntity`) — pola yang sama dipakai Modul H Repository
-//   (KARYA_DIUNGGAH / KARYA_DIKURASI). Di RUNTIME, audit.write() MENOLAK
-//   aksi/entitas di luar daftar tertutup — jadi SAMPAI koordinator
-//   menambahkan:
-//     AUDIT_ACTIONS += 'DOKUMEN_DIBUAT', 'DOKUMEN_DIUBAH', 'DOKUMEN_DIHAPUS'
-//     AUDIT_ENTITIES += 'dokumen'
-//     modulForEntity: case 'dokumen' → 'dokumen' (kolom modul VARCHAR(10)
-//     — 'dokumen' 7 karakter, muat)
-//   ...POST /dokumen, PATCH /dokumen/:id, dan DELETE /dokumen/:id akan 500
-//   ('audit.write: aksi tidak dikenal') dan transaksinya rollback penuh
-//   (tidak ada dokumen tanpa jejak audit). Itu perilaku yang BENAR menurut
-//   kontrak L4 — bukan bug modul ini.
+// Mutasi menulis audit_log DALAM transaksi yang sama (P0-05): aksi
+// 'DOKUMEN_DIBUAT' / 'DOKUMEN_DIUBAH' / 'DOKUMEN_DIHAPUS' + entitas
+// 'dokumen' sudah terdaftar di core/audit.ts (modulForEntity: 'dokumen'
+// -> 'dokumen'). Cast `as AuditAction` / `as AuditEntity` di bawah hanya
+// supaya file ini lolos typecheck; cast tidak merugikan.
 
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { write as writeAudit, type AuditAction, type AuditEntity, type AuditTx } from '../../core/audit'
 import { AppError, mapPgError } from '../../errors'
 import type {
@@ -50,11 +38,11 @@ import type {
 // Konstanta
 // ---------------------------------------------------------------------------
 
-/** Aksi audit Modul Dokumen — BELUM ADA di core/audit.ts (lihat header). */
+/** Aksi audit Modul Dokumen — terdaftar di core/audit.ts. */
 const AUDIT_BUAT = 'DOKUMEN_DIBUAT' as AuditAction
 const AUDIT_UBAH = 'DOKUMEN_DIUBAH' as AuditAction
 const AUDIT_HAPUS = 'DOKUMEN_DIHAPUS' as AuditAction
-/** Entitas audit Modul Dokumen — BELUM ADA di core/audit.ts (lihat header). */
+/** Entitas audit Modul Dokumen — terdaftar di core/audit.ts. */
 const AUDIT_ENTITY = 'dokumen' as AuditEntity
 
 // ---------------------------------------------------------------------------
@@ -167,7 +155,7 @@ export const dokumenService: DokumenService = {
   // --- D01 — katalog dokumen (filter kategori / unit / q / tahun) ---
   async listDokumen(_auth, query) {
     const sql = getSql()
-    const q = query.q?.trim() ? `%${query.q.trim()}%` : null
+    const q = query.q?.trim() ? `%${escapeLikePattern(query.q.trim())}%` : null
     // Enum Postgres dicast eksplisit (::dokumen_kategori_enum) supaya
     // parameter teks tidak gagal perbandingan.
     const rows = await sql<Array<DokumenRow>>`
@@ -236,7 +224,9 @@ export const dokumenService: DokumenService = {
     await requirePengelola(auth)
     validateTautan(input.tautan)
     const sql = getSql()
-    const updatedId = await sql.begin(async (tx) => {
+    let updatedId: string | null
+    try {
+      updatedId = await sql.begin(async (tx) => {
       const rows = (await tx`
         SELECT d.id, d.judul, d.kategori, d.unit, d.deskripsi, d.tautan,
                d.nomor_dokumen, d.tahun, d.created_at, d.updated_at
@@ -272,7 +262,10 @@ export const dokumenService: DokumenService = {
         sebelum: { judul: row.judul, kategori: row.kategori, unit: row.unit, tautan: row.tautan, nomor_dokumen: row.nomor_dokumen, tahun: row.tahun },
       })
       return id
-    })
+      })
+    } catch (e) {
+      throw mapPgError(e)
+    }
     if (!updatedId) return null
     return dokumenService.getDokumen(auth, updatedId)
   },
@@ -281,7 +274,9 @@ export const dokumenService: DokumenService = {
   async deleteDokumen(auth, id) {
     await requireSuperAdmin(auth)
     const sql = getSql()
-    const deleted = await sql.begin(async (tx) => {
+    let deleted: DokumenRow | null
+    try {
+      deleted = await sql.begin(async (tx) => {
       const rows = (await tx`
         SELECT d.id, d.judul, d.kategori, d.unit, d.deskripsi, d.tautan,
                d.nomor_dokumen, d.tahun, d.created_at, d.updated_at
@@ -300,7 +295,10 @@ export const dokumenService: DokumenService = {
         sebelum: { judul: row.judul, kategori: row.kategori, unit: row.unit, tautan: row.tautan, nomor_dokumen: row.nomor_dokumen, tahun: row.tahun },
       })
       return row
-    })
+      })
+    } catch (e) {
+      throw mapPgError(e)
+    }
     if (!deleted) return null
     return toDokumenDTO(deleted)
   },

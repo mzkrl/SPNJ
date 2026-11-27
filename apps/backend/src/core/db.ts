@@ -9,3 +9,14 @@
 
 export { getDb, getSql, pingDb, withAdvisoryLock } from '../db/client'
 export type { Db, Sql } from '../db/client'
+
+/**
+ * Escape karakter wildcard LIKE (`\`, `%`, `_`) dari input user sebelum
+ * nilai itu dibungkus `%...%` menjadi pola LIKE/ILIKE. Postgres memakai
+ * backslash sebagai escape default LIKE, jadi pola hasil escape ini aman
+ * dipakai tanpa klausa ESCAPE eksplisit. Tanpa ini, `%`/`_` dari input
+ * user bertindak sebagai wildcard (pencarian terlalu longgar).
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/([\\%_])/g, '\\$1')
+}

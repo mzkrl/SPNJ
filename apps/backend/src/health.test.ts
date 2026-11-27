@@ -1,111 +1,104 @@
-// SuperPNJ — health.test.ts — test plugin health via app.handle (tanpa buka
-// port, tanpa DB/MinIO nyata — dependensi di-mock lewat createHealthPlugin).
-// Dijalankan: `bun test src/health.test.ts` (tidak butuh env — default lazy
-// tidak pernah dipanggil karena semua cek di-mock).
-import { describe, expect, test } from 'bun:test'
-import { Elysia } from 'elysia'
-import { createHealthPlugin, type HealthDeps } from './health'
+// SuperPNJ — health.test.ts — test plugin health LIVE (core/health.ts) via
+// app.handle (tanpa buka port). Dijalankan lewat harness test-with-fixtures
+// (butuh env + DB/MinIO lokal — pola probe/skip dari facility.helpers.test).
+//
+// REVISI Fase 2, putaran 1: file ini sebelumnya menguji src/health.ts —
+// plugin MATI yang tidak pernah diimpor app (createHealthPlugin dengan
+// dependensi mock). Route /status/summary kini hidup di core/health.ts dan
+// GET /api/v1/admin/metrics kini ada sebagai route; test ini menguji
+// keduanya LEWAT app yang sesungguhnya dipakai.
+import { afterAll, describe, expect, test } from 'bun:test'
+import {
+  MHS_USER_ID,
+  SUPERADMIN_USER_ID,
+  cleanupSessionTokens,
+  expectErrorEnvelope,
+  expectRequestId,
+  reqJson,
+  sessionCookie,
+  skipDb,
+} from './modules/facility/facility.helpers.test'
 
-const allOk: HealthDeps = {
-  pingDb: async () => true,
-  pingMinio: async () => true,
-  checkDisk: () => ({ ok: true, freeMB: 12345, freePct: 42.5 }),
+const cookies: string[] = []
+
+async function cookieFor(
+  userId: string,
+  role: 'mahasiswa' | 'super_admin',
+): Promise<string> {
+  const c = await sessionCookie(userId, role)
+  cookies.push(c)
+  return c
 }
 
-const buildApp = (deps: HealthDeps) => new Elysia().use(createHealthPlugin(deps))
+afterAll(async () => {
+  await cleanupSessionTokens(cookies)
+})
 
-const getJson = async (app: ReturnType<typeof buildApp>, path: string) => {
-  const res = await app.handle(new Request(`http://localhost${path}`))
-  return { res, body: (await res.json()) as Record<string, unknown> }
-}
-
-describe('GET /api/v1/health — liveness publik', () => {
-  test('200 { ok: true } MESKI DB down (liveness tanpa cek DB)', async () => {
-    const app = buildApp({
-      pingDb: async () => {
-        throw new Error('DB down — liveness tidak boleh peduli')
-      },
-      pingMinio: async () => false,
-      checkDisk: () => ({ ok: false, freeMB: 0, freePct: 0 }),
-    })
-    const { res, body } = await getJson(app, '/api/v1/health')
-    expect(res.status).toBe(200)
-    expect(body.ok).toBe(true)
-    expect(typeof body.uptimeSec).toBe('number')
+describe('GET /api/v1/health — liveness publik (live)', () => {
+  test.skipIf(skipDb)('200 { ok: true, uptimeSec } tanpa login', async () => {
+    const { status, body, headers } = await reqJson('/api/v1/health')
+    expect(status).toBe(200)
+    expect((body as { ok: unknown }).ok).toBe(true)
+    expect(typeof (body as { uptimeSec: unknown }).uptimeSec).toBe('number')
+    expectRequestId(headers)
   })
 
-  test('liveness < 50 ms', async () => {
-    const app = buildApp(allOk)
+  test.skipIf(skipDb)('liveness cepat (< 500 ms via app.handle)', async () => {
     const t0 = performance.now()
-    const res = await app.handle(new Request('http://localhost/api/v1/health'))
-    const ms = performance.now() - t0
-    expect(res.status).toBe(200)
-    expect(ms).toBeLessThan(50)
+    const { status } = await reqJson('/api/v1/health')
+    expect(status).toBe(200)
+    expect(performance.now() - t0).toBeLessThan(500)
   })
 })
 
-describe('GET /api/v1/health/ready — readiness dengan checks per komponen', () => {
-  test('200 + checks semua ok bila DB + MinIO + disk sehat', async () => {
-    const { res, body } = await getJson(buildApp(allOk), '/api/v1/health/ready')
-    expect(res.status).toBe(200)
-    expect(body.ok).toBe(true)
-    expect(body.checks).toEqual({ db: 'ok', minio: 'ok', disk: 'ok' })
-    expect(body.disk).toEqual({ freeMB: 12345, freePct: 42.5 })
-  })
-
-  test('503 + checks.db down bila DB gagal', async () => {
-    const { res, body } = await getJson(
-      buildApp({ ...allOk, pingDb: async () => false }),
-      '/api/v1/health/ready',
-    )
-    expect(res.status).toBe(503)
-    expect(body.ok).toBe(false)
-    expect(body.checks).toEqual({ db: 'down', minio: 'ok', disk: 'ok' })
-  })
-
-  test('503 + checks.minio down bila MinIO gagal (bukan 200 diam-diam)', async () => {
-    const { res, body } = await getJson(
-      buildApp({ ...allOk, pingMinio: async () => false }),
-      '/api/v1/health/ready',
-    )
-    expect(res.status).toBe(503)
-    expect(body.checks).toEqual({ db: 'ok', minio: 'down', disk: 'ok' })
-  })
-
-  test('503 + checks.disk down bila disk penuh', async () => {
-    const { res, body } = await getJson(
-      buildApp({ ...allOk, checkDisk: () => ({ ok: false, freeMB: 120, freePct: 4.2 }) }),
-      '/api/v1/health/ready',
-    )
-    expect(res.status).toBe(503)
-    expect(body.checks).toEqual({ db: 'ok', minio: 'ok', disk: 'down' })
-    expect(body.disk).toEqual({ freeMB: 120, freePct: 4.2 })
-  })
-
-  test('cek yang throw / hang tetap 503 (bukan hang) — readiness < 500 ms', async () => {
-    const app = buildApp({
-      pingDb: () => new Promise<boolean>(() => {}), // hang selamanya
-      pingMinio: async () => {
-        throw new Error('MinIO timeout')
-      },
-      checkDisk: () => ({ ok: true, freeMB: 9999, freePct: 50 }),
-    })
-    const t0 = performance.now()
-    const res = await app.handle(new Request('http://localhost/api/v1/health/ready'))
-    const ms = performance.now() - t0
-    expect(res.status).toBe(503)
-    expect(ms).toBeLessThan(500)
-    const body = (await res.json()) as { checks: unknown }
-    expect(body.checks).toEqual({ db: 'down', minio: 'down', disk: 'ok' })
+describe('GET /api/v1/health/ready — readiness live (DB + MinIO)', () => {
+  test.skipIf(skipDb)('200 { ok: true, db: ok, minio: ok } bila stack test sehat', async () => {
+    const { status, body } = await reqJson('/api/v1/health/ready')
+    expect(status).toBe(200)
+    expect(body).toEqual({ ok: true, db: 'ok', minio: 'ok' })
   })
 })
 
-describe('GET /api/v1/status/summary — publik minimal', () => {
-  test('200, hanya ok + uptimeSec — tanpa detail internal', async () => {
-    const { res, body } = await getJson(buildApp(allOk), '/api/v1/status/summary')
-    expect(res.status).toBe(200)
-    expect(body.ok).toBe(true)
-    expect(typeof body.uptimeSec).toBe('number')
-    expect(Object.keys(body).sort()).toEqual(['ok', 'uptimeSec'])
+describe('GET /api/v1/status/summary — publik minimal (live)', () => {
+  test.skipIf(skipDb)('200, hanya ok + uptimeSec — tanpa detail internal', async () => {
+    const { status, body } = await reqJson('/api/v1/status/summary')
+    expect(status).toBe(200)
+    expect((body as { ok: unknown }).ok).toBe(true)
+    expect(typeof (body as { uptimeSec: unknown }).uptimeSec).toBe('number')
+    expect(Object.keys(body as Record<string, unknown>).sort()).toEqual(['ok', 'uptimeSec'])
+  })
+})
+
+describe('GET /api/v1/admin/metrics — Super Admin saja (live)', () => {
+  test.skipIf(skipDb)('tanpa login -> 401', async () => {
+    const { status, body } = await reqJson('/api/v1/admin/metrics')
+    expect(status).toBe(401)
+    expectErrorEnvelope(body, 'UNAUTHORIZED')
+  })
+
+  test.skipIf(skipDb)('mahasiswa -> 403', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const { status, body } = await reqJson('/api/v1/admin/metrics', {
+      headers: { cookie: mhs },
+    })
+    expect(status).toBe(403)
+    expectErrorEnvelope(body, 'FORBIDDEN')
+  })
+
+  test.skipIf(skipDb)('super_admin -> 200 snapshot metrik in-memory', async () => {
+    const admin = await cookieFor(SUPERADMIN_USER_ID, 'super_admin')
+    const { status, body } = await reqJson('/api/v1/admin/metrics', {
+      headers: { cookie: admin },
+    })
+    expect(status).toBe(200)
+    const snap = body as Record<string, unknown>
+    expect(typeof snap.uptime_s).toBe('number')
+    expect(typeof snap.rss_mb).toBe('number')
+    expect(typeof snap.error_rate_5m_pct).toBe('number')
+    expect(typeof snap.requests_5m).toBe('number')
+    expect(Array.isArray(snap.slowest_routes_p95_ms)).toBe(true)
+    expect(Array.isArray(snap.recent_errors)).toBe(true)
+    expect(typeof snap.status_counts).toBe('object')
+    expect((snap.db_pool as { max: unknown }).max).toBe(5)
   })
 })

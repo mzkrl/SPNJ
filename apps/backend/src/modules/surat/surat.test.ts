@@ -264,10 +264,12 @@ describe('B7-05 — putuskan (transisi tertutup)', () => {
 
     const selesai = await reqJson(
       `/api/v1/surat/${row.id}/putuskan`,
-      bodyInit('PATCH', { status: 'selesai', catatan_admin: 'Surat sudah bisa diunduh.' }, admin),
+      bodyInit('PATCH', { status: 'selesai' }, admin),
     )
     expect(selesai.status).toBe(200)
     expect(dataOf(selesai.body).status).toBe('selesai')
+    // Putusan tanpa catatan_admin TIDAK menimpa catatan lama jadi NULL.
+    expect(dataOf(selesai.body).catatan_admin).toBe('Berkas lengkap, sedang diproses')
 
     // Status terminal: tidak bisa diubah lagi.
     const lagi = await reqJson(

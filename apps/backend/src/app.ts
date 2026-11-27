@@ -192,7 +192,7 @@ export const app = new Elysia()
   // sinkron ke ring buffer; tulis DB-nya batched + best-effort di
   // core/access-log.ts. `.onResponse` TIDAK ADA di rc.4 — jangan dipakai.
   .onAfterResponse((ctx) => {
-    recordAccessLog(ctx as unknown as Parameters<typeof recordAccessLog>[0])
+    recordAccessLog(ctx as unknown as Parameters<typeof recordAccessLog>[0], app.routes)
   })
   // --- Preflight CORS global: OPTIONS apa pun -> 204 ---
   // Didaftarkan SEBELUM modul agar preflight tidak jatuh ke 404 onError.
@@ -274,10 +274,21 @@ export const app = new Elysia()
   // --- OpenAPI (Scalar UI /openapi, spec /openapi/json) — debug/docs ---
   // securitySchemes (wiring Fase 1, menutup temuan audit #17): cookie sesi
   // + Bearer spnj_… — dipakai `security:` di detail tiap route modul baru.
+  // security GLOBAL (Fase 2, putaran 1): semua operasi butuh cookieAuth
+  // ATAU bearerAuth, KECUALI route publik yang mendeklarasikan
+  // `security: []` di detail-nya (health/ready/status/summary, login,
+  // public events, verifikasi sertifikat, seed-reset, /status).
   .use(
     openapi({
       path: '/openapi',
       documentation: {
+        info: {
+          title: 'SuperPNJ API',
+          version: '1.0.0',
+          description: 'Satu Portal untuk Semua Urusan Kampus — API backend SuperPNJ (ElysiaJS 2).',
+        },
+        servers: [{ url: 'https://api.ajsb.tech' }],
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
         components: {
           securitySchemes: {
             cookieAuth: { type: 'apiKey', in: 'cookie', name: '__Host-sid' },

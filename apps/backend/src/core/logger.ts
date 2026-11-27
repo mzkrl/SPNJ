@@ -93,7 +93,22 @@ export function resolveLogLevel(env: Record<string, string | undefined> = {}): L
 const SENSITIVE_KEY =
   /password|passwd|pwd|token|secret|authorization|cookie|set-cookie|x-api-key|api[-_]?key|nim|email|kode_verifikasi|qr_token|session/i
 
+/** Pola nilai secret di DALAM string bebas (bukan nama field): kunci API
+ *  SuperPNJ `spnj_` + >= 20 karakter base64url. Field bernama `key` lolos
+ *  SENSITIVE_KEY di atas, dan `msg` tidak pernah di-scrub — pola inilah
+ *  yang menutup kedua celah itu (Fase 2, putaran 1). */
+const SECRET_VALUE_RE = /spnj_[A-Za-z0-9_-]{20,}/g
+
+/** Redact kemunculan pola secret di dalam satu string (nilai log apa pun).
+ *  TANPA `.test()` dulu: regex global itu stateful (lastIndex) sehingga
+ *  `.test()` berulang bisa melewatkan kecocokan; `.replace()` selalu
+ *  mulai dari awal string. */
+export function scrubString(value: string): string {
+  return value.replace(SECRET_VALUE_RE, '[REDACTED]')
+}
+
 export function scrubValue(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return scrubString(value)
   if (value === null || typeof value !== 'object') return value
   if (depth > 3) return '[REDACTED]'
   if (Array.isArray(value)) return value.map((v) => scrubValue(v, depth + 1))
@@ -109,7 +124,8 @@ function scrubFields(fields: LogFields): LogFields {
   for (const [k, v] of Object.entries(fields)) {
     if (k === 'stack') {
       // Cast: TS menyempitkan k ke 'stack' sehingga out[k]: string | undefined.
-      out[k] = v as string | undefined // stack sudah dipotong di formatLogLine; bukan data sensitif per se
+      // Stack juga di-scrub pola secret (bisa memuat nilai key dari pesan error).
+      out[k] = typeof v === 'string' ? scrubString(v) : (v as string | undefined)
       continue
     }
     out[k] = SENSITIVE_KEY.test(k) ? '[REDACTED]' : scrubValue(v)
@@ -125,7 +141,9 @@ export function truncateStack(stack: string | undefined): string | undefined {
 }
 
 export function formatLogLine(level: LogLevel, msg: string, fields: LogFields = {}): string {
-  const clean: Record<string, unknown> = { ts: new Date().toISOString(), level, msg }
+  // `msg` juga di-scrub pola secret (bukan hanya field) — pesan error bisa
+  // memuat nilai key yang diteruskan pemanggil.
+  const clean: Record<string, unknown> = { ts: new Date().toISOString(), level, msg: scrubString(msg) }
   const scrubbed = scrubFields(fields)
   const order: Array<keyof LogFields> = [
     'request_id', 'method', 'route', 'status', 'duration_ms',
@@ -345,19 +363,22 @@ export interface ClientErrorPayload {
  * Validasi payload client-error (§2.1.5): hanya field yang diizinkan
  * (request_id, route, message, stack, user_agent, url) yang dipakai —
  * TIDAK menerima isi form (field lain dibuang, bukan disimpan).
- * Pesan/stack dipotong; TIDAK ADA data sensitif yang diteruskan ke log.
+ * Pesan/stack dipotong; pola secret (`spnj_…`) di-redact dan query string
+ * di URL dibuang — URL yang di-log TIDAK PERNAH membawa query (bisa memuat
+ * token / nilai sensitif lain). TIDAK ADA data sensitif yang diteruskan ke log.
  */
 export function parseClientErrorPayload(body: unknown): ClientErrorPayload | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null
   const b = body as Record<string, unknown>
-  const message = typeof b.message === 'string' && b.message.trim() ? b.message.trim().slice(0, 500) : null
+  const message = typeof b.message === 'string' && b.message.trim() ? scrubString(b.message.trim().slice(0, 500)) : null
   if (!message) return null
   const out: ClientErrorPayload = { message }
   if (typeof b.request_id === 'string' && isValidRequestId(b.request_id)) out.requestId = b.request_id
-  if (typeof b.route === 'string') out.route = b.route.slice(0, 200)
-  if (typeof b.stack === 'string') out.stack = truncateStack(b.stack.slice(0, 4000))
+  if (typeof b.route === 'string') out.route = scrubString(b.route.slice(0, 200))
+  if (typeof b.stack === 'string') out.stack = scrubString(truncateStack(b.stack.slice(0, 4000)) ?? '')
   if (typeof b.user_agent === 'string') out.userAgent = b.user_agent.slice(0, 300)
-  if (typeof b.url === 'string') out.url = b.url.slice(0, 500)
+  // URL: buang query string + fragment — hanya skema/host/path yang di-log.
+  if (typeof b.url === 'string') out.url = scrubString(b.url.split(/[?#]/)[0] ?? '').slice(0, 500)
   return out
 }
 

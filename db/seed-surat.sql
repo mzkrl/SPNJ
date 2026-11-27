@@ -6,6 +6,7 @@
 -- idempotent bila dijalankan ulang.
 -- Pemohon: Demo Mahasiswa 22222222-2222-4222-8222-222222222222.
 -- Pemutus: Demo Admin Jurusan aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.
+-- SUDAH DIGABUNG ke db/seed.sql — jangan jalankan dua kali bila seed.sql sudah dipakai.
 
 BEGIN;
 

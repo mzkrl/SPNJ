@@ -741,6 +741,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
   .get(
     '/api/v1/notifications',
     {
+      detail: { tags: ['Notifikasi'], summary: 'C09 — Daftar notifikasi saya' },
       query: t.Object({
         sudah_dibaca: t.Optional(t.Union([t.Literal('true'), t.Literal('false')])),
         page: t.Optional(t.String()),
@@ -772,7 +773,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
   // C11 — jumlah belum dibaca (lencana lonceng). OpenAPI menomori C11 sebagai
   // POST read-all; endpoint ini (GET unread-count) adalah yang diminta tugas
   // dan dipakai lonceng — keduanya disediakan, lihat POST read-all di bawah.
-  .get('/api/v1/notifications/unread-count', { response: { 200: DataEnvelope(t.Object({ unread_count: t.Integer() })) } }, async ({ user }) => {
+  .get('/api/v1/notifications/unread-count', { detail: { tags: ['Notifikasi'], summary: 'C11 — Jumlah notifikasi belum dibaca' }, response: { 200: DataEnvelope(t.Object({ unread_count: t.Integer() })) } }, async ({ user }) => {
     const sql = getSql()
     const [row] = (await sql`
       SELECT count(*)::int AS unread_count FROM notifikasi
@@ -784,6 +785,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
   .patch(
     '/api/v1/notifications/:id/read',
     {
+      detail: { tags: ['Notifikasi'], summary: 'C10 — Tandai satu notifikasi sudah dibaca' },
       params: t.Object({ id: t.String() }),
       response: { 200: DataEnvelope(NotificationRow), 404: ErrorResponse },
     },
@@ -801,7 +803,7 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
     },
   )
   // C11 (OpenAPI) — tandai SEMUA notifikasi saya sudah dibaca.
-  .post('/api/v1/notifications/read-all', { response: { 200: DataEnvelope(t.Object({ updated: t.Integer() })) } }, async ({ user }) => {
+  .post('/api/v1/notifications/read-all', { detail: { tags: ['Notifikasi'], summary: 'C11 — Tandai semua notifikasi sudah dibaca' }, response: { 200: DataEnvelope(t.Object({ updated: t.Integer() })) } }, async ({ user }) => {
     const sql = getSql()
     const rows = (await sql`
       UPDATE notifikasi SET sudah_dibaca = TRUE, dibaca_at = now(), updated_at = now()

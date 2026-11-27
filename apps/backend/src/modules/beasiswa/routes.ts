@@ -154,6 +154,14 @@ const ADMIN_BEASISWA: readonly Role[] = ['admin_jurusan', 'super_admin']
 /** Mahasiswa saja. */
 const MAHASISWA_SAJA: readonly Role[] = ['mahasiswa']
 
+
+/** request_id top-level (observabilitas §2.3.2) untuk respons 403 guard:
+ *  onError global tidak berjalan untuk return dari onBeforeHandle, jadi
+ *  request_id harus disertakan manual di sini (pola modules/academic). */
+function requestIdOf(request: Request): string {
+  return (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+}
+
 export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
   .use(auth)
 
@@ -164,9 +172,9 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
   // (3 segmen) memang tidak berbenturan dengan '/beasiswa/:id' (2 segmen).
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ALL_ROLES.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka daftar beasiswa' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Peran Anda tidak boleh membuka daftar beasiswa' }, request_id: requestIdOf(request) })
         }
       })
       // C2-01 — GET /api/v1/beasiswa?dibuka=&q=&page=&per_page=
@@ -208,9 +216,9 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
   // --- Ajukan beasiswa — mahasiswa saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengajukan beasiswa' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh mengajukan beasiswa' }, request_id: requestIdOf(request) })
         }
       })
       // C2-03 — POST /api/v1/beasiswa/{id}/ajukan
@@ -231,9 +239,9 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
   // --- Pengajuan saya — mahasiswa saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!MAHASISWA_SAJA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh melihat pengajuan beasiswanya' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya mahasiswa yang boleh melihat pengajuan beasiswanya' }, request_id: requestIdOf(request) })
         }
       })
       // C2-04 — GET /api/v1/beasiswa/pengajuan/me
@@ -260,9 +268,9 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
   // --- Semua pengajuan — admin beasiswa saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_BEASISWA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh melihat semua pengajuan beasiswa' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh melihat semua pengajuan beasiswa' }, request_id: requestIdOf(request) })
         }
       })
       // C2-05 — GET /api/v1/beasiswa/pengajuan?status=
@@ -290,9 +298,9 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
   // --- Putuskan pengajuan — admin beasiswa saja ---
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(({ activeRole, status }) => {
+      .onBeforeHandle(({ activeRole, status, request }) => {
         if (!ADMIN_BEASISWA.includes(activeRole)) {
-          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh memutuskan pengajuan beasiswa' } })
+          return status(403, { error: { code: 'FORBIDDEN', message: 'Hanya admin yang boleh memutuskan pengajuan beasiswa' }, request_id: requestIdOf(request) })
         }
       })
       // C2-06 — PATCH /api/v1/beasiswa/pengajuan/{id}/putuskan

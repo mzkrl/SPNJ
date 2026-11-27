@@ -5,7 +5,9 @@ import {
   Logger,
   formatLogLine,
   moduleForRoute,
+  parseClientErrorPayload,
   resolveLogLevel,
+  scrubString,
   templatePath,
   truncateStack,
 } from './logger'
@@ -91,6 +93,37 @@ describe('scrub — data sensitif TIDAK PERNAH masuk log (§6.1)', () => {
     })) as { meta: { user: { email: string }; password_baru: string } }
     expect(parsed.meta.user.email).toBe('[REDACTED]')
     expect(parsed.meta.password_baru).toBe('[REDACTED]')
+  })
+
+  test('pola spnj_… di nilai string / msg / field `key` di-redact (Fase 2, putaran 1)', () => {
+    const key = `spnj_${'a'.repeat(43)}`
+    // msg tidak di-scrub sebelum perbaikan ini.
+    expect(formatLogLine('error', `gagal pakai ${key}`, {})).not.toContain(key)
+    expect(formatLogLine('error', 'gagal pakai', {})).not.toContain('spnj_')
+    // Field bernama `key` lolos SENSITIVE_KEY — pola nilai yang menutupnya.
+    const parsed = JSON.parse(
+      formatLogLine('error', 'x', { key, detail: `key=${key} dipakai` }),
+    ) as Record<string, unknown>
+    expect(parsed.key).toBe('[REDACTED]')
+    expect(parsed.detail).toBe('key=[REDACTED] dipakai')
+    // scrubString berulang tidak melewatkan kecocokan (regex global stateful).
+    expect(scrubString(`a ${key} b`)).toBe('a [REDACTED] b')
+    expect(scrubString(`c ${key} d`)).toBe('c [REDACTED] d')
+    // Bukan pola key (terlalu pendek) tidak ikut ter-redact.
+    expect(scrubString('spnj_pendek')).toBe('spnj_pendek')
+  })
+
+  test('parseClientErrorPayload: query string URL dibuang + pola spnj_… di-redact', () => {
+    const key = `spnj_${'b'.repeat(43)}`
+    const parsed = parseClientErrorPayload({
+      message: `gagal ${key}`,
+      stack: `Error: ${key}\n    at x`,
+      url: 'https://app.ajsb.tech/dashboard?token=rahasia&x=1#fragmen',
+    })
+    expect(parsed).not.toBeNull()
+    expect(parsed!.message).not.toContain(key)
+    expect(parsed!.stack).not.toContain(key)
+    expect(parsed!.url).toBe('https://app.ajsb.tech/dashboard')
   })
 })
 
