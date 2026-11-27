@@ -70,7 +70,18 @@ CREATE TRIGGER trg_api_access_logs_no_update
 -- peran owner TIDAK punya ALTER DEFAULT PRIVILEGES untuk superpnj_app di
 -- semua lingkungan, dan migrasi 009–012 tidak membawa GRANT). UPDATE
 -- sengaja TIDAK diberikan (append-only: trigger di atas + tanpa hak UPDATE).
-GRANT SELECT, INSERT, DELETE ON api_access_logs TO superpnj_app;
+-- GRANT BERSYARAT: role superpnj_app hanya ada di Postgres self-hosted
+-- (test-DB lokal / lab-postgres VPS). Di Neon, aplikasi terhubung sebagai
+-- role owner (pemilik tabel — sudah punya semua hak), dan role
+-- superpnj_app TIDAK ADA sehingga GRANT tanpa syarat menggagalkan migrasi
+-- (ditemukan saat deploy 28 Nov 2026: ERROR role "superpnj_app" does not
+-- exist). Maka: grant hanya bila role-nya ada.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'superpnj_app') THEN
+    GRANT SELECT, INSERT, DELETE ON api_access_logs TO superpnj_app;
+  END IF;
+END $$;
 
 -- RETENSI 90 HARI (dijalankan core/access-log.ts dari jalur flush, sekali
 -- sehari, best-effort — JANGAN tiap request):
