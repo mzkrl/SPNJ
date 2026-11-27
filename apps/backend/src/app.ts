@@ -101,10 +101,14 @@ export const app = new Elysia()
   .onRequest(({ request, set }) => {
     const reqId = `req_${crypto.randomUUID().slice(0, 12)}`
     set.headers['x-request-id'] = reqId
-    // CSRF: Origin harus ada di allowlist (bila APP_ORIGIN diisi).
+    // CSRF: Origin dicatat, BUKAN ditegakkan di sini. Flag x-origin-untrusted
+    // di bawah ini TIDAK PERNAH dibaca kode mana pun (audit 27 Nov 2026) —
+    // satu-satunya cek Origin yang benar-benar jalan ada di plugin auth
+    // (core/auth/index.ts, hanya POST /api/v1/auth/*). Endpoint lain
+    // mengandalkan cookie SameSite=Lax + CORS allowlist. Cek Origin global
+    // untuk semua non-GET ber-cookie masuk Phase 2.
     const origin = request.headers.get('origin')
     if (env.appOrigin && origin && origin !== env.appOrigin) {
-      // Jangan blokir di sini (bug #2037) — tandai saja, dicek di derive auth.
       set.headers['x-origin-untrusted'] = '1'
     }
     // CORS hand-rolled (S-1, spike E-04: @elysia/cors@rc TIDAK terkonfirmasi

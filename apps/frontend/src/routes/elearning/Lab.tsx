@@ -257,8 +257,8 @@ export default function Lab() {
           ) : (
             <>
               <label className="mt-3 block text-sm text-gray-700">
-                Bahasa
-                <select className={inputCls} value={bahasa} onChange={(e) => setBahasa(e.target.value)}>
+                Bahasa (ditentukan lab — server menolak bahasa lain)
+                <select className={inputCls} value={lab.bahasa} disabled>
                   {BAHASA_OPTIONS.map((b) => (
                     <option key={b} value={b}>
                       {b}

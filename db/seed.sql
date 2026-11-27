@@ -151,7 +151,8 @@ UPDATE buku SET jumlah_tersedia = 4 WHERE id = 'b1000000-0000-4000-8000-00000000
 
 -- 1 usulan diajukan dari mahasiswa demo.
 INSERT INTO usulan_buku (id, pengusul_id, judul, penulis, alasan, status) VALUES
-  ('b3000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'Clean Architecture', 'Robert C. Martin', 'Referensi tugas akhir', 'diajukan')
+  ('b3000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'Clean Architecture', 'Robert C. Martin', 'Referensi tugas akhir', 'diajukan'),
+  ('c090542b-2d62-4d2f-90e0-bbc32a3a00f3', '22222222-2222-4222-8222-222222222222', 'Algoritma dan Pemrograman', 'Rinaldi Munir', 'Referensi mata kuliah Struktur Data', 'diajukan')
 ON CONFLICT (id) DO NOTHING;
 
 COMMIT;

@@ -3,7 +3,7 @@
 > Dibuat 26 Nov 2026 ~18.35 WIB, diperbarui 19.35 WIB. **Update 27 Nov 2026 (W1 — sinkronisasi angka saja, rencana malam submission tidak diubah):** repo 49 commit, HEAD `1277107`, remote `https://github.com/mzkrl/SPNJ` sinkron. **Update 27 Nov 2026 sore (koordinator, final):** W2 seed CCIT (IPK tetap 3,63) + W3 CodeRunner (Jalankan JS/Python client-side); backend VPS disinkronkan + seed.sh di-re-run (no-op, state terverifikasi); endpoint-test live SEMUA LOLOS; frontend Vercel + CF Pages menyajikan build baru. **Update 27 Nov 2026 malam (audit independen):** 54 commit, HEAD `0a9214e` — audit selesai (0 kritis terbuka; 1 kritis — tombol Jalankan di tampilan dosen — sudah diperbaiki di `7536955`; temuan CodeRunner #2/#3/#8/#19/#22 diperbaiki di `520ad70`); Lab 2 JavaScript live; Neon = 54 entri (50 tabel + 4 view); Vercel + CF Pages + backend sehat (health/ready OK, 1 blip minio transient 21.33 WIB lalu pulih sendiri). Harness terakhir
 > **872 pass / 2 skip / 0 fail** (874 test, 40 file, 4.178 expect — terverifikasi 26 Nov 19.35 WIB, sebelum modul F–I).
 > Stack lokal dicek 19.35 WIB: 6/6 port UP, `/api/v1/health` `{"ok":true}`,
-> web `:4173` 200, OpenAPI live 112 paths. Modul F–I LIVE (F: 11 endpoint perpustakaan, G: 14 endpoint akademia, H: 6 endpoint repository, I: 16 endpoint e-learning; Neon 54 tabel; direktori 10/15/49). Sisa waktu ±4 jam — urutan di bawah ini
+> web `:4173` 200, OpenAPI live 112 paths. Modul F–I LIVE (F: 11 endpoint perpustakaan, G: 14 endpoint akademia, H: 6 endpoint repository, I: 16 endpoint e-learning; Neon 54 entri (50 tabel + 4 view); direktori 10/15/49). Sisa waktu ±4 jam — urutan di bawah ini
 > yang paling kritis duluan.
 
 ## Urutan malam ini (estimasi)

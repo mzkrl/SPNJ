@@ -5,10 +5,13 @@
 // POST /auth/switch-role. BUKAN "Auth.js" — Auth.js adalah library Next.js dan
 // TIDAK dipakai di Elysia 2; yang dipakai adalah POLANYA, manual.
 // Hash: bcrypt cost 10 (P0-01 — DIUBAH dari cost 12, kesepakatan Claude + Gemini).
-// CSRF: cek header Origin vs allowlist APP_ORIGIN di onRequest (SameSite=Lax
-// saja tidak cukup). Fallback darurat bila frontend di *.pages.dev (cross-site):
-// Bearer di memory + refresh flow, ATAU SameSite=None (risiko Safari ITP) —
-// dan saat itu CSRF token menjadi wajib (P1-03).
+// CSRF: TIDAK ada cek Origin global di onRequest (audit 27 Nov 2026 —
+// komentar lama yang mengklaim sebaliknya salah). Yang benar-benar jalan:
+// plugin auth memeriksa Origin hanya untuk POST /api/v1/auth/*; endpoint
+// lain mengandalkan cookie SameSite=Lax + CORS allowlist. Fallback darurat
+// bila frontend di *.pages.dev (cross-site): Bearer di memory + refresh
+// flow, ATAU SameSite=None (risiko Safari ITP) — dan saat itu CSRF token
+// menjadi wajib (P1-03).
 //
 // PERINGATAN PENAMAAN (kanonik vs jawaban AI): skema kanonik memakai tabel
 // `pengguna_peran` + `role_enum` (database-schema.sql) — BUKAN `user_roles`.
