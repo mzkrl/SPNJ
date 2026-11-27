@@ -1,0 +1,28 @@
+# Gitleaks — allowlist untuk nilai DUMMY yang terdokumentasi (BUKAN secret asli).
+#
+# Latar: job security CI menjalankan gitleaks di commit terbaru. 6 temuan
+# di run 46024610519 SEMUANYA false positive atas nilai dummy test yang
+# sengaja dibuat jelas-jelas palsu dan sudah terdokumentasi di repo:
+#  - Pola hex berulang 0123456789abcdef (32/64 hex) — SEED_RESET_KEY dummy
+#    di package.json, apps/backend/package.json, scripts/test-with-fixtures.sh,
+#    dan komentar apps/backend/src/modules/academic/academic.contract.test.ts.
+#  - Nilai 64 hex di .env.local.example:22 — komentar di baris 21 menyebut
+#    'dummy 64 hex — JANGAN dipakai di produksi'.
+#  - Kata dummy 'key salah' di scripts/smoke-test.sh:107 — dipakai untuk
+#    menguji bahwa reset dengan key salah mengembalikan 404.
+# Audit putaran 1 (27 Nov 2026) sudah memverifikasi repo tidak mengandung
+# secret asli (Neon URL, MinIO VPS, SEED_RESET_KEY produksi, PAT tidak ada
+# di repo). Allowlist di bawah memakai pola/literal TEPAT (anchored ^...$)
+# supaya secret asli apa pun tetap terdeteksi dan menggagalkan job.
+# JANGAN tambahkan nilai lain ke sini tanpa review.
+#
+# Catatan: gitleaks menerapkan allowlist ini ke semua file yang dipindai,
+# termasuk file ini sendiri.
+
+[allowlist]
+description = "Nilai dummy test SuperPNJ (bukan secret asli) — lihat komentar di atas"
+secrets = [
+  '''^0123456789abcdef(0123456789abcdef)+$''',
+  '''^aa11bb22cc33dd44ee55ff660011223344556677889900aabbccddeeff001122$''',
+  '''^kunci-salah$''',
+]

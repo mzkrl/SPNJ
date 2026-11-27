@@ -11,15 +11,13 @@
 #     (migrasi + TRUNCATE reset) dan `superpnj_test` (runtime, tanpa
 #     UPDATE/DELETE/TRUNCATE di audit_log — sama seperti setup lokal di
 #     local/README-LOCAL.md §10).
-#   - MinIO (docker run — BUKAN service container): image
-#     quay.io/minio/minio — repo Docker Hub minio/minio SUDAH TIDAK BISA
-#     di-pull dari runner (`pull access denied`, terulang di run
-#     46021445211 + 46022118026, 27 Nov 2026); quay.io adalah registry
-#     resmi MinIO sekarang. Image ini default-nya CMD ["minio"] tanpa
-#     subcommand (help + exit), dan service container GitHub TIDAK bisa
-#     meng-override command — jadi MinIO dijalankan lewat
-#     `docker run ... quay.io/minio/minio server /data` di step.
-#     Bucket dibuat scripts/mk-minio-buckets.py (stdlib-only, tanpa mc).
+#   - MinIO (biner resmi — BUKAN service/docker): Docker Hub minio/minio
+#     tidak bisa di-pull dari runner (`pull access denied`, run 46021445211
+#     + 46022118026) dan quay.io/minio/minio menolak anonymous
+#     (401 UNAUTHORIZED, run 46024610519) — jadi MinIO dijalankan dari
+#     biner resmi dl.min.io (cara yang sama seperti local/Dockerfile.minio
+#     yang memakai biner lokal). Bucket dibuat
+#     scripts/mk-minio-buckets.py (stdlib-only, tanpa mc).
 #
 # Gate RESMI (jangan pakai `bun run test` sebagai gate — ia MERAH BY DESIGN,
 # dummy DB tanpa fixture): typecheck -> check:boundaries ->
@@ -91,12 +89,19 @@ jobs:
         # migrate.sh + seed.sh memanggil `psql`; ubuntu-latest tidak
         # menyediakannya secara default.
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-      - name: Jalankan MinIO (docker run)
-        # Lihat header: service container tidak bisa memberi command
-        # `server /data`, jadi MinIO dijalankan langsung di runner.
-        # Image dari quay.io (bukan Docker Hub — minio/minio di sana
-        # sudah tidak bisa di-pull: `pull access denied`).
-        run: docker run -d --name superpnj-minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin quay.io/minio/minio server /data
+      - name: Jalankan MinIO (biner resmi dl.min.io)
+        # Lihat header: registry Docker Hub maupun quay.io sama-sama menolak
+        # pull image minio/minio dari runner — jadi unduh biner resmi dan
+        # jalankan langsung. setsid + nohup supaya proses tetap hidup
+        # setelah step ini selesai (dibutuhkan step-step berikutnya).
+        run: |
+          curl -fsSL -o /tmp/minio https://dl.min.io/server/minio/release/linux-amd64/minio
+          chmod +x /tmp/minio
+          mkdir -p /tmp/minio-data
+          MINIO_ROOT_USER=minioadmin MINIO_ROOT_PASSWORD=minioadmin \
+            setsid nohup /tmp/minio server /tmp/minio-data --address :9000 --console-address :9001 \
+            > /tmp/minio.log 2>&1 < /dev/null &
+          echo "MinIO mulai (PID $!)"
       - name: Tunggu Postgres + MinIO siap
         run: |
           for i in $(seq 1 30); do
@@ -219,12 +224,11 @@ jobs:
             --ignore=GHSA-9jrq-w75r-8gcw \
             --ignore=GHSA-67mh-4wv8-2f99
       - name: Pindai secret (gitleaks)
-        # `detect --no-git`: pindai isi working tree (bukan riwayat git) —
-        # checkout default fetch-depth 1 membuat pemindaian riwayat tidak
-        # lengkap; pemindaian tree menangkap secret yang ter-commit di file.
-        # SHA v2 diverifikasi via `git ls-remote
-        # https://github.com/gitleaks/gitleaks-action.git refs/tags/v2`
-        # (25 Nov 2026) — TIDAK ditebak.
+        # Action gitleaks v2 TIDAK menerima input `args` (input apa pun
+        # diabaikan dengan warning) — ia menjalankan `gitleaks detect`
+        # atas riwayat git yang ter-checkout (fetch-depth 1 = commit
+        # terbaru). Konfigurasi allowlist dibaca otomatis dari
+        # .gitleaks.toml di root repo (nilai dummy test yang sudah
+        # dinilai false positive — lihat komentar di file itu).
+        # Secret asli apa pun tetap membuat job GAGAL (exit code 2).
         uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
-        with:
-          args: detect --no-git --verbose
