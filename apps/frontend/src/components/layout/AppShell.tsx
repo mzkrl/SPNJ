@@ -5,9 +5,10 @@
 //   Pengaduan, Event, Profil) — modul lain dari Beranda (kartu modul) atau
 //   drawer ☰. Urutan bottom nav SAMA dengan urutan sidebar.
 // - Sidebar: logo di atas, menu modul di tengah (urutan tetap: Dashboard,
-//   Kalender, Akademik, Fasilitas, Pengaduan, Organisasi, Event,
-//   Perpustakaan, Academia, Repository, Direktori Layanan), pemilih peran aktif di bawah (UC-05 —
-//   ganti peran = ganti menu + scope query).
+//   Kalender, Akademik, Jurusan, Fasilitas, Pengaduan, Organisasi, Event,
+//   Perpustakaan, Academia, Repository, E-Learning, Surat Keterangan,
+//   Beasiswa, Dokumen, Direktori Layanan, Kunci API), pemilih peran aktif di
+//   bawah (UC-05 — ganti peran = ganti menu + scope query).
 // - Header: judul halaman + lonceng notifikasi + avatar + nama + peran aktif.
 // - Menu yang tidak boleh dibuka peran aktif DISEMBUNYIKAN (design-system
 //   §3.0) — daftar `roles` per item di bawah; layar penolakan akses ada di
@@ -18,14 +19,18 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Archive,
+  Award,
   Bell,
   BookOpen,
   Building2,
   CalendarDays,
+  FileText,
   Globe,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   Megaphone,
   Menu,
   MonitorPlay,
@@ -54,6 +59,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.dashboard, label: 'Dashboard', icon: <LayoutDashboard aria-hidden />, bottomNav: true },
   { to: ROUTES.calendar, label: 'Kalender', icon: <CalendarDays aria-hidden />, bottomNav: true },
   { to: ROUTES.academic, label: 'Akademik', icon: <GraduationCap aria-hidden /> },
+  // Wiring Fase 1 — Jurusan dekat Akademik (ikon GraduationCap).
+  { to: ROUTES.jurusan, label: 'Jurusan', icon: <GraduationCap aria-hidden /> },
   { to: ROUTES.facility, label: 'Fasilitas', icon: <Building2 aria-hidden /> },
   { to: ROUTES.complaint, label: 'Pengaduan', icon: <Megaphone aria-hidden />, bottomNav: true },
   { to: ROUTES.organization, label: 'Organisasi', icon: <Users aria-hidden /> },
@@ -62,7 +69,13 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.academia, label: 'Academia', icon: <School aria-hidden /> },
   { to: ROUTES.repository, label: 'Repositori', icon: <Archive aria-hidden /> },
   { to: ROUTES.elearning, label: 'E-Learning', icon: <MonitorPlay aria-hidden /> },
+  // Wiring Fase 1 — modul baru (Beasiswa JANGAN GraduationCap — sudah dipakai Akademik).
+  { to: ROUTES.surat, label: 'Surat Keterangan', icon: <Mail aria-hidden /> },
+  { to: ROUTES.beasiswa, label: 'Beasiswa', icon: <Award aria-hidden /> },
+  { to: ROUTES.dokumen, label: 'Dokumen', icon: <FileText aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
+  // Wiring Fase 1 — Kunci API (tanpa roles = semua peran).
+  { to: ROUTES.settingsApiKeys, label: 'Kunci API', icon: <KeyRound aria-hidden /> },
 ]
 
 const BOTTOM_PROFILE: NavItem = {
@@ -90,6 +103,12 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.repository]: 'Repositori',
   [ROUTES.elearning]: 'E-Learning',
   '/repository/unggah': 'Unggah Karya',
+  // Wiring Fase 1 — modul baru.
+  [ROUTES.surat]: 'Surat Keterangan',
+  [ROUTES.beasiswa]: 'Beasiswa',
+  [ROUTES.dokumen]: 'Dokumen',
+  [ROUTES.jurusan]: 'Jurusan',
+  [ROUTES.settingsApiKeys]: 'Kunci API',
   [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
   [ROUTES.status]: 'Status Layanan',
@@ -102,6 +121,12 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/akademia/')) return 'Academia'
   if (pathname.startsWith('/repository/')) return 'Detail Karya'
   if (pathname.startsWith('/elearning/')) return 'E-Learning'
+  // Wiring Fase 1 — judul halaman detail modul baru.
+  if (pathname.startsWith('/surat')) return 'Surat Keterangan'
+  if (pathname.startsWith('/beasiswa')) return 'Beasiswa'
+  if (pathname.startsWith('/dokumen')) return 'Dokumen'
+  if (pathname.startsWith('/jurusan')) return 'Jurusan'
+  if (pathname.startsWith('/settings/')) return 'Kunci API'
   return 'SuperPNJ'
 }
 

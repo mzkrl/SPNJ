@@ -35,8 +35,8 @@ function karya(over: Partial<KaryaIlmiah>): KaryaIlmiah {
 }
 
 describe('konstanta koleksi TIK', () => {
-  test('prodi = nama Jurusan TIK di Direktori (F7), path /repository/tik', () => {
-    expect(TIK_PRODI).toBe('Teknik Informatika dan Komputer')
+  test('prodi = string kanonik prodi TI, path /repository/tik', () => {
+    expect(TIK_PRODI).toBe('Teknik Informatika')
     expect(TIK_COLLECTION_PATH).toBe('/repository/tik')
     expect(JENIS_KOLEKSI_TIK).toEqual(['laporan_pkl', 'laporan'])
   })
@@ -63,14 +63,17 @@ describe('filterKaryaTik', () => {
     expect(filterKaryaTik(items)).toEqual([])
   })
 
-  test('gugur: prodi singkat lama (Teknik Informatika) walau jenis laporan_pkl', () => {
-    // Seed lama a3000000-...-0004 memakai prodi singkat — filter prodi
-    // backend adalah pencocokan persis, jadi karya itu TIDAK masuk koleksi.
+  test('lolos: karya lama laporan_pkl Telkom FTTH prodi Teknik Informatika kini TERMASUK koleksi', () => {
+    // Wiring Fase 1 §17: prodi kanonik TI adalah 'Teknik Informatika' —
+    // karya lama a3000000-...-0004 (prodi singkat) kini masuk koleksi;
+    // yang gugur hanya prodi lain (mis. Teknik Elektro).
     const items = [
       karya({ id: 'a3000000-0000-4000-8000-000000000004', prodi: 'Teknik Informatika', jenis: 'laporan_pkl' }),
       karya({ id: 'a3000000-0000-4000-8000-000000000002', prodi: 'Teknik Elektro', jenis: 'skripsi' }),
     ]
-    expect(filterKaryaTik(items)).toEqual([])
+    expect(filterKaryaTik(items).map((k) => k.id)).toEqual([
+      'a3000000-0000-4000-8000-000000000004',
+    ])
   })
 
   test('daftar kosong tetap kosong', () => {

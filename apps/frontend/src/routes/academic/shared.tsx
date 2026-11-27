@@ -56,11 +56,17 @@ export function JenisBadge({ jenis }: { jenis: CalendarJenis }) {
   )
 }
 
-// ---- Kotak error: pesan server + error_code + request_id (panduan §4.2) ---
+// ---- Kotak error: pesan server + Kode laporan (de-slop, wiring Fase 1 §18)
+// Pola yang sama seperti file de-slop lain (facility/ui.tsx,
+// complaint/ErrorBox.tsx): JANGAN tampilkan error_code mentah — hanya
+// request_id sebagai "Kode laporan", dan sembunyikan bila fallback
+// ('req_unknown'). JANGAN ubah perilaku error handling.
 export function ErrorBox({ error, title }: { error: unknown; title?: string }) {
   if (!error) return null
   const isApi = error instanceof ApiError
   const message = error instanceof Error ? error.message : 'Terjadi kesalahan.'
+  const requestId = isApi ? error.requestId : undefined
+  const showCode = requestId !== undefined && requestId !== 'req_unknown'
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
       <p className="flex items-start gap-2 text-base font-semibold text-red-700">
@@ -68,15 +74,14 @@ export function ErrorBox({ error, title }: { error: unknown; title?: string }) {
         {title ?? 'Gagal memuat data.'}
       </p>
       <p className="mt-2 text-base text-slate-900">{message}</p>
-      {isApi && (
-        <p className="mt-2 text-sm text-slate-700">
-          Kode error: <code className="font-semibold">{error.code}</code>
-          {' · '}
-          Kode permintaan: <code className="font-semibold">{error.requestId}</code>
-          {' — '}
-          sebutkan kedua kode ini bila melaporkan masalah.
-        </p>
-      )}
+      {showCode ? (
+        <>
+          <p className="mt-2 text-sm text-slate-700">
+            Kode laporan: <code className="font-semibold">{requestId}</code>
+          </p>
+          <p className="mt-1 text-sm text-slate-700">Sebutkan kode ini bila menghubungi helpdesk.</p>
+        </>
+      ) : null}
     </div>
   )
 }

@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, route } from '@/lib/routes'
 import { KATEGORI_LAYANAN, LAYANAN_PNJ } from './services'
 import type { LayananStatus } from './services'
 
@@ -25,6 +25,10 @@ const MODUL_ROUTE: Record<string, string> = {
   Repositori: ROUTES.repository,
   'E-Learning': ROUTES.elearning,
   Core: ROUTES.dashboard,
+  // Wiring Fase 1 — modul baru.
+  'Surat Keterangan': ROUTES.surat,
+  Beasiswa: ROUTES.beasiswa,
+  Dokumen: ROUTES.dokumen,
 }
 
 export default function Directory() {
@@ -121,8 +125,19 @@ export default function Directory() {
             <h2 className="text-lg font-semibold">{g.kategori}</h2>
             <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {g.items.map((l) => {
+                // Wiring Fase 1: dahulukan jurusan (F1–F8 -> /jurusan/:slug),
+                // D4 khusus -> koleksi TIK (bila tidak, D4 mengarah ke
+                // /repository umum); G11 The Venue -> /facility?jenis=aula.
                 const internal =
-                  l.status === 'terintegrasi' && l.modul ? MODUL_ROUTE[l.modul] : null
+                  l.status === 'terintegrasi' && l.modul
+                    ? l.jurusan
+                      ? route(ROUTES.jurusanDetail, { slug: l.jurusan })
+                      : l.id === 'D4'
+                        ? ROUTES.repositoryTik
+                        : l.id === 'G11'
+                          ? `${ROUTES.facility}?jenis=aula`
+                          : MODUL_ROUTE[l.modul]
+                    : null
                 return (
                   <li
                     key={l.id}

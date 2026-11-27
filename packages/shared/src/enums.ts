@@ -165,3 +165,20 @@ export type NotifikasiModul = (typeof NOTIFIKASI_MODUL)[number]
 
 export const NOTIFIKASI_KANAL = ['in_app', 'email'] as const
 export type NotifikasiKanal = (typeof NOTIFIKASI_KANAL)[number]
+
+// --- Wiring Fase 1 — modul baru (migrasi 009–012) ---------------------------
+// Kunci API tidak punya enum (key_hash/key_prefix bebas).
+// Surat B7 (migrasi 010).
+export const SURAT_JENIS = ['aktif', 'beasiswa', 'visa', 'lainnya'] as const
+export type SuratJenis = (typeof SURAT_JENIS)[number]
+
+export const SURAT_STATUS = ['diajukan', 'diproses', 'selesai', 'ditolak'] as const
+export type SuratStatus = (typeof SURAT_STATUS)[number]
+
+// Beasiswa C2 (migrasi 011).
+export const PENGAJUAN_BEASISWA_STATUS = ['diajukan', 'lolos_berkas', 'diterima', 'ditolak'] as const
+export type PengajuanBeasiswaStatus = (typeof PENGAJUAN_BEASISWA_STATUS)[number]
+
+// Dokumen G9/G14/G21/G22 (migrasi 012).
+export const DOKUMEN_KATEGORI = ['peraturan', 'sop_mutu', 'arsip', 'ketetapan_senat', 'lainnya'] as const
+export type DokumenKategori = (typeof DOKUMEN_KATEGORI)[number]

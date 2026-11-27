@@ -128,13 +128,20 @@ async function ensureTodaySession(): Promise<string> {
   todayJadwalId = uuid()
   todaySesiId = uuid()
   // AULA-01, 08.00–10.00 — slot pagi hari ini (bebas dari fixture lain).
+  // KECUALI hari Sabtu: academic.contract.test.ts (uji audit A03) membuat
+  // jadwal TETAP Sabtu 08.00–10.00 di AULA-01 yang termaterialisasi jadi
+  // sesi hari ini juga — bentrok EXCLUDE bila keduanya jalan di hari Sabtu
+  // (final 28 Nov 2026 adalah Sabtu; CI 27 Nov/Jumat hijau karena ini).
+  // Sabtu memakai 10.00–12.00 (bebas: peminjaman seed 13.00–15.00, event
+  // seed 16.00–18.00, jadwal audit hanya 08.00–10.00).
+  const isSabtu = HARI_INI === 'Sabtu'
   await ensureClassSession({
     jadwalId: todayJadwalId,
     classSessionId: todaySesiId,
     tanggal: TODAY,
     hari: HARI_INI,
-    jamMulai: '08:00',
-    jamSelesai: '10:00',
+    jamMulai: isSabtu ? '10:00' : '08:00',
+    jamSelesai: isSabtu ? '12:00' : '10:00',
     roomId: '77777777-7777-4777-8777-777777777777',
   })
   return todaySesiId

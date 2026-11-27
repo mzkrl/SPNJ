@@ -8,6 +8,11 @@
 // + db/migrations/008-elearning.sql (kursus, materi_kursus, kuis, soal_kuis,
 //   percobaan_kuis, lab, pengumpulan_lab).
 // Total 48 tabel.
+// + db/migrations/009-api-keys.sql (api_keys).
+// + db/migrations/010-surat.sql (surat_keterangan + 2 enum).
+// + db/migrations/011-beasiswa.sql (beasiswa + pengajuan_beasiswa + enum status).
+// + db/migrations/012-dokumen.sql (dokumen + enum kategori).
+// Total 53 tabel.
 //
 // YANG TIDAK BISA DI-MIRROR DI DRIZZLE (tetap hidup di SQL migrasi):
 // - EXCLUDE USING gist di room_reservations (D-5 / panduan §2j butir 2–3):
@@ -1272,5 +1277,138 @@ export const pengumpulanLab = pgTable(
     uniqueIndex('uq_pengumpulan_lab_mahasiswa').on(t.labId, t.mahasiswaId),
     index('idx_pengumpulan_lab').on(t.labId, t.status),
     index('idx_pengumpulan_mahasiswa').on(t.mahasiswaId),
+  ],
+)
+
+// ==================== WIRING FASE 1 — Modul baru ====================
+// Mirror migrasi 009 (api_keys), 010 (surat_keterangan), 011 (beasiswa +
+// pengajuan_beasiswa), 012 (dokumen). Pola sama seperti modul lain:
+// ...auditCols, index, check.
+
+// --- Kunci API per-user (migrasi 009) ---------------------------------------
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    nama: varchar('nama', { length: 100 }).notNull(),
+    keyPrefix: varchar('key_prefix', { length: 20 }).notNull(),
+    keyHash: text('key_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    ...auditCols,
+  },
+  (t) => [
+    check('api_keys_nama_chk', sql`char_length(${t.nama}) >= 1`),
+    check('api_keys_key_prefix_chk', sql`starts_with(${t.keyPrefix}, 'spnj_')`),
+    index('idx_api_keys_user').on(t.userId, t.createdAt),
+    index('idx_api_keys_user_active').on(t.userId).where(sql`revoked_at IS NULL`),
+  ],
+)
+
+// --- Modul B7 — Surat Keterangan (migrasi 010) ------------------------------
+export const suratJenisEnum = pgEnum('surat_jenis_enum', ['aktif', 'beasiswa', 'visa', 'lainnya'])
+export const suratStatusEnum = pgEnum('surat_status_enum', ['diajukan', 'diproses', 'selesai', 'ditolak'])
+
+export const suratKeterangan = pgTable(
+  'surat_keterangan',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    pemohonId: uuid('pemohon_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    jenis: suratJenisEnum('jenis').notNull(),
+    keperluan: text('keperluan').notNull(),
+    status: suratStatusEnum('status').notNull().default('diajukan'),
+    diputuskanOleh: uuid('diputuskan_oleh').references(() => users.id, { onDelete: 'restrict' }),
+    catatanAdmin: text('catatan_admin'),
+    ...auditCols,
+  },
+  (t) => [
+    index('idx_surat_pemohon').on(t.pemohonId, t.createdAt),
+    index('idx_surat_status').on(t.status, t.createdAt),
+  ],
+)
+
+// --- Modul C2 — Beasiswa (migrasi 011) --------------------------------------
+export const pengajuanBeasiswaStatusEnum = pgEnum('pengajuan_beasiswa_status_enum', [
+  'diajukan',
+  'lolos_berkas',
+  'diterima',
+  'ditolak',
+])
+
+export const beasiswa = pgTable(
+  'beasiswa',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    nama: varchar('nama', { length: 200 }).notNull(),
+    pemberi: varchar('pemberi', { length: 200 }).notNull(),
+    jenis: varchar('jenis', { length: 50 }).notNull(),
+    kuota: integer('kuota').notNull().default(0),
+    deadline: date('deadline'),
+    deskripsi: text('deskripsi'),
+    dibuka: boolean('dibuka').notNull().default(true),
+    ...auditCols,
+  },
+  (t) => [
+    check('beasiswa_kuota_chk', sql`${t.kuota} >= 0`),
+    index('idx_beasiswa_nama').on(t.nama),
+    index('idx_beasiswa_dibuka').on(t.dibuka),
+  ],
+)
+
+export const pengajuanBeasiswa = pgTable(
+  'pengajuan_beasiswa',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    beasiswaId: uuid('beasiswa_id')
+      .notNull()
+      .references(() => beasiswa.id, { onDelete: 'restrict' }),
+    pemohonId: uuid('pemohon_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    status: pengajuanBeasiswaStatusEnum('status').notNull().default('diajukan'),
+    catatanAdmin: text('catatan_admin'),
+    ...auditCols,
+  },
+  (t) => [
+    uniqueIndex('uq_pengajuan_beasiswa').on(t.beasiswaId, t.pemohonId),
+    index('idx_pengajuan_beasiswa_pemohon').on(t.pemohonId, t.status),
+    index('idx_pengajuan_beasiswa_beasiswa').on(t.beasiswaId, t.status),
+  ],
+)
+
+// --- Modul Dokumen — G9/G14/G21/G22 (migrasi 012) ---------------------------
+export const dokumenKategoriEnum = pgEnum('dokumen_kategori_enum', [
+  'peraturan',
+  'sop_mutu',
+  'arsip',
+  'ketetapan_senat',
+  'lainnya',
+])
+
+export const dokumen = pgTable(
+  'dokumen',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    judul: varchar('judul', { length: 300 }).notNull(),
+    kategori: dokumenKategoriEnum('kategori').notNull(),
+    unit: varchar('unit', { length: 100 }).notNull(),
+    deskripsi: text('deskripsi').notNull(),
+    tautan: text('tautan'),
+    nomorDokumen: varchar('nomor_dokumen', { length: 100 }),
+    tahun: smallint('tahun'),
+    ...auditCols,
+  },
+  (t) => [
+    check('dokumen_tahun_chk', sql`${t.tahun} IS NULL OR (${t.tahun} >= 2000 AND ${t.tahun} <= 2100)`),
+    index('idx_dokumen_judul').on(t.judul),
+    index('idx_dokumen_kategori').on(t.kategori),
+    index('idx_dokumen_unit').on(t.unit),
+    index('idx_dokumen_tahun').on(t.tahun),
   ],
 )

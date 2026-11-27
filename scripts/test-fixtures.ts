@@ -310,6 +310,12 @@ const RESET_TABLES = [
   'percobaan_kuis',
   'lab',
   'pengumpulan_lab',
+  // Wiring Fase 1 — modul baru (migrasi 009–012).
+  'api_keys',
+  'surat_keterangan',
+  'beasiswa',
+  'pengajuan_beasiswa',
+  'dokumen',
 ]
 log(`reset test-DB superpnj_test (TRUNCATE ${RESET_TABLES.length} tabel CASCADE, peran owner)`)
 await sql.unsafe(`TRUNCATE ${RESET_TABLES.join(', ')} CASCADE`)

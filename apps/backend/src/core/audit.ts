@@ -131,6 +131,10 @@ const AUDIT_ROLES = [
  * - Academia G: PRESENSI_DICATAT, NILAI_DIINPUT, WISUDA_DIPUTUSKAN.
  * - Repository H: KARYA_DIUNGGAH, KARYA_DIKURASI.
  * - E-Learning I: KUIS_DIBUAT, KUIS_DIJAWAB, LAB_DINILAI.
+ * - Wiring Fase 1: API_KEY_CREATED, API_KEY_REVOKED (Kunci API);
+ *   SURAT_DIAJUKAN, SURAT_DIPUTUSKAN (Surat B7); BEASISWA_DIAJUKAN,
+ *   BEASISWA_DIPUTUSKAN (Beasiswa C2); DOKUMEN_DIBUAT, DOKUMEN_DIUBAH,
+ *   DOKUMEN_DIHAPUS (Dokumen G9/G14/G21/G22).
  * - Upload (G-01): FILE_UPLOADED — dicatat dalam transaksi yang sama
  *   dengan INSERT baris file/dokumentasi (bukan setelah upload ke MinIO).
  * - Admin S01: SEED_RESET — dicatat dalam transaksi reset itu sendiri
@@ -191,6 +195,16 @@ export const AUDIT_ACTIONS = [
   'KUIS_DIBUAT',
   'KUIS_DIJAWAB',
   'LAB_DINILAI',
+  // Wiring Fase 1 — modul baru (API key, Surat, Beasiswa, Dokumen).
+  'API_KEY_CREATED',
+  'API_KEY_REVOKED',
+  'SURAT_DIAJUKAN',
+  'SURAT_DIPUTUSKAN',
+  'BEASISWA_DIAJUKAN',
+  'BEASISWA_DIPUTUSKAN',
+  'DOKUMEN_DIBUAT',
+  'DOKUMEN_DIUBAH',
+  'DOKUMEN_DIHAPUS',
   'QR_TOKEN_CREATED',
   'QR_TOKEN_ROTATED',
   'QR_TOKEN_REVOKED',
@@ -231,6 +245,12 @@ export const AUDIT_ENTITIES = [
   'kuis',
   'percobaan_kuis',
   'pengumpulan_lab',
+  // Wiring Fase 1 — modul baru.
+  'api_keys',
+  'surat_keterangan',
+  'beasiswa',
+  'pengajuan_beasiswa',
+  'dokumen',
   'file',
   'system',
 ] as const
@@ -336,6 +356,16 @@ export function modulForEntity(entity: AuditEntity): string {
     case 'percobaan_kuis':
     case 'pengumpulan_lab':
       return 'elearning'
+    // Wiring Fase 1 — modul baru (nama modul ≤10 karakter, VARCHAR(10)).
+    case 'api_keys':
+      return 'api-keys'
+    case 'surat_keterangan':
+      return 'surat'
+    case 'beasiswa':
+    case 'pengajuan_beasiswa':
+      return 'beasiswa'
+    case 'dokumen':
+      return 'dokumen'
     default:
       return 'core'
   }

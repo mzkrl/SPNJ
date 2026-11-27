@@ -3,18 +3,28 @@
 // kapasitas, status. Fasilitas nonaktif/maintenance ditandai tidak bisa dipinjam.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { listFasilitas, FacilityApiError } from './api'
 import type { Fasilitas } from './types'
 import { ErrorAlert, FacilityPhoto, FasilitasStatusBadge, JENIS_LABEL, PageShell, toApiError } from './ui'
 import { ROUTES, fasilitasAjukan, fasilitasDetail } from '@/lib/routes'
 
+/** Nilai `jenis` yang sah di query string (selain itu diabaikan). */
+const JENIS_VALID = ['lab', 'ruang_kelas', 'aula', 'perangkat'] as const
+
 export default function KatalogFasilitas() {
   const [items, setItems] = useState<Fasilitas[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<FacilityApiError | null>(null)
-  const [jenis, setJenis] = useState('')
+  // Wiring Fase 1 §16 (G11 The Venue): baca `?jenis=aula` dari URL supaya
+  // deep-link Direktori Layanan memfilter katalog. Nilai awal diambil sekali
+  // dari query string; sesudahnya dropdown yang mengendalikan (state lokal).
+  const [searchParams] = useSearchParams()
+  const jenisAwal = searchParams.get('jenis') ?? ''
+  const [jenis, setJenis] = useState(
+    (JENIS_VALID as readonly string[]).includes(jenisAwal) ? jenisAwal : '',
+  )
   const [status, setStatus] = useState('')
   const [gedung, setGedung] = useState('')
 

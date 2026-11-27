@@ -325,3 +325,120 @@ INSERT INTO pengumpulan_lab (id, lab_id, mahasiswa_id, kode, status, nilai, kome
 print(jumlah_genap(10))  # 30',
    'dinilai', 85, 'Bagus, perulangan sudah efisien.', '33333333-3333-4333-8333-333333333333')
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================================
+-- WIRING FASE 1 (28 Nov 2026) — gabungan fragmen seed modul baru.
+-- Pola yang sudah mapan: fragmen (db/seed-surat.sql, db/seed-beasiswa.sql,
+-- db/seed-dokumen.sql, db/seed-jurusan.sql, db/seed-tik.sql) TETAP ADA sebagai
+-- sumber, isinya digabung ke sini supaya scripts/seed.sh + harness test
+-- (scripts/test-fixtures.ts) cukup menjalankan db/seed.sql sekali.
+-- Semua INSERT ON CONFLICT DO NOTHING (idempotent). Baris seed lama di atas
+-- TIDAK diubah. Urutan: surat -> beasiswa -> dokumen -> jurusan -> tik ->
+-- aula The Venue (G11, §16 checklist wiring).
+-- ============================================================================
+
+-- --- Modul B7 Surat Keterangan (dari db/seed-surat.sql) ---
+-- 3 surat contoh demo mahasiswa: 1 diajukan, 1 diproses, 1 selesai.
+-- Pemohon: Demo Mahasiswa 22222222-...; pemutus: Demo Admin Jurusan aaaaaaaa-....
+INSERT INTO surat_keterangan (id, pemohon_id, jenis, keperluan, status, diputuskan_oleh, catatan_admin) VALUES
+  ('b5000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'aktif', 'Keperluan pendaftaran beasiswa semester genap', 'diajukan', NULL, NULL),
+  ('b5000000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222', 'beasiswa', 'Keperluan pengajuan Beasiswa Unggulan 2026', 'diproses', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Berkas sedang diperiksa, mohon tunggu.'),
+  ('b5000000-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', 'visa', 'Keperluan pengajuan visa kunjungan studi ke luar negeri', 'selesai', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Surat sudah bisa diunduh.')
+ON CONFLICT (id) DO NOTHING;
+
+-- --- Modul C2 Beasiswa (dari db/seed-beasiswa.sql) ---
+-- 5 beasiswa (ADIK, KIP Kuliah, Beasiswa Unggulan, KJMU, IKAPUNIJA)
+-- + 1 pengajuan demo (Demo Mahasiswa mengajukan KIP Kuliah, diajukan).
+INSERT INTO beasiswa (id, nama, pemberi, jenis, kuota, deadline, deskripsi, dibuka) VALUES
+  ('b5100000-0000-4000-8000-000000000001', 'ADIK', 'Kementerian Pendidikan Tinggi, Sains, dan Teknologi', 'pemerintah', 10, '2026-12-31', 'Beasiswa Afirmasi Pendidikan Tinggi untuk mahasiswa dari daerah 3T dan anak pekerja migran.', true),
+  ('b5100000-0000-4000-8000-000000000002', 'KIP Kuliah', 'Kementerian Pendidikan Tinggi, Sains, dan Teknologi', 'pemerintah', 50, '2026-12-31', 'Bantuan biaya pendidikan dan biaya hidup untuk mahasiswa dari keluarga kurang mampu.', true),
+  ('b5100000-0000-4000-8000-000000000003', 'Beasiswa Unggulan', 'Kementerian Pendidikan Tinggi, Sains, dan Teknologi', 'pemerintah', 20, '2026-12-31', 'Beasiswa prestasi untuk mahasiswa berprestasi akademik dan non-akademik.', true),
+  ('b5100000-0000-4000-8000-000000000004', 'KJMU', 'Pemerintah Provinsi DKI Jakarta', 'pemerintah_daerah', 30, '2026-12-31', 'Kartu Jakarta Mahasiswa Unggul — bantuan biaya pendidikan untuk mahasiswa ber-KTP DKI Jakarta.', true),
+  ('b5100000-0000-4000-8000-000000000005', 'Beasiswa IKAPUNIJA', 'Ikatan Alumni PNJ (IKAPUNIJA)', 'alumni', 15, '2026-12-31', 'Beasiswa dari ikatan alumni PNJ untuk mahasiswa aktif yang membutuhkan dukungan biaya kuliah.', true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO pengajuan_beasiswa (id, beasiswa_id, pemohon_id, status, catatan_admin) VALUES
+  ('b5200000-0000-4000-8000-000000000001', 'b5100000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222', 'diajukan', NULL)
+ON CONFLICT (id) DO NOTHING;
+
+-- --- Modul Dokumen G9/G14/G21/G22 (dari db/seed-dokumen.sql) ---
+-- 8 dokumen: 2 peraturan, 2 SOP mutu, 2 arsip, 2 ketetapan Senat.
+-- `tautan` SEMUA NULL — belum ada URL sumber resmi yang terverifikasi;
+-- admin dapat mengisinya lewat PATCH /api/v1/dokumen/:id.
+INSERT INTO dokumen (id, judul, kategori, unit, deskripsi, tautan, nomor_dokumen, tahun) VALUES
+  ('b5200000-0000-4000-8000-000000000001', 'Peraturan Akademik Politeknik Negeri Jakarta', 'peraturan', 'Rektorat', 'Peraturan akademik yang mengatur penyelenggaraan pendidikan di Politeknik Negeri Jakarta: kalender akademik, sistem kredit semester, evaluasi hasil belajar, dan ketentuan kelulusan.', NULL, 'PERATURAN-AKADEMIK-PNJ', 2023),
+  ('b5200000-0000-4000-8000-000000000002', 'Peraturan Rektor tentang Kode Etik Civitas Academica', 'peraturan', 'Rektorat', 'Kode etik bagi seluruh civitas academica PNJ — dosen, tenaga kependidikan, dan mahasiswa — beserta sanksi atas pelanggarannya.', NULL, 'PER-REKTOR-KODE-ETIK', 2022),
+  ('b5200000-0000-4000-8000-000000000003', 'SOP Penyusunan Rencana Pembelajaran Semester (RPS)', 'sop_mutu', 'SPM', 'Prosedur baku penyusunan Rencana Pembelajaran Semester: alur pengajuan, peninjauan oleh ketua program studi, hingga pengesahan dan pengarsipan RPS.', NULL, 'SOP-SPM-RPS-001', 2024),
+  ('b5200000-0000-4000-8000-000000000004', 'SOP Penjaminan Mutu Pembelajaran', 'sop_mutu', 'SPM', 'Prosedur penjaminan mutu pembelajaran: monitoring perkuliahan, evaluasi dosen oleh mahasiswa, audit mutu internal, dan tindak lanjut temuan.', NULL, 'SOP-SPM-MUTU-002', 2024),
+  ('b5200000-0000-4000-8000-000000000005', 'Arsip Statuta Politeknik Negeri Jakarta', 'arsip', 'UPATIK', 'Statuta Politeknik Negeri Jakarta sebagai dokumen dasar penyelenggaraan institusi: visi, misi, struktur organisasi, dan kewenangan organ kampus.', NULL, 'STATUTA-PNJ', 2021),
+  ('b5200000-0000-4000-8000-000000000006', 'Arsip Rencana Strategis (Renstra) PNJ', 'arsip', 'UPATIK', 'Rencana strategis Politeknik Negeri Jakarta: arah pengembangan pendidikan, penelitian, dan pengabdian kepada masyarakat untuk periode berjalan.', NULL, 'RENSTRA-PNJ', 2024),
+  ('b5200000-0000-4000-8000-000000000007', 'Ketetapan Senat tentang Kurikulum Program Studi', 'ketetapan_senat', 'Senat', 'Ketetapan Senat Politeknik Negeri Jakarta tentang pemberlakuan kurikulum program studi, termasuk struktur mata kuliah dan capaian pembelajaran lulusan.', NULL, 'TAP-SENAT-KURIKULUM', 2023),
+  ('b5200000-0000-4000-8000-000000000008', 'Ketetapan Senat tentang Pelaksanaan Wisuda', 'ketetapan_senat', 'Senat', 'Ketetapan Senat Politeknik Negeri Jakarta tentang tata cara pelaksanaan wisuda: syarat peserta, prosesi, dan penetapan lulusan terbaik.', NULL, 'TAP-SENAT-WISUDA', 2025)
+ON CONFLICT (id) DO NOTHING;
+
+-- --- Jurusan F1–F8 (dari db/seed-jurusan.sql) ---
+-- 7 kelas perdana (TI-1A sudah ada di atas — UUID b5300000-...-07 sengaja
+-- TIDAK dipakai) + 8 pengumuman sasaran_type='jurusan' tanggal 27 Nov 2026.
+-- TIDAK ADA tabel `prodi`: yang di-insert adalah baris `kelas` perdana;
+-- UUID kelas sekaligus identitas jurusan / sasaran_id pengumuman.
+INSERT INTO kelas (id, nama, prodi, angkatan) VALUES
+  ('b5300000-0000-4000-8000-000000000001', 'SIPIL-1A', 'Teknik Sipil', 2026),
+  ('b5300000-0000-4000-8000-000000000002', 'MESIN-1A', 'Teknik Mesin', 2026),
+  ('b5300000-0000-4000-8000-000000000003', 'ELEKTRO-1A', 'Teknik Elektro', 2026),
+  ('b5300000-0000-4000-8000-000000000004', 'AK-1A', 'Akuntansi', 2026),
+  ('b5300000-0000-4000-8000-000000000005', 'AN-1A', 'Administrasi Niaga', 2026),
+  ('b5300000-0000-4000-8000-000000000006', 'GRAFIKA-1A', 'Teknik Grafika dan Penerbitan', 2026),
+  ('b5300000-0000-4000-8000-000000000008', 'PASCA-1A', 'Pascasarjana', 2026)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO pengumuman (id, judul, isi, sasaran_type, sasaran_id, prioritas, dibuat_oleh, created_at) VALUES
+  ('b5300000-0000-4000-8000-000000000011', 'Selamat Datang Mahasiswa Baru Jurusan Teknik Sipil',
+   'Selamat datang di Jurusan Teknik Sipil PNJ tahun akademik 2026/2027. Perkuliahan semester ganjil dimulai Senin, 30 November 2026. Silakan cek jadwal kuliah kelas Anda di halaman jurusan ini.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000001', 'penting', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:00:00+07'),
+  ('b5300000-0000-4000-8000-000000000012', 'Praktikum Bengkel Mesin Dimulai Pekan Depan',
+   'Praktikum bengkel Jurusan Teknik Mesin dimulai pekan depan. Mahasiswa wajib membawa perlengkapan keselamatan (helm, sarung tangan, dan sepatu safety) saat praktikum.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000002', 'biasa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:05:00+07'),
+  ('b5300000-0000-4000-8000-000000000013', 'Jadwal Perkuliahan Jurusan Teknik Elektro Semester Ganjil',
+   'Jadwal perkuliahan Jurusan Teknik Elektro semester ganjil 2026/2027 sudah dapat dilihat di halaman jurusan ini. Periksa ruang dan jam kuliah Anda sebelum hari pertama perkuliahan.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000003', 'biasa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:10:00+07'),
+  ('b5300000-0000-4000-8000-000000000014', 'Pengumpulan Berkas Magang Jurusan Akuntansi',
+   'Mahasiswa Jurusan Akuntansi yang akan magang semester ini dimohon mengumpulkan berkas pengajuan magang ke sekretariat jurusan paling lambat Jumat, 4 Desember 2026.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000004', 'biasa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:15:00+07'),
+  ('b5300000-0000-4000-8000-000000000015', 'Seminar Kewirausahaan Administrasi Niaga',
+   'Jurusan Administrasi Niaga mengadakan seminar kewirausahaan untuk mahasiswa baru pada Sabtu, 28 November 2026 pukul 09.00 di Aula Utama. Pendaftaran dibuka di halaman event.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000005', 'biasa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:20:00+07'),
+  ('b5300000-0000-4000-8000-000000000016', 'Pameran Karya Grafika Akhir Semester',
+   'Pameran karya mahasiswa Jurusan Teknik Grafika dan Penerbitan akan digelar akhir semester ini. Kumpulkan karya terbaik Anda ke dosen pembimbing paling lambat 11 Desember 2026.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000006', 'biasa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:25:00+07'),
+  ('b5300000-0000-4000-8000-000000000017', 'Perkuliahan Semester Ganjil Dimulai 30 November 2026',
+   'Perkuliahan Jurusan Teknik Informatika dan Komputer semester ganjil 2026/2027 dimulai Senin, 30 November 2026 pukul 08.00 di Lab Komputer TI 1. Mata kuliah pertama: Pemrograman Web.',
+   'jurusan', '55555555-5555-4555-8555-555555555555', 'penting', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:30:00+07'),
+  ('b5300000-0000-4000-8000-000000000018', 'Pendaftaran Program Magister Gelombang 2 Dibuka',
+   'Pendaftaran program magister Pascasarjana PNJ gelombang 2 dibuka sampai 15 Desember 2026. Informasi syarat dan jadwal seleksi dapat dilihat di situs Pascasarjana.',
+   'jurusan', 'b5300000-0000-4000-8000-000000000008', 'biasa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-11-27 09:35:00+07')
+ON CONFLICT (id) DO NOTHING;
+
+-- --- Koleksi Repository TIK D4 (dari db/seed-tik.sql) ---
+-- 6 karya, SEMUA dipublikasikan TANPA berkas (file_key NULL — endpoint unduh
+-- mengembalikan 404 yang jujur, sama seperti 6 karya seed yang sudah ada):
+-- 3 laporan_pkl + 3 laporan. Prodi memakai string kanonik 'Teknik
+-- Informatika' (wiring Fase 1 §17 — sebelumnya 'Teknik Informatika dan
+-- Komputer' di fragmen; diselaraskan supaya karya lama ikut tampil di
+-- koleksi dan karya baru bisa ditemukan lewat filter prodi Katalog).
+INSERT INTO karya_ilmiah (id, judul, penulis_id, pembimbing_id, prodi, tahun, jenis, abstrak, kata_kunci, file_key, file_nama, status) VALUES
+  ('b5400000-0000-4000-8000-000000000001', 'Laporan Praktik Kerja Lapangan di PT Telkom Indonesia: Migrasi Layanan IndiHome ke Fiber Optik', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2025, 'laporan_pkl', 'Laporan praktik kerja lapangan ini mendokumentasikan keterlibatan penulis dalam migrasi layanan IndiHome ke jaringan fiber optik di wilayah Jakarta, meliputi pendataan pelanggan, penjadwalan migrasi, instalasi ONT, dan pengujian kualitas layanan setelah migrasi.', 'pkl, telkom, fiber optik, indihome', NULL, NULL, 'dipublikasikan'),
+  ('b5400000-0000-4000-8000-000000000002', 'Laporan Praktik Kerja Lapangan di UPATIK PNJ: Pengembangan Sistem Informasi Akademik', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2024, 'laporan_pkl', 'Laporan praktik kerja lapangan ini mendokumentasikan keterlibatan penulis dalam pengembangan sistem informasi akademik di Unit Pengembangan Akademik dan Teknologi Informasi (UPATIK) PNJ, meliputi analisis kebutuhan pengguna, perancangan basis data, dan pengujian modul pengelolaan nilai.', 'pkl, upatik, sistem informasi akademik', NULL, NULL, 'dipublikasikan'),
+  ('b5400000-0000-4000-8000-000000000003', 'Laporan Praktik Kerja Lapangan di PT PLN (Persero): Sistem Monitoring Jaringan Distribusi', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2024, 'laporan_pkl', 'Laporan praktik kerja lapangan ini mendokumentasikan keterlibatan penulis dalam pembangunan sistem monitoring jaringan distribusi listrik di PT PLN (Persero), meliputi pencatatan gangguan, visualisasi beban gardu, dan pelaporan berkala kepada tim operasi.', 'pkl, pln, monitoring, jaringan distribusi', NULL, NULL, 'dipublikasikan'),
+  ('b5400000-0000-4000-8000-000000000004', 'Laporan Praktikum Jaringan Komputer: Konfigurasi Routing dan Switching di Laboratorium TIK', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2025, 'laporan', 'Laporan praktikum ini mendokumentasikan konfigurasi routing statis dan switching VLAN pada perangkat jaringan di Laboratorium Teknik Informatika dan Komputer, meliputi perancangan topologi, pengujian konektivitas antar-segmen, dan analisis kegagalan saat salah satu jalur diputus.', 'praktikum, jaringan komputer, routing, switching, vlan', NULL, NULL, 'dipublikasikan'),
+  ('b5400000-0000-4000-8000-000000000005', 'Laporan Proyek Akhir Sistem Informasi: Aplikasi Manajemen Praktikum Laboratorium TIK', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2025, 'laporan', 'Laporan proyek akhir ini merancang dan membangun aplikasi manajemen praktikum untuk Laboratorium Teknik Informatika dan Komputer, mencakup penjadwalan sesi praktikum, pencatatan kehadiran, dan rekap nilai praktikum yang sebelumnya dicatat secara manual.', 'proyek akhir, sistem informasi, manajemen praktikum, laboratorium', NULL, NULL, 'dipublikasikan'),
+  ('b5400000-0000-4000-8000-000000000006', 'Dokumen Panduan Laboratorium Teknik Informatika dan Komputer: Tata Tertib dan Prosedur Penggunaan Peralatan', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Teknik Informatika', 2024, 'laporan', 'Dokumen panduan ini merangkum tata tertib, prosedur peminjaman peralatan, dan langkah penanganan gangguan di Laboratorium Teknik Informatika dan Komputer, disusun dari hasil observasi satu semester penggunaan laboratorium oleh mahasiswa dan asisten.', 'panduan, laboratorium, tata tertib, tik', NULL, NULL, 'dipublikasikan')
+ON CONFLICT (id) DO NOTHING;
+
+-- --- G11 The Venue PNJ (wiring Fase 1 §16) ---
+-- 1 baris aula "The Venue PNJ" (format sama seperti AULA-01 'Aula Utama'
+-- di atas; UUID prefix b5500000-…). Kapasitas 300 adalah angka placeholder
+-- yang belum terverifikasi dari sumber resmi — perbaiki bila data aslinya
+-- diketahui. Dipakai deep-link direktori G11 (?jenis=aula di /facility).
+INSERT INTO fasilitas (id, kode, nama, jenis, gedung, kapasitas, status) VALUES
+  ('b5500000-0000-4000-8000-000000000001', 'AULA-VENUE', 'The Venue PNJ', 'aula', 'Gedung Utama', 300, 'tersedia')
+ON CONFLICT (kode) DO NOTHING;

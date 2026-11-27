@@ -22,6 +22,7 @@ import { Elysia, t } from 'elysia'
 import { getSql } from './db'
 import { env } from '../env'
 import { forbidden } from '../errors'
+import { verifyApiKey } from './api-keys-auth'
 
 // `Role` kanonik tinggal di SATU tempat: ./auth/types.ts (union yang sama
 // dengan yang dulu didefinisikan di sini — rekonsiliasi 25 Nov 2026,
@@ -104,6 +105,17 @@ export const auth = new Elysia({ name: 'auth' })
     // (observabilitas §2.3.2) harus disertakan manual di sini, kalau tidak
     // 401/403 dari derive tidak punya request_id (expectError test merah).
     const reqId = (request as unknown as { _reqId?: string })._reqId ?? 'req_unknown'
+    // Wiring Fase 1 — Bearer spnj_…: key per-user berlaku sebagai pengganti
+    // cookie session. SETELAH semua bypass di atas (seed-reset tetap 404
+    // tanpa key-nya sendiri — key TIDAK PERNAH berlaku untuk seed-reset),
+    // SEBELUM cookie: cookie didahulukan bila keduanya ada (sesi menang).
+    // verifyApiKey mengembalikan null bila bukan Bearer spnj_… (lanjut ke
+    // cookie), atau melempar 401/403 bila key spnj_… tidak sah.
+    const authHeader = request.headers.get('authorization')
+    if (authHeader?.startsWith('Bearer spnj_')) {
+      const identity = await verifyApiKey(authHeader)
+      if (identity) return { user: identity.user, activeRole: identity.activeRole }
+    }
     const token = cookie['__Host-sid']?.value as string | undefined
     if (!token)
       return status(401, { error: { code: 'UNAUTHORIZED', message: 'Belum login' }, request_id: reqId })

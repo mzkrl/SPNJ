@@ -471,6 +471,40 @@ describe('default-deny — app nyata (sprint0)', () => {
       'PATCH /api/v1/elearning/pengumpulan/:id/nilai',
       'POST /api/v1/elearning/kuis/:id/jawab',
       'POST /api/v1/elearning/lab/:id/kumpulkan',
+      // Wiring Fase 1 (28 Nov 2026) — modul baru: otorisasi peran + scope di
+      // onBeforeHandle routes.ts / service (sama seperti Modul F–I di atas)
+      // — auditor statis tidak melihatnya, jadi route-route ini masuk
+      // himpunan known. Penegakan DIBUKTIKAN contract test tiap modul
+      // (kasus 401/403/404 lolos: api-keys 18, surat 16, beasiswa 12,
+      // dokumen 8 — termasuk 4 test Bearer e2e api-keys).
+      // Modul Kunci API — service.ts (scope milik user; lintas user -> 404,
+      // super_admin boleh mencabut key user lain).
+      'POST /api/v1/api-keys',
+      'GET /api/v1/api-keys',
+      'DELETE /api/v1/api-keys/:id',
+      // Modul B7 Surat Keterangan — onBeforeHandle routes.ts (mahasiswa /
+      // admin_jurusan + scope pemohon/pemutus).
+      'POST /api/v1/surat',
+      'GET /api/v1/surat/me',
+      'GET /api/v1/surat',
+      'GET /api/v1/surat/:id',
+      'GET /api/v1/surat/:id/unduh',
+      'PATCH /api/v1/surat/:id/putuskan',
+      // Modul C2 Beasiswa — onBeforeHandle routes.ts (semua peran login
+      // baca; ajukan mahasiswa saja; putuskan admin_jurusan).
+      'GET /api/v1/beasiswa',
+      'GET /api/v1/beasiswa/:id',
+      'POST /api/v1/beasiswa/:id/ajukan',
+      'GET /api/v1/beasiswa/pengajuan/me',
+      'GET /api/v1/beasiswa/pengajuan',
+      'PATCH /api/v1/beasiswa/pengajuan/:id/putuskan',
+      // Modul Dokumen — onBeforeHandle routes.ts (baca semua peran login;
+      // kelola admin_jurusan; hapus super_admin).
+      'GET /api/v1/dokumen',
+      'GET /api/v1/dokumen/:id',
+      'POST /api/v1/dokumen',
+      'PATCH /api/v1/dokumen/:id',
+      'DELETE /api/v1/dokumen/:id',
       // Derive session: core/auth/index.ts (resolveSession 401; switch-role
       // dicek service terhadap peran yang dimiliki).
       'POST /api/v1/auth/logout',

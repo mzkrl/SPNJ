@@ -430,9 +430,14 @@ describe('E05 POST /api/v1/events/{id}/publish (UC-34)', () => {
   })
 
   test('publish ke slot bentrok -> 409 CONFLICT_DETECTED (butuh SUPERPNJ_TEST_FASILITAS_ID)', async () => {
-    // Tanggal +9 hari (BUKAN +7 default): E02 (+7) dan E04 (+8) sudah
-    // menempati slot yang sama pada tanggalnya masing-masing.
-    const t9 = wib(9 * 24 * 3600 * 1000).tanggal
+    // Tanggal +10 hari (BUKAN +7 default): E02 (+7) dan E04 (+8) sudah
+    // menempati slot yang sama pada tanggalnya masing-masing. +9 TIDAK
+    // BOLEH: bila hari ini 28 Nov 2026, +9 = 7 Des — dan uji K-02 Modul A
+    // menggeser jadwal seed 12121212 ke 13.00–14.40 sehingga sesi 7 Des
+    // menempati LAB 13.00–14.40; draft B (13.00–15.00) lalu 409 saat
+    // DIBUAT (bukan saat publish) dan test ini gagal 400. +10 = 8 Des
+    // bebas dari sesi seed maupun slot E02/E04.
+    const t9 = wib(10 * 24 * 3600 * 1000).tanggal
     const slot = { ruangan_id: FASILITAS_ID, tanggal: t9, jam_mulai: '10:00', jam_selesai: '12:00' }
     await createPublished(slot) // event A menempati slot
     // Draft B di slot bebas dulu (lolos E02), lalu digeser ke slot A via E04…

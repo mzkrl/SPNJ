@@ -30,6 +30,10 @@ import { libraryModule } from './modules/library'
 import { academiaModule } from './modules/academia'
 import { repositoryModule } from './modules/repository'
 import { elearningModule } from './modules/elearning'
+import { apiKeysModule } from './modules/api-keys'
+import { suratModule } from './modules/surat'
+import { beasiswaModule } from './modules/beasiswa'
+import { dokumenModule } from './modules/dokumen'
 import { AppError } from './errors'
 
 /** Header CORS untuk satu Origin (bila di allowlist) — dipakai onRequest dan onParse. */
@@ -134,7 +138,11 @@ export const app = new Elysia()
         const hasSessionCookie = cookieHeader
           .split(';')
           .some((part) => part.trim().startsWith('__Host-sid='))
-        if (!hasSessionCookie) {
+        // Wiring Fase 1 (API key): Bearer spnj_… juga lolos pra-cek — derive
+        // core/auth.ts yang memverifikasi key-nya (cookie tetap didahulukan
+        // bila keduanya ada; seed-reset tetap 404 tanpa key-nya sendiri).
+        const hasApiKeyBearer = (request.headers.get('authorization') ?? '').startsWith('Bearer spnj_')
+        if (!hasSessionCookie && !hasApiKeyBearer) {
           return new Response(
             JSON.stringify({
               error: { code: 'UNAUTHORIZED', message: 'Belum login' },
@@ -231,7 +239,21 @@ export const app = new Elysia()
     }
   })
   // --- OpenAPI (Scalar UI /openapi, spec /openapi/json) — debug/docs ---
-  .use(openapi({ path: '/openapi' }))
+  // securitySchemes (wiring Fase 1, menutup temuan audit #17): cookie sesi
+  // + Bearer spnj_… — dipakai `security:` di detail tiap route modul baru.
+  .use(
+    openapi({
+      path: '/openapi',
+      documentation: {
+        components: {
+          securitySchemes: {
+            cookieAuth: { type: 'apiKey', in: 'cookie', name: '__Host-sid' },
+            bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'spnj' },
+          },
+        },
+      },
+    }),
+  )
   .use(health)
   // URUTAN .use() DI SINI MENGIKAT — JANGAN diacak tanpa menjalankan
   // app.test.ts + default-deny.test.ts. Aturan kebocoran hook Elysia rc.4
@@ -258,6 +280,11 @@ export const app = new Elysia()
   .use(academiaModule)
   .use(repositoryModule)
   .use(elearningModule)
+  // Wiring Fase 1 — modul baru (urut: apiKeys, surat, beasiswa, dokumen).
+  .use(apiKeysModule)
+  .use(suratModule)
+  .use(beasiswaModule)
+  .use(dokumenModule)
   // Auth routes (login/logout/me/switch-role) — DITEMUKAN HILANG saat
   // rekonsiliasi 25 Nov 2026: `authRoutes` tidak pernah .use() di app.ts
   // (komentar di core/auth/index.ts bilang "Dipasang di app.ts" — tidak

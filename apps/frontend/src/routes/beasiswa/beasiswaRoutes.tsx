@@ -11,6 +11,9 @@
 
 import { lazy, Suspense } from 'react'
 import { Route } from 'react-router-dom'
+import { ROUTES, beasiswaDetail } from '@/lib/routes'
+
+export { beasiswaDetail }
 
 const Daftar = lazy(() => import('./Daftar'))
 const Detail = lazy(() => import('./Detail'))
@@ -21,15 +24,13 @@ function Wrap({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<p className="p-6">Memuat…</p>}>{children}</Suspense>
 }
 
-/** Path Modul C2 — cerminkan ke ROUTES di lib/routes.ts saat wiring. */
+/** Path Modul C2 — dari ROUTES di lib/routes.ts (wiring Fase 1). */
 export const BEASISWA_PATHS = {
-  daftar: '/beasiswa',
-  detail: '/beasiswa/:id',
-  pengajuanSaya: '/beasiswa/pengajuan-saya',
-  pengajuan: '/beasiswa/pengajuan',
+  daftar: ROUTES.beasiswa,
+  detail: ROUTES.beasiswaDetail,
+  pengajuanSaya: ROUTES.beasiswaPengajuanSaya,
+  pengajuan: ROUTES.beasiswaPengajuan,
 } as const
-
-export const beasiswaDetail = (id: string): string => `/beasiswa/${encodeURIComponent(id)}`
 
 export const beasiswaRoutes = (
   <>

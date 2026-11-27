@@ -87,6 +87,21 @@ export const ROUTES = {
   elearningKursus: '/elearning/kursus/:id',
   elearningKuis: '/elearning/kuis/:id',
   elearningLab: '/elearning/lab/:id',
+  // Wiring Fase 1 — modul baru
+  settingsApiKeys: '/settings/api-keys',
+  surat: '/surat',
+  suratDetail: '/surat/:id',
+  beasiswa: '/beasiswa',
+  beasiswaDetail: '/beasiswa/:id',
+  beasiswaPengajuanSaya: '/beasiswa/pengajuan-saya',
+  beasiswaPengajuan: '/beasiswa/pengajuan',
+  dokumen: '/dokumen',
+  dokumenBaru: '/dokumen/baru',
+  dokumenUbah: '/dokumen/:id/ubah',
+  dokumenDetail: '/dokumen/:id',
+  jurusan: '/jurusan',
+  jurusanDetail: '/jurusan/:slug',
+  repositoryTik: '/repository/tik',
   // Direktori layanan (Core)
   directory: '/layanan',
 } as const
@@ -131,3 +146,8 @@ export const repositoryDetail = (id: string): string => route(ROUTES.repositoryD
 export const elearningKursus = (id: string): string => route(ROUTES.elearningKursus, { id })
 export const elearningKuis = (id: string): string => route(ROUTES.elearningKuis, { id })
 export const elearningLab = (id: string): string => route(ROUTES.elearningLab, { id })
+// Wiring Fase 1 — modul baru.
+export const suratDetail = (id: string): string => route(ROUTES.suratDetail, { id })
+export const beasiswaDetail = (id: string): string => route(ROUTES.beasiswaDetail, { id })
+export const dokumenDetail = (id: string): string => route(ROUTES.dokumenDetail, { id })
+export const jurusanDetail = (slug: string): string => route(ROUTES.jurusanDetail, { slug })

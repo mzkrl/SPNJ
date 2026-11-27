@@ -10,13 +10,12 @@
 // (F7 — Teknik Informatika dan Komputer, status 'sebagian' →
 // 'terintegrasi') punya satu tautan koleksi yang pasti benar.
 //
-// CATATAN PRODI: seed memakai 'Teknik Informatika dan Komputer' (nama
-// Jurusan TIK di Direktori F7), BUKAN 'Teknik Informatika' singkat yang
-// dipakai seed lama + PRODI_OPTIONS — filter prodi backend adalah
-// pencocokan persis, jadi string panjang inilah yang dipakai di sini
-// dan di db/seed-tik.sql. Akibatnya karya TIK lama (mis. laporan_pkl
-// a3000000-...-0004, prodi 'Teknik Informatika') TIDAK masuk koleksi
-// ini — lihat laporan ke koordinator.
+// CATATAN PRODI (wiring Fase 1 §17): string kanonik prodi TI adalah
+// 'Teknik Informatika' — sama seperti seed lama, PRODI_OPTIONS, data users,
+// dan halaman Jurusan. Filter prodi backend adalah pencocokan persis, jadi
+// string inilah yang dipakai di sini dan di db/seed-tik.sql. Akibatnya karya
+// TIK lama (mis. laporan_pkl a3000000-...-0004, prodi 'Teknik Informatika')
+// kini IKUT masuk koleksi ini.
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -24,8 +23,8 @@ import { listKarya } from './api'
 import type { KaryaIlmiah, KaryaJenis } from './types'
 import { JENIS_LABEL } from './types'
 
-/** Prodi koleksi ini — nama Jurusan TIK di Direktori Layanan (F7). */
-export const TIK_PRODI = 'Teknik Informatika dan Komputer'
+/** Prodi koleksi ini — string kanonik prodi TI (wiring Fase 1 §17). */
+export const TIK_PRODI = 'Teknik Informatika'
 
 /** Jenis yang masuk koleksi TIK: laporan PKL + laporan (bukan skripsi/TA/jurnal). */
 export const JENIS_KOLEKSI_TIK: KaryaJenis[] = ['laporan_pkl', 'laporan']

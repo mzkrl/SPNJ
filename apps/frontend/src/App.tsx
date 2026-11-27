@@ -24,6 +24,11 @@ import { libraryRoutes } from '@/routes/library/libraryRoutes'
 import { academiaRoutes } from '@/routes/academia/academiaRoutes'
 import { repositoryRoutes } from '@/routes/repository/repositoryRoutes'
 import { elearningRoutes } from '@/routes/elearning/elearningRoutes'
+// Wiring Fase 1 — modul baru.
+import { suratRoutes } from '@/routes/surat/suratRoutes'
+import { beasiswaRoutes } from '@/routes/beasiswa/beasiswaRoutes'
+import { dokumenRoutes } from '@/routes/dokumen/dokumenRoutes'
+import { jurusanRoutes } from '@/routes/jurusan/jurusanRoutes'
 
 const Login = lazy(() => import('@/routes/Login'))
 const Dashboard = lazy(() => import('@/routes/Dashboard'))
@@ -72,6 +77,9 @@ const OrganizerDashboard = lazy(() => import('@/routes/event/OrganizerDashboard'
 // Direktori Layanan (Core)
 const Directory = lazy(() => import('@/routes/directory/Directory'))
 
+// Wiring Fase 1 — Kunci API (settings)
+const ApiKeys = lazy(() => import('@/routes/settings/ApiKeys'))
+
 function LoadingFallback() {
   return (
     <div className="mx-auto max-w-[1120px] px-6 py-10" aria-busy="true" aria-label="Memuat halaman">
@@ -106,6 +114,8 @@ export default function App() {
                 <Route path={ROUTES.dashboard} element={<Dashboard />} />
                 <Route path={ROUTES.calendar} element={<Calendar />} />
                 <Route path={ROUTES.profile} element={<Profile />} />
+                {/* Wiring Fase 1 — Kunci API (setelah profil). */}
+                <Route path={ROUTES.settingsApiKeys} element={<ApiKeys />} />
                 <Route path={ROUTES.notifikasi} element={<Notifications />} />
 
                 {/* Modul A — Akademik */}
@@ -152,9 +162,17 @@ export default function App() {
 
                 {/* Modul F — Perpustakaan (kanonik + alias Indonesia) */}
                 {libraryRoutes}
+                {/* Wiring Fase 1 — Beasiswa (C2, setelah Perpustakaan). */}
+                {beasiswaRoutes}
+                {/* Wiring Fase 1 — Jurusan (F1–F8, dekat Perpustakaan). */}
+                {jurusanRoutes}
                 {academiaRoutes}
+                {/* Wiring Fase 1 — Surat Keterangan (B7, setelah Academia). */}
+                {suratRoutes}
                 {repositoryRoutes}
                 {elearningRoutes}
+                {/* Wiring Fase 1 — Dokumen (G9/G14/G21/G22, setelah E-Learning). */}
+                {dokumenRoutes}
 
                 {/* Direktori Layanan (Core) */}
                 <Route path={ROUTES.directory} element={<Directory />} />

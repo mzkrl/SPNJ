@@ -14,6 +14,8 @@ import { Route } from 'react-router-dom'
 const Katalog = lazy(() => import('./Katalog'))
 const Detail = lazy(() => import('./Detail'))
 const Unggah = lazy(() => import('./Unggah'))
+// Wiring Fase 1 — Koleksi TIK (D4).
+const TikCollection = lazy(() => import('./TikCollection'))
 
 function Wrap({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<p className="p-6">Memuat…</p>}>{children}</Suspense>
@@ -23,6 +25,8 @@ export const repositoryRoutes = (
   <>
     <Route path="/repository" element={<Wrap><Katalog /></Wrap>} />
     <Route path="/repository/unggah" element={<Wrap><Unggah /></Wrap>} />
+    {/* Wiring Fase 1 — /repository/tik SEBELUM /repository/:id. */}
+    <Route path="/repository/tik" element={<Wrap><TikCollection /></Wrap>} />
     <Route path="/repository/:id" element={<Wrap><Detail /></Wrap>} />
   </>
 )
