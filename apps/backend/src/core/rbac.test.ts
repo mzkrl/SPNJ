@@ -414,6 +414,63 @@ describe('default-deny — app nyata (sprint0)', () => {
       'POST /api/v1/proker/:id/dokumentasi',
       'PATCH /api/v1/tugas-proker/:id',
       'POST /api/v1/proker/:id/proposal/keputusan',
+      // Modul F–I (27 Nov 2026): otorisasi peran + scope di SERVICE (sama
+      // seperti academic/facility/organization/complaint di atas) — auditor
+      // statis tidak melihatnya, jadi route-route ini masuk himpunan known.
+      // Penegakan DIBUKTIKAN contract test tiap modul (kasus 403 + 404
+      // ownership lolos di CI) — ini BUKAN pengecualian buta. Bila route
+      // baru Modul F–I ditambah TANPA penegakan service, test ini gagal.
+      // Modul F Perpustakaan — service.ts (403 admin/peran + scope milik).
+      'GET /api/v1/perpustakaan/buku',
+      'GET /api/v1/perpustakaan/buku/:id',
+      'POST /api/v1/perpustakaan/buku',
+      'POST /api/v1/perpustakaan/pinjam',
+      'GET /api/v1/perpustakaan/pinjaman',
+      'GET /api/v1/perpustakaan/pinjaman/:id',
+      'POST /api/v1/perpustakaan/pinjaman/:id/kembali',
+      'POST /api/v1/perpustakaan/pinjaman/:id/hilang',
+      'POST /api/v1/perpustakaan/usulan',
+      'GET /api/v1/perpustakaan/usulan',
+      'PATCH /api/v1/perpustakaan/usulan/:id',
+      // Modul G Academia — service.ts requireRole() + scope milik/prodi.
+      'POST /api/v1/akademia/presensi',
+      'GET /api/v1/akademia/presensi',
+      'GET /api/v1/akademia/presensi/saya',
+      'GET /api/v1/akademia/nilai/saya',
+      'GET /api/v1/akademia/transkrip',
+      'POST /api/v1/akademia/nilai',
+      'GET /api/v1/akademia/nilai/kelas',
+      'POST /api/v1/akademia/edom',
+      'GET /api/v1/akademia/edom/saya',
+      'GET /api/v1/akademia/edom/dosen/:dosen_id',
+      'POST /api/v1/akademia/wisuda/daftar',
+      'GET /api/v1/akademia/wisuda/saya',
+      'GET /api/v1/akademia/wisuda',
+      'PATCH /api/v1/akademia/wisuda/:id',
+      // Modul H Repository — guard peran routes.ts + scope di service.
+      'GET /api/v1/repository/karya',
+      'GET /api/v1/repository/karya/saya',
+      'GET /api/v1/repository/karya/:id',
+      'POST /api/v1/repository/karya',
+      'GET /api/v1/repository/karya/:id/unduh',
+      'PATCH /api/v1/repository/karya/:id/kurasi',
+      // Modul I E-Learning — service.ts + routes.ts (403 dosen pengampu/admin).
+      'GET /api/v1/elearning/kursus',
+      'GET /api/v1/elearning/kursus/:id',
+      'GET /api/v1/elearning/kursus/:id/materi',
+      'GET /api/v1/elearning/kursus/:id/kuis',
+      'GET /api/v1/elearning/kuis/:id',
+      'GET /api/v1/elearning/kuis/:id/hasil',
+      'GET /api/v1/elearning/kursus/:id/lab',
+      'GET /api/v1/elearning/lab/:id',
+      'GET /api/v1/elearning/lab/:id/pengumpulan',
+      'POST /api/v1/elearning/kursus',
+      'POST /api/v1/elearning/kursus/:id/materi',
+      'POST /api/v1/elearning/kursus/:id/kuis',
+      'POST /api/v1/elearning/kursus/:id/lab',
+      'PATCH /api/v1/elearning/pengumpulan/:id/nilai',
+      'POST /api/v1/elearning/kuis/:id/jawab',
+      'POST /api/v1/elearning/lab/:id/kumpulkan',
       // Derive session: core/auth/index.ts (resolveSession 401; switch-role
       // dicek service terhadap peran yang dimiliki).
       'POST /api/v1/auth/logout',
