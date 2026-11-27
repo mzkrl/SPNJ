@@ -21,12 +21,10 @@ export function ErrorCode({ error }: { error: unknown }) {
 
 /** Blok error generik untuk dipakai di dalam layar (bukan halaman penuh). */
 export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
   const message =
-    error instanceof ApiError
-      ? error.message
-      : error instanceof Error
-        ? error.message
-        : 'Terjadi kesalahan'
+    error instanceof ApiError ? error.message : 'Terjadi kesalahan. Coba lagi.'
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
       <p className="font-medium text-red-800">{message}</p>

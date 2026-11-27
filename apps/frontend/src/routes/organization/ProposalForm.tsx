@@ -295,7 +295,7 @@ export default function ProposalForm() {
               <EmptyState>
                 Proposal ini sedang <strong>{labelProposalStatus(status ?? 'draft', jenis)}</strong>. Keputusan
                 berikutnya ada di {status === 'menunggu_pembimbing' ? 'pembimbing' : labelTahapJurusan(jenis)} —
-                Anda membaca sebagai {role ? (ROLE_LABELS[role] ?? role) : 'tamu'}.
+                Anda membaca sebagai {role ? (ROLE_LABELS[role] ?? 'Tidak diketahui') : 'tamu'}.
               </EmptyState>
             </div>
           ) : null}

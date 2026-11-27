@@ -119,7 +119,7 @@ export default function ProkerForm() {
         <div className="mt-4">
           <EmptyState>
             Hanya pengurus organisasi ini yang bisa membuat proker. Anda membaca sebagai{' '}
-            {me?.role_aktif ? (ROLE_LABELS[me.role_aktif] ?? me.role_aktif) : 'tamu'}.
+            {me?.role_aktif ? (ROLE_LABELS[me.role_aktif] ?? 'Tidak diketahui') : 'tamu'}.
           </EmptyState>
         </div>
       ) : (

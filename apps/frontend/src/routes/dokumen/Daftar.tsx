@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { listDokumen } from './api'
 import type { Dokumen, DokumenKategori } from './types'
-import { KATEGORI_LABEL, UNIT_OPTIONS } from './types'
+import { KATEGORI_LABEL, UNIT_LABEL, UNIT_OPTIONS } from './types'
 
 function errMessage(e: unknown): string {
   return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
@@ -173,7 +173,7 @@ export default function DaftarDokumen() {
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
-                      {d.unit}
+                      {UNIT_LABEL[d.unit] ?? d.unit}
                       {d.nomor_dokumen ? ` · Nomor katalog: ${d.nomor_dokumen}` : ''}
                       {d.tahun ? ` · ${d.tahun}` : ''}
                     </p>

@@ -14,6 +14,13 @@ const STATUS_LABEL: Record<LayananStatus, string> = {
   tautan: 'Tautan eksternal',
 }
 
+/** Label modul yang tampil ke user (bukan nilai mentah dari data). */
+const MODUL_LABEL: Record<string, string> = {
+  Core: 'Inti',
+  Academia: 'Akademik',
+  Repository: 'Repositori',
+}
+
 const MODUL_ROUTE: Record<string, string> = {
   Akademik: ROUTES.academic,
   Fasilitas: ROUTES.facility,
@@ -23,6 +30,9 @@ const MODUL_ROUTE: Record<string, string> = {
   Perpustakaan: ROUTES.library,
   Academia: ROUTES.academiaNilai,
   Repositori: ROUTES.repository,
+  // 'Repository' (ejaan lama di data) dipetakan ke rute yang sama —
+  // data di services.ts sudah dinormalisasi ke 'Repositori'.
+  Repository: ROUTES.repository,
   'E-Learning': ROUTES.elearning,
   Core: ROUTES.dashboard,
   // Wiring Fase 1 — modul baru.
@@ -159,7 +169,7 @@ export default function Directory() {
                     </div>
                     <p className="mt-1 text-sm text-slate-600">{l.fungsi}</p>
                     {l.modul ? (
-                      <p className="mt-1 text-sm text-slate-600">Modul: {l.modul}</p>
+                      <p className="mt-1 text-sm text-slate-600">Modul: {MODUL_LABEL[l.modul] ?? l.modul}</p>
                     ) : null}
                     <div className="mt-3">
                       {internal ? (

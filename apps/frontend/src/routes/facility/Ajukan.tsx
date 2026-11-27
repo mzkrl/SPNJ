@@ -239,7 +239,7 @@ export default function AjukanPeminjaman() {
               {submitting ? 'Mengajukan…' : 'Ajukan peminjaman'}
             </Button>
             {fasilitas.status !== 'tersedia' ? (
-              <p className="text-sm text-amber-700">Fasilitas ini sedang {FASILITAS_STATUS_LABEL[fasilitas.status] ?? 'Status tidak diketahui'} — tidak bisa dipinjam.</p>
+              <p className="text-sm text-amber-700">Fasilitas ini sedang {fasilitas.status === 'maintenance' ? 'dalam perawatan' : (FASILITAS_STATUS_LABEL[fasilitas.status] ?? 'Status tidak diketahui')} — tidak bisa dipinjam.</p>
             ) : null}
           </form>
 

@@ -126,7 +126,7 @@ export default function JurusanDetail() {
         <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
           <p className="text-base font-semibold text-red-700">Gagal memuat pengumuman.</p>
           <p className="mt-1 text-base text-slate-900">
-            {error instanceof Error ? error.message : 'Terjadi kesalahan.'}
+            {error instanceof ApiError ? error.message : 'Terjadi kesalahan. Coba lagi.'}
           </p>
         </div>
       ) : null}

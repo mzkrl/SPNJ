@@ -71,7 +71,7 @@ export default function EventList() {
           Status
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 block h-11 rounded-lg border border-slate-300 bg-white px-3 text-base">
             <option value="">Semua</option>
-            <option value="publikasi">Publikasi</option>
+            <option value="publikasi">Dibuka</option>
             <option value="berlangsung">Berlangsung</option>
             <option value="selesai">Selesai</option>
             <option value="draft">Draf (panitia)</option>

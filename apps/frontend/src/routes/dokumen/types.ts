@@ -41,3 +41,18 @@ export const KATEGORI_LABEL: Record<DokumenKategori, string> = {
 
 /** Unit yang paling sering muncul (filter + pilihan cepat; backend menerima unit bebas). */
 export const UNIT_OPTIONS: string[] = ['SPM', 'Senat', 'Rektorat', 'UPATIK', 'PPMPP', 'UPMP']
+
+/**
+ * Label unit yang tampil ke user. Hanya SPM yang kepanjangannya terverifikasi
+ * di repo (direktori G14: 'SPM (Satuan Penjaminan Mutu)'). Senat/Rektorat
+ * sudah kata polos; UPATIK/PPMPP/UPMP tidak ada kepanjangan terverifikasi di
+ * repo, jadi tetap tampil sebagai singkatan (jangan mengarang).
+ */
+export const UNIT_LABEL: Record<string, string> = {
+  SPM: 'SPM (Satuan Penjaminan Mutu)',
+  Senat: 'Senat',
+  Rektorat: 'Rektorat',
+  UPATIK: 'UPATIK',
+  PPMPP: 'PPMPP',
+  UPMP: 'UPMP',
+}

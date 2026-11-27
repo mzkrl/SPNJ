@@ -173,7 +173,7 @@ export default function Notifications() {
                 </div>
                 {n.isi ? <p className="mt-1 text-base text-slate-600">{n.isi}</p> : null}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {n.tipe ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm text-slate-600">{TIPE_LABEL[n.tipe] ?? n.tipe}</span> : null}
+                  {n.tipe ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm text-slate-600">{TIPE_LABEL[n.tipe] ?? 'Tidak diketahui'}</span> : null}
                   {!n.sudah_dibaca ? (
                     <Button variant="outline" size="sm" onClick={() => void tandaiSatu(n.id)}>
                       Tandai Dibaca

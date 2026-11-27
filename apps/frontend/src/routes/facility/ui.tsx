@@ -116,7 +116,7 @@ export function AccessDenied({ peran, halaman }: { peran: string; halaman: strin
   return (
     <main className="mx-auto max-w-2xl px-6 py-12">
       <h1 className="text-2xl font-bold">Halaman ini hanya untuk {halaman}.</h1>
-      <p className="mt-2 text-slate-600">Kamu masuk sebagai {ROLE_LABELS[peran as Role] ?? peran}.</p>
+      <p className="mt-2 text-slate-600">Kamu masuk sebagai {ROLE_LABELS[peran as Role] ?? 'Tidak diketahui'}.</p>
       <Link to={ROUTES.fasilitas}>
         <Button className="mt-6">Kembali ke Fasilitas</Button>
       </Link>

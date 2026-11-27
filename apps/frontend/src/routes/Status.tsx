@@ -98,8 +98,8 @@ export default function Status() {
         </div>
       ) : (
         <ul className="mt-6 space-y-2">
-          <StatusRow name="Layanan utama" value={health?.ok ? 'ok' : 'tidak diketahui'} />
-          <StatusRow name="Kesiapan" value={ready?.ok ? 'ok' : 'tidak diketahui'} />
+          <StatusRow name="Layanan utama" value={health ? (health.ok ? 'ok' : 'down') : 'tidak diketahui'} />
+          <StatusRow name="Kesiapan" value={ready ? (ready.ok ? 'ok' : 'down') : 'tidak diketahui'} />
           {components.map((c) => (
             <StatusRow key={c.name} name={c.name} value={c.value} />
           ))}

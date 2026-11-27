@@ -126,7 +126,7 @@ export default function EventCreate() {
             <textarea value={deskripsi} onChange={(e) => setDeskripsi(e.target.value)} rows={4} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base" />
           </label>
           <label className="mt-4 block text-base font-medium text-slate-700">
-            Poster (URL)
+            Poster (tautan)
             <input value={posterUrl} onChange={(e) => setPosterUrl(e.target.value)} className={inputCls} placeholder="https://…" inputMode="url" />
           </label>
           <label className="mt-4 block text-base font-medium text-slate-700">

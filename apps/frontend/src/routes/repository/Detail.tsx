@@ -7,9 +7,12 @@ import { useAuth } from '@/lib/auth'
 import { getKarya, getUnduhUrl, kurasiKarya } from './api'
 import type { KaryaIlmiah } from './types'
 import { JENIS_LABEL, STATUS_KARYA_LABEL } from './types'
+import { ApiError } from '@/api/client'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 export default function DetailKarya() {

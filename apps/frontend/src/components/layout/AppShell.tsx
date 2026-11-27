@@ -65,7 +65,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.organization, label: 'Organisasi', icon: <Users aria-hidden /> },
   { to: ROUTES.event, label: 'Event', icon: <Sparkles aria-hidden />, bottomNav: true },
   { to: ROUTES.library, label: 'Perpustakaan', icon: <BookOpen aria-hidden /> },
-  { to: ROUTES.academia, label: 'Academia', icon: <School aria-hidden /> },
+  { to: ROUTES.academia, label: 'Nilai & Wisuda', icon: <School aria-hidden /> },
   { to: ROUTES.repository, label: 'Repositori', icon: <Archive aria-hidden /> },
   // E-Learning: hanya peran yang diizinkan backend (mahasiswa, dosen,
   // admin_jurusan, super_admin) — pengelola_fasilitas / pengurus_ormawa /
@@ -99,7 +99,7 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.organization]: 'Organisasi',
   [ROUTES.event]: 'Event',
   [ROUTES.library]: 'Perpustakaan',
-  [ROUTES.academia]: 'Academia',
+  [ROUTES.academia]: 'Nilai & Wisuda',
   '/akademia/presensi': 'Presensi',
   '/akademia/nilai': 'Nilai & Transkrip',
   '/akademia/transkrip': 'Transkrip',
@@ -122,7 +122,7 @@ function pageTitle(pathname: string): string {
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname]
   if (pathname.startsWith('/verify/')) return 'Verifikasi Sertifikat'
   if (pathname.startsWith('/attend')) return 'Presensi'
-  if (pathname.startsWith('/akademia/')) return 'Academia'
+  if (pathname.startsWith('/akademia/')) return 'Nilai & Wisuda'
   if (pathname.startsWith('/repository/')) return 'Detail Karya'
   if (pathname.startsWith('/elearning/')) return 'E-Learning'
   // Wiring Fase 1 — judul halaman detail modul baru.

@@ -8,9 +8,12 @@ import { useAuth } from '@/lib/auth'
 import { listPresensiBySession, myPresensi, recordPresensi } from './api'
 import type { Presensi, PresensiStatus } from './types'
 import { STATUS_PRESENSI_LABEL } from './types'
+import { ApiError } from '@/api/client'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const STATUS_OPTIONS: PresensiStatus[] = ['hadir', 'izin', 'sakit', 'alpa']

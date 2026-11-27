@@ -611,7 +611,7 @@ export default function Dashboard() {
                   <li key={`${p.jenis}-${p.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3">
                     <div>
                       <p className="text-base font-semibold text-slate-900">{p.label ?? labelJenisPengajuan(p.jenis)}</p>
-                      <p className="text-base text-slate-600">{labelJenisPengajuan(p.jenis)}</p>
+                      {p.label ? <p className="text-base text-slate-600">{labelJenisPengajuan(p.jenis)}</p> : null}
                     </div>
                     <Lencana tone={p.status === 'ditolak' || p.status === 'dibatalkan' ? 'merah' : p.status === 'disetujui' || p.status === 'selesai' || p.status === 'hadir' ? 'hijau' : 'netral'}>
                       {labelStatus(p.status)}

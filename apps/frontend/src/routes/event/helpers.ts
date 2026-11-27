@@ -59,7 +59,7 @@ export function formatWaktu(iso: string): string {
 
 export const EVENT_STATUS_LABEL: Record<string, string> = {
   draft: 'Draf',
-  publikasi: 'Publikasi',
+  publikasi: 'Dibuka',
   berlangsung: 'Berlangsung',
   selesai: 'Selesai',
   dibatalkan: 'Dibatalkan',
@@ -68,7 +68,7 @@ export const EVENT_STATUS_LABEL: Record<string, string> = {
 export const REGISTRASI_STATUS_LABEL: Record<string, string> = {
   terdaftar: 'Terdaftar',
   waiting_list: 'Daftar tunggu',
-  batal: 'Batal',
+  batal: 'Dibatalkan',
   hadir: 'Hadir',
 }
 

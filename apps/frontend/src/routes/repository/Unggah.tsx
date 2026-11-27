@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button'
 import { listKaryaSaya, uploadKarya } from './api'
 import type { KaryaIlmiah, KaryaJenis } from './types'
 import { JENIS_LABEL, PRODI_OPTIONS, STATUS_KARYA_LABEL } from './types'
+import { ApiError } from '@/api/client'
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Terjadi kesalahan. Coba lagi.'
+  // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
+  // error lain (mis. TypeError/fetch) diganti pesan generik.
+  return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
 }
 
 const JENIS_OPTIONS: KaryaJenis[] = ['skripsi', 'tugas_akhir', 'jurnal', 'laporan_pkl', 'laporan', 'tesis']
