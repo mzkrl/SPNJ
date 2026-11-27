@@ -153,7 +153,7 @@ export default function PeminjamanDetail() {
                 placeholder="Alasan (opsional)"
                 className="h-11 rounded-lg border border-slate-300 bg-white px-3"
               />
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void runAction(() => batalkanPeminjaman(id, alasanBatal || undefined), 'Pengajuan dibatalkan. Slot kembali tersedia.')}>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void runAction(() => batalkanPeminjaman(id, alasanBatal || undefined), 'Pengajuan dibatalkan. Jadwal kembali tersedia.')}>
                 Ya, batalkan
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setConfirmBatal(false)}>Tidak</Button>
@@ -166,7 +166,7 @@ export default function PeminjamanDetail() {
         ) : null}
         {isPeminjam && (item.status === 'disetujui' || item.status === 'dipakai') ? (
           <p className="text-sm text-slate-600">
-            Peminjaman sudah disetujui — untuk membatalkan, hubungi Pengelola Fasilitas (EDGE-06).
+            Peminjaman sudah disetujui — untuk membatalkan, hubungi Pengelola Fasilitas.
           </p>
         ) : null}
 

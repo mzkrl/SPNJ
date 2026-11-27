@@ -23,7 +23,7 @@ import { organisasiProkerProposal } from '@/lib/routes'
 const FILTERS: { key: ProposalStatus | ''; label: string }[] = [
   { key: '', label: 'Semua' },
   { key: 'menunggu_pembimbing', label: 'Menunggu Pembimbing' },
-  { key: 'menunggu_jurusan', label: 'Menunggu Jurusan / Wadirt III' },
+  { key: 'menunggu_jurusan', label: 'Menunggu Jurusan / Wakil Direktur III' },
   { key: 'disetujui', label: 'Disetujui' },
   { key: 'ditolak', label: 'Ditolak' },
 ]

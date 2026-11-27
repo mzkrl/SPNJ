@@ -109,7 +109,7 @@ export default function KelasDetailPage() {
           <section aria-label="Daftar pertemuan" className="mt-6">
             <h2 className="text-xl font-semibold text-slate-900">Daftar pertemuan</h2>
             <p className="mt-1 text-base text-slate-700">
-              Slot jadwal mingguan kelas ini (jadwal_kuliah). Tidak ada daftar pertemuan
+              Slot jadwal mingguan kelas ini. Tidak ada daftar pertemuan
               terpisah di sistem — jadwal mingguan inilah pertemuan kelas.
             </p>
             {jadwal.length === 0 ? (

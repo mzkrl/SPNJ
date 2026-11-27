@@ -239,9 +239,9 @@ export default function Lab() {
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
         {isDosen
-          ? 'Sebagai dosen, kamu menilai dengan membaca kode yang dikirim — kode mahasiswa tidak dijalankan di browser kamu.'
+          ? 'Sebagai dosen, kamu menilai dengan membaca kode yang dikirim — kode mahasiswa tidak dijalankan di perangkat kamu.'
           : bahasaBisaDijalankan(lab.bahasa)
-            ? 'Kode bisa dijalankan di browser kamu (tombol "Jalankan") — kode async (setTimeout/fetch) tidak ditunggu. Penilaian tetap oleh dosen.'
+            ? 'Kode bisa dijalankan di perangkat kamu (tombol "Jalankan") — kode yang menunggu jawaban dari internet tidak ditunggu sampai selesai. Penilaian tetap oleh dosen.'
             : 'Kode tidak dieksekusi otomatis untuk bahasa ini — dosen menilai manual dengan membaca kode yang kamu kirim.'}
       </p>
 
@@ -251,7 +251,7 @@ export default function Lab() {
           {sudahDinilai ? (
             <>
               <p className="mt-2 text-sm text-gray-600">Pengumpulan kamu sudah dinilai — tidak bisa kirim ulang.</p>
-              <p className="mt-2 text-sm text-gray-600">Kode yang kamu kirim masih bisa dijalankan di browser:</p>
+              <p className="mt-2 text-sm text-gray-600">Kode yang kamu kirim masih bisa dijalankan di perangkat kamu:</p>
               <JalankanKode kode={milikku[0]?.kode ?? ''} bahasa={lab.bahasa} />
             </>
           ) : (

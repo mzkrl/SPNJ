@@ -9,27 +9,23 @@ import { ApiError, api } from '@/api/client'
 import { ErrorBlock } from './ErrorPages'
 
 interface HealthBody {
-  status?: string
   ok?: boolean
-  uptime_s?: number
+  uptimeSec?: number
   version?: string
-  components?: Record<string, string>
-  checks?: Record<string, string>
-  [key: string]: unknown
+  db?: string
+  minio?: string
 }
 
-const COMPONENT_LABELS: Record<string, string> = {
-  db: 'Basis data',
-  minio: 'Penyimpanan berkas',
-}
-
-function componentLabel(name: string): string {
-  return COMPONENT_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1)
+function statusLabel(value: string): string {
+  const v = value.toLowerCase()
+  if (v === 'ok' || v === 'healthy' || v === 'up' || v === 'ready') return 'Berjalan normal'
+  if (v === 'down' || v === 'offline' || v === 'error' || v === 'failed') return 'Tidak berjalan'
+  return 'Status tidak diketahui'
 }
 
 function StatusRow({ name, value }: { name: string; value: string }) {
-  const ok = /ok|healthy|up|ready|berjalan normal/i.test(value)
-  const display = value.toLowerCase() === 'ok' ? 'Berjalan normal' : value
+  const display = statusLabel(value)
+  const ok = display === 'Berjalan normal'
   return (
     <li className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
       <span className="font-medium">{name}</span>
@@ -40,6 +36,15 @@ function StatusRow({ name, value }: { name: string; value: string }) {
       >
         {display}
       </span>
+    </li>
+  )
+}
+
+function InfoRow({ name, value }: { name: string; value: string }) {
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
+      <span className="font-medium">{name}</span>
+      <span className="text-sm text-slate-700">{value}</span>
     </li>
   )
 }
@@ -75,11 +80,9 @@ export default function Status() {
     }
   }, [])
 
-  const components: Record<string, string> = {
-    ...(health?.components ?? {}),
-    ...(ready?.components ?? {}),
-    ...(ready?.checks ?? {}),
-  }
+  const components: Array<{ name: string; value: string }> = []
+  if (ready?.db !== undefined) components.push({ name: 'Basis data', value: String(ready.db) })
+  if (ready?.minio !== undefined) components.push({ name: 'Penyimpanan berkas', value: String(ready.minio) })
 
   return (
     <main className="mx-auto max-w-xl px-4 py-10">
@@ -94,15 +97,15 @@ export default function Status() {
         </div>
       ) : (
         <ul className="mt-6 space-y-2">
-          <StatusRow name="Layanan utama" value={health?.status ?? (health?.ok ? 'ok' : 'tidak diketahui')} />
-          <StatusRow name="Kesiapan" value={ready?.status ?? (ready?.ok ? 'ok' : 'tidak diketahui')} />
-          {Object.entries(components).map(([name, value]) => (
-            <StatusRow key={name} name={componentLabel(name)} value={String(value)} />
+          <StatusRow name="Layanan utama" value={health?.ok ? 'ok' : 'tidak diketahui'} />
+          <StatusRow name="Kesiapan" value={ready?.ok ? 'ok' : 'tidak diketahui'} />
+          {components.map((c) => (
+            <StatusRow key={c.name} name={c.name} value={c.value} />
           ))}
-          {health?.uptime_s !== undefined ? (
-            <StatusRow name="Waktu aktif" value={`${Math.round(health.uptime_s)} detik`} />
+          {health?.uptimeSec !== undefined ? (
+            <InfoRow name="Waktu aktif" value={`${Math.round(health.uptimeSec)} detik`} />
           ) : null}
-          {health?.version ? <StatusRow name="Versi" value={String(health.version)} /> : null}
+          {health?.version ? <InfoRow name="Versi" value={String(health.version)} /> : null}
         </ul>
       )}
     </main>

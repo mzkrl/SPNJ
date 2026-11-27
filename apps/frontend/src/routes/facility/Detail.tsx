@@ -97,7 +97,7 @@ export default function DetailFasilitas() {
     setMaintOk(null)
     try {
       await createMaintenance(id, { tanggal, ...maintForm })
-      setMaintOk(`Perawatan tercatat untuk ${formatTanggal(tanggal)} ${formatRentangJam(maintForm.jam_mulai, maintForm.jam_selesai)}. Slot terblokir di kalender.`)
+      setMaintOk(`Perawatan tercatat untuk ${formatTanggal(tanggal)} ${formatRentangJam(maintForm.jam_mulai, maintForm.jam_selesai)}. Jadwal terblokir di kalender.`)
       await loadAvailability()
       await loadDetail()
     } catch (err) {
@@ -184,7 +184,7 @@ export default function DetailFasilitas() {
             )}
           </div>
           <p className="mt-3 text-sm text-slate-600">
-            Slot Terisi bisa berasal dari jadwal kuliah, peminjaman yang disetujui/dipakai, event, atau perawatan.
+            Jadwal yang terisi bisa berasal dari jadwal kuliah, peminjaman yang disetujui/dipakai, event, atau perawatan.
           </p>
         </section>
       </div>
@@ -193,7 +193,7 @@ export default function DetailFasilitas() {
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4" aria-label="Atur perawatan">
           <h2 className="text-lg font-semibold">Atur perawatan</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Slot perawatan memblokir kalender seperti jadwal kuliah. Peminjaman yang disetujui dan tumpang tindih akan muncul peringatan.
+            Jadwal perawatan memblokir kalender seperti jadwal kuliah. Peminjaman yang disetujui dan tumpang tindih akan muncul peringatan.
           </p>
           {maintOk ? <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-emerald-800">{maintOk}</p> : null}
           {maintError ? <div className="mt-3"><ErrorAlert error={maintError} /></div> : null}
