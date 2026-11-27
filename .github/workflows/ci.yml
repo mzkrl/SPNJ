@@ -11,10 +11,14 @@
 #     (migrasi + TRUNCATE reset) dan `superpnj_test` (runtime, tanpa
 #     UPDATE/DELETE/TRUNCATE di audit_log — sama seperti setup lokal di
 #     local/README-LOCAL.md §10).
-#   - MinIO (docker run — BUKAN service container): image minio/minio
-#     default-nya CMD ["minio"] tanpa subcommand (help + exit), dan service
-#     container GitHub TIDAK bisa meng-override command — jadi MinIO
-#     dijalankan lewat `docker run ... minio/minio server /data` di step.
+#   - MinIO (docker run — BUKAN service container): image
+#     quay.io/minio/minio — repo Docker Hub minio/minio SUDAH TIDAK BISA
+#     di-pull dari runner (`pull access denied`, terulang di run
+#     46021445211 + 46022118026, 27 Nov 2026); quay.io adalah registry
+#     resmi MinIO sekarang. Image ini default-nya CMD ["minio"] tanpa
+#     subcommand (help + exit), dan service container GitHub TIDAK bisa
+#     meng-override command — jadi MinIO dijalankan lewat
+#     `docker run ... quay.io/minio/minio server /data` di step.
 #     Bucket dibuat scripts/mk-minio-buckets.py (stdlib-only, tanpa mc).
 #
 # Gate RESMI (jangan pakai `bun run test` sebagai gate — ia MERAH BY DESIGN,
@@ -90,7 +94,9 @@ jobs:
       - name: Jalankan MinIO (docker run)
         # Lihat header: service container tidak bisa memberi command
         # `server /data`, jadi MinIO dijalankan langsung di runner.
-        run: docker run -d --name superpnj-minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio server /data
+        # Image dari quay.io (bukan Docker Hub — minio/minio di sana
+        # sudah tidak bisa di-pull: `pull access denied`).
+        run: docker run -d --name superpnj-minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin quay.io/minio/minio server /data
       - name: Tunggu Postgres + MinIO siap
         run: |
           for i in $(seq 1 30); do
@@ -168,9 +174,50 @@ jobs:
       - name: Install (frozen lockfile)
         run: bun install --frozen-lockfile
       - name: Audit dependensi (bun audit)
-        # Gagal (exit != 0) bila ada kerentanan yang dilaporkan — sengaja,
-        # supaya temuan tidak lolos diam-diam.
-        run: bun audit
+        # KEBIJAKAN ALLOWLIST — audit putaran 3 (final), 27 Nov 2026:
+        # 25 advisory di bawah DINILAI TIDAK BISA DIEKSPLOITASI di deployment
+        # ini, jadi JANGAN di-upgrade H-1 (final 28 Nov 2026 09.00 WIB):
+        #  - drizzle-orm GHSA-gpj5-g38j-94v9 (HIGH, SQLi via identifier):
+        #    nol pemanggilan query builder Drizzle di runtime — semua query
+        #    lewat template sql postgres.js ter-parameterisasi; satu-satunya
+        #    param sort dari user adalah union literal tertutup, dipakai di
+        #    JS bukan di SQL.
+        #  - react-router, 12 advisory (HIGH/moderate): frontend murni SPA,
+        #    tanpa SSR / server action / single-fetch / RSC — semua jalur
+        #    yang dieksploitasi advisory ini tidak ada di deployment ini.
+        #  - vite / esbuild / launch-editor, 12 advisory (HIGH/moderate/low):
+        #    hanya dev-server; produksi adalah build statis; sebagian
+        #    Windows-only (CI + produksi Linux).
+        # Gate tetap AKTIF: advisory BARU yang tidak ada di daftar --ignore
+        # di bawah tetap membuat step ini (dan job) GAGAL. Bila suatu
+        # dependensi akhirnya di-upgrade, hapus entri GHSA-nya dari daftar.
+        run: |
+          bun audit \
+            --ignore=GHSA-gpj5-g38j-94v9 \
+            --ignore=GHSA-2w69-qvjg-hvjx \
+            --ignore=GHSA-49rj-9fvp-4h2h \
+            --ignore=GHSA-8646-j5j9-6r62 \
+            --ignore=GHSA-8x6r-g9mw-2r78 \
+            --ignore=GHSA-rxv8-25v2-qmq8 \
+            --ignore=GHSA-chx6-hx7r-mcp5 \
+            --ignore=GHSA-8v8x-cx79-35w7 \
+            --ignore=GHSA-h5cw-625j-3rxh \
+            --ignore=GHSA-wrjc-x8rr-h8h6 \
+            --ignore=GHSA-337j-9hxr-rhxg \
+            --ignore=GHSA-2j2x-hqr9-3h42 \
+            --ignore=GHSA-jjmj-jmhj-qwj2 \
+            --ignore=GHSA-v2wj-q39q-566r \
+            --ignore=GHSA-p9ff-h696-f583 \
+            --ignore=GHSA-587h-7wmj-h5pm \
+            --ignore=GHSA-v6wh-96g9-6wx3 \
+            --ignore=GHSA-4w7w-66w2-5vf9 \
+            --ignore=GHSA-rq7h-c2jc-7f22 \
+            --ignore=GHSA-r825-w8mm-5pxw \
+            --ignore=GHSA-fx2h-pf6j-xcff \
+            --ignore=GHSA-698v-4r3x-3vcv \
+            --ignore=GHSA-f22v-gfqf-p8f3 \
+            --ignore=GHSA-9jrq-w75r-8gcw \
+            --ignore=GHSA-67mh-4wv8-2f99
       - name: Pindai secret (gitleaks)
         # `detect --no-git`: pindai isi working tree (bukan riwayat git) —
         # checkout default fetch-depth 1 membuat pemindaian riwayat tidak
