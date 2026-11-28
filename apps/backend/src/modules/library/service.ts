@@ -28,7 +28,7 @@
 // - TIDAK ADA akses tabel lintas modul langsung selain baca JOIN untuk
 //   label (users.nama — baca saja, L1–L6).
 
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { write as writeAudit, type AuditTx } from '../../core/audit'
 import { dispatchDomainEvent, type Tx } from '../../core/notifications'
 import { AppError, mapPgError, notFound } from '../../errors'
@@ -238,7 +238,7 @@ export const libraryService: LibraryService = {
   // --- F01 — katalog buku (semua peran login, tanpa scope) ---
   async listBooks(_auth, query) {
     const sql = getSql()
-    const q = query.q?.trim() ? `%${query.q.trim()}%` : null
+    const q = query.q?.trim() ? `%${escapeLikePattern(query.q.trim())}%` : null
     const rows = await sql<Array<BukuRow>>`
       SELECT id, isbn, judul, penulis, penerbit, tahun_terbit, kategori,
              jumlah_total, jumlah_tersedia, rak, deskripsi, created_at

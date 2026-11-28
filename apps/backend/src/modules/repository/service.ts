@@ -45,7 +45,7 @@
 //   kontrak L4 — bukan bug modul ini.
 
 import { deleteObject, presignPrivateDownload, putObject, validateFile, PRIVATE_BUCKET, PRIVATE_URL_TTL_SECONDS } from '../../core/upload'
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { write as writeAudit, type AuditAction, type AuditEntity, type AuditTx } from '../../core/audit'
 import { AppError, mapPgError } from '../../errors'
 import type {
@@ -187,7 +187,7 @@ export const repositoryService: RepositoryService = {
   // --- H01 — katalog karya (scope status di sini) ---
   async listKarya(auth, query) {
     const sql = getSql()
-    const q = query.q?.trim() ? `%${query.q.trim()}%` : null
+    const q = query.q?.trim() ? `%${escapeLikePattern(query.q.trim())}%` : null
     // Non-admin dipaksa ke 'dipublikasikan'; admin boleh memfilter status
     // (null = semua). Enum Postgres dicast eksplisit (::karya_jenis_enum /
     // ::karya_status_enum) supaya parameter teks tidak gagal perbandingan.
