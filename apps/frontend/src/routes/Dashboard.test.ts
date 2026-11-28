@@ -13,9 +13,12 @@ import {
   formatTanggalPanjang,
   gabungDashboard,
   isKuliahBerlangsung,
+  jenisKalender,
   labelJenisPengajuan,
   labelStatus,
+  normalisasiDashboard,
   salamBerdasarkanJam,
+  statusEventTampil,
   tambahHariISO,
   tanggalISO,
   urutPengumuman,
@@ -56,6 +59,10 @@ describe('tanggal (WIB)', () => {
     expect(formatRentangJam('10:00', '12:00')).toBe('10.00–12.00')
     expect(formatRentangJam('13:00', null)).toBe('13.00')
     expect(formatRentangJam(null, null)).toBe('—')
+  })
+  test('"HH:MM:SS" tidak menyisakan ":00" (walkthrough 28 Nov D5)', () => {
+    expect(formatRentangJam('13:00:00', '15:00:00')).toBe('13.00–15.00')
+    expect(formatRentangJam('13:00:00', null)).toBe('13.00')
   })
 })
 
@@ -149,5 +156,46 @@ describe('buildMinggu + gabungDashboard (C06 + C07 digabung di service)', () => 
     const g = gabungDashboard({}, [], '2026-11-26')
     expect(g.peminjamanAktif).toEqual([])
     expect(g.minggu.every((h) => !h.adaAgenda)).toBe(true)
+  })
+  test('item hanya membawa `sumber` (backend lama) tetap terhitung peminjaman aktif (D21)', () => {
+    const kalenderSumber = [
+      { id: 'p9', jenis: undefined as unknown as string, sumber: 'peminjaman', judul: 'Aula', tanggal: '2026-11-26', jam_mulai: '13:00:00', jam_selesai: '15:00:00', fasilitas_nama: 'Aula' },
+      { id: 'j9', jenis: undefined as unknown as string, sumber: 'jadwal', judul: 'Kuliah', tanggal: '2026-11-26', jam_mulai: '10:00', jam_selesai: '12:00' },
+    ]
+    expect(jenisKalender(kalenderSumber[0])).toBe('peminjaman')
+    expect(jenisKalender(kalenderSumber[1])).toBe('jadwal_kuliah')
+    const g = gabungDashboard({}, kalenderSumber, '2026-11-26')
+    expect(g.peminjamanAktif.map((i) => i.id)).toEqual(['p9'])
+    expect(g.agendaHariIni.map((i) => i.id)).toEqual(['p9', 'j9'])
+  })
+})
+
+describe('normalisasiDashboard — alias SQL C06 ≠ nama field layar', () => {
+  test('kuliah: mata_kuliah/kelas/ruangan -> *_nama; tugas: mata_kuliah/status -> *_nama/status_saya', () => {
+    const d = normalisasiDashboard({
+      kuliah_hari_ini: [
+        { id: 'k1', mata_kuliah: 'Pemrograman Web', kelas: 'TI-1A', ruangan: 'Lab 3', jam_mulai: '10:00', jam_selesai: '12:00' } as unknown as never,
+      ],
+      tugas_mendesak: [
+        { id: 't1', judul: 'Tugas 2 Basis Data', mata_kuliah: 'Basis Data', deadline: '2026-11-27T23:59:00+07:00', status: 'belum' } as unknown as never,
+      ],
+    })
+    expect(d.kuliah_hari_ini?.[0]).toMatchObject({ mata_kuliah_nama: 'Pemrograman Web', kelas_nama: 'TI-1A', ruangan_nama: 'Lab 3' })
+    expect(d.tugas_mendesak?.[0]).toMatchObject({ mata_kuliah_nama: 'Basis Data', status_saya: 'belum' })
+  })
+})
+
+describe('statusEventTampil — "Dibuka" yang sudah lewat jam selesai tampil "Selesai"', () => {
+  // Sabtu 28 Nov 2026 19.06 WIB = 12.06 UTC; Workshop 16.00–18.00 WIB.
+  const NOW = new Date('2026-11-28T12:06:00.000Z')
+  test('publikasi + selesai 18.00 dilihat 19.06 -> selesai', () => {
+    expect(statusEventTampil({ status: 'publikasi', tanggal: '2026-11-28', jam_selesai: '18:00' }, NOW)).toBe('selesai')
+  })
+  test('publikasi + belum selesai -> tetap publikasi', () => {
+    expect(statusEventTampil({ status: 'publikasi', tanggal: '2026-11-28', jam_selesai: '20:00' }, NOW)).toBe('publikasi')
+  })
+  test('status lain tidak diubah', () => {
+    expect(statusEventTampil({ status: 'berlangsung', tanggal: '2026-11-28', jam_selesai: '18:00' }, NOW)).toBe('berlangsung')
+    expect(statusEventTampil({ status: 'dibatalkan', tanggal: '2026-11-28', jam_selesai: '18:00' }, NOW)).toBe('dibatalkan')
   })
 })

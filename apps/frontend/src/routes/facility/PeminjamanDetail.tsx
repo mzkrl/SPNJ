@@ -35,6 +35,7 @@ import {
 } from './api'
 import type { Peminjaman, PeminjamanStatus } from './types'
 import { formatRentangJam, formatTanggal } from './format'
+import { formatTanggalWaktu } from '@/lib/format'
 import { ErrorAlert, PageShell, STATUS_LABEL, StatusBadge, toApiError } from './ui'
 import { ROUTES, fasilitasDetail } from '@/lib/routes'
 
@@ -111,8 +112,14 @@ export default function PeminjamanDetail() {
   const bisaPutuskan = isPengelola || me?.role_aktif === 'super_admin'
   const bisaAksiPakai = isPeminjam || isPengelola
 
+  // Riwayat dari API (wave 1 backend mengirim `riwayat` berstatus enum
+  // kanonik menunggu/disetujui/ditolak/dipakai/selesai/batal — STATUS_LABEL
+  // mengenal semuanya). Fallback bila backend belum mengirim riwayat:
+  // status AWAL harus 'menunggu' (enum kanonik), BUKAN 'Diajukan' — label
+  // 'Diajukan' tidak ada di STATUS_LABEL sehingga tampil "Status tidak
+  // diketahui" (walkthrough 28 Nov D8/D11). `at` diformat, jangan ISO mentah.
   const riwayat = item.riwayat ?? [
-    { status: 'Diajukan', at: item.created_at, catatan: null as string | null },
+    { status: 'menunggu', at: item.created_at, catatan: null as string | null },
     ...(item.status !== 'menunggu'
       ? [{ status: item.status, at: item.created_at, catatan: item.catatan_pengelola }]
       : []),
@@ -155,7 +162,7 @@ export default function PeminjamanDetail() {
             {riwayat.map((r, i) => (
               <li key={i}>
                 <p className="font-medium">{STATUS_LABEL[r.status as PeminjamanStatus] ?? 'Status tidak diketahui'}</p>
-                <p className="text-sm text-slate-600">{r.at}{r.catatan ? ` — ${r.catatan}` : ''}</p>
+                <p className="text-sm text-slate-600">{formatTanggalWaktu(r.at)}{r.catatan ? ` — ${r.catatan}` : ''}</p>
               </li>
             ))}
           </ol>

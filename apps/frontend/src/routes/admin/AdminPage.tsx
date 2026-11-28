@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { formatUptime, getAdminMetrics, listAccessLogs } from './api'
 import type { AccessLogRow, AdminMetrics } from './api'
+import { formatTanggalWaktu } from '@/lib/format'
 
 function errMessage(e: unknown): string {
   return e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.'
@@ -25,7 +26,8 @@ const STATUS_FILTERS: Array<{ value: string; label: string }> = [
 function formatWaktu(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('id-ID')
+  // Tanpa detik (lib/format.ts): "28 Nov 2026, 08.51 WIB".
+  return formatTanggalWaktu(iso)
 }
 
 export default function AdminPage() {

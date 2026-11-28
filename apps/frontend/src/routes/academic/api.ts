@@ -6,6 +6,7 @@
 // ditoleransi bila backend mengembalikan array/object telanjang.
 
 import { api } from '@/api/client'
+import { JENIS_DARI_SUMBER } from './types'
 import type {
   CalendarItem,
   ConflictCheck,
@@ -70,7 +71,18 @@ export const academicApi = {
 
   /** C07 — GET /calendar?dari&sampai&kelas_id= (Kalender Terpadu, view gabungan). */
   listCalendar(params: { dari: string; sampai: string; kelas_id?: string }): Promise<CalendarItem[]> {
-    return api.get<unknown>(`/api/v1/calendar${qs(params)}`).then(asList<CalendarItem>)
+    return api
+      .get<unknown>(`/api/v1/calendar${qs(params)}`)
+      .then(asList<CalendarItem>)
+      .then((items) =>
+        // Normalisasi sumber -> jenis (lihat types.ts): backend lama hanya
+        // mengirim `sumber` ('jadwal' | 'peminjaman' | 'event' |
+        // 'maintenance') sehingga JenisBadge tampil "Jenis tidak diketahui".
+        items.map((it) => ({
+          ...it,
+          jenis: (it.jenis ?? JENIS_DARI_SUMBER[String(it.sumber ?? '')] ?? 'event') as CalendarItem['jenis'],
+        })),
+      )
   },
 
   /** C08 — GET /calendar/conflicts?fasilitas_id&tanggal&jam_mulai&jam_selesai */

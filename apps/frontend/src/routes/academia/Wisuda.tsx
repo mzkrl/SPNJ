@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth'
 import { daftarWisuda, decideWisuda, listWisuda, myWisuda } from './api'
 import type { Wisuda, WisudaStatus } from './types'
 import { STATUS_WISUDA_LABEL } from './types'
+import { formatTanggalWaktu } from '@/lib/format'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -152,7 +153,7 @@ export default function WisudaPage() {
                     </div>
                     {w.catatan ? <p className="mt-2 text-sm text-slate-600">Catatan: {w.catatan}</p> : null}
                     <p className="mt-1 text-xs text-slate-500">
-                      Diajukan {Number.isNaN(new Date(w.created_at).getTime()) ? 'Tanggal tidak valid' : new Date(w.created_at).toLocaleString('id-ID')}
+                      Diajukan {formatTanggalWaktu(w.created_at)}
                     </p>
                   </li>
                 ))}

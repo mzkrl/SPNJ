@@ -111,9 +111,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.dokumen, label: 'Dokumen', icon: <FileText aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
   // Admin (walkthrough 28 Nov 2026 super admin 19): metrik + access log
-  // hanya untuk Super Admin. Path literal '/admin': ROUTES (lib/routes.ts)
-  // di luar cakupan file fixer ini, jadi belum didaftarkan di sana.
-  { to: '/admin', label: 'Admin', icon: <ShieldCheck aria-hidden />, roles: ['super_admin'] },
+  // hanya untuk Super Admin.
+  { to: ROUTES.admin, label: 'Admin', icon: <ShieldCheck aria-hidden />, roles: ['super_admin'] },
   // Profil — di sidebar desktop (di HP sudah ada di bottom nav).
   { to: ROUTES.profile, label: 'Profil', icon: <User aria-hidden /> },
   // Dokumentasi API — tautan eksternal ke Scalar UI OpenAPI live
@@ -158,7 +157,7 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.jurusan]: 'Jurusan',
   [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
-  ['/admin']: 'Admin',
+  [ROUTES.admin]: 'Admin',
   [ROUTES.status]: 'Status Layanan',
 }
 
@@ -167,7 +166,7 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/verify/')) return 'Verifikasi Sertifikat'
   if (pathname.startsWith('/attend')) return 'Presensi'
   if (pathname.startsWith('/akademia/')) return 'Nilai & Wisuda'
-  if (pathname.startsWith('/admin')) return 'Admin'
+  if (pathname.startsWith(ROUTES.admin)) return 'Admin'
   if (pathname.startsWith('/repository/')) return 'Detail Karya'
   if (pathname.startsWith('/elearning/')) return 'E-Learning'
   // Wiring Fase 1 — judul halaman detail modul baru.

@@ -1,6 +1,6 @@
 // SuperPNJ — lib/format.test.ts — test unit formatDurasi (bun test).
 import { describe, expect, test } from 'bun:test'
-import { formatDurasi, tampilKodeLaporan } from './format'
+import { formatDurasi, formatTanggalWaktu, tampilKodeLaporan } from './format'
 
 describe('formatDurasi', () => {
   test('di bawah 1 menit → detik', () => {
@@ -42,5 +42,19 @@ describe('tampilKodeLaporan', () => {
   test('tanpa prefiks req_ dikembalikan apa adanya', () => {
     expect(tampilKodeLaporan('abc123')).toBe('abc123')
     expect(tampilKodeLaporan('')).toBe('')
+  })
+})
+
+describe('formatTanggalWaktu — tanpa detik (walkthrough 28 Nov D20)', () => {
+  test('ISO dengan detik -> "28 Nov 2026, 08.51 WIB" (WIB, tanpa detik)', () => {
+    expect(formatTanggalWaktu('2026-11-28T01:51:55.145Z')).toBe('28 Nov 2026, 08.51 WIB')
+  })
+  test('deadline lab "15/12/2026, 23.59.00" -> tanpa detik', () => {
+    expect(formatTanggalWaktu('2026-12-15T23:59:00+07:00')).toBe('15 Des 2026, 23.59 WIB')
+  })
+  test('kosong -> "—"; tak valid -> "Tanggal tidak valid"', () => {
+    expect(formatTanggalWaktu(null)).toBe('—')
+    expect(formatTanggalWaktu(undefined)).toBe('—')
+    expect(formatTanggalWaktu('bukan-tanggal')).toBe('Tanggal tidak valid')
   })
 })

@@ -54,6 +54,12 @@ const TIPE_LABEL: Record<string, string> = {
   pengumuman: 'Pengumuman',
   jadwal: 'Jadwal',
   peminjaman: 'Peminjaman',
+  // Enum notifikasi_tipe_enum (db/database-schema.sql + packages/shared):
+  // 'laporan' | 'proker' | 'event' — sebelumnya tidak ada di map sehingga
+  // badge tampil "Tidak diketahui" (walkthrough 28 Nov D8).
+  laporan: 'Laporan',
+  proker: 'Proker',
+  event: 'Event',
 }
 
 const selectCls =

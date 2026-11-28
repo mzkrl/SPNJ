@@ -91,7 +91,12 @@ export default function MyRegistrations() {
                       <Link to={eventDetail(ev.id)} className="hover:text-primary-700 hover:underline">{ev.judul}</Link>
                     </h2>
                     <p className="mt-1 text-base text-slate-600">{formatTanggal(ev.tanggal)} · {formatJam(ev.jam_mulai, ev.jam_selesai)}</p>
-                    <p className="mt-1 text-base text-slate-600">Terdaftar pada {formatWaktu(reg.registered_at)}</p>
+                    {/* registered_at kosong bila backend hanya mengirim
+                        status string (normalisasi api.ts) — jangan render
+                        "Terdaftar pada ." (walkthrough 28 Nov D7). */}
+                    {reg.registered_at ? (
+                      <p className="mt-1 text-base text-slate-600">Terdaftar pada {formatWaktu(reg.registered_at)}</p>
+                    ) : null}
                   </div>
                   <StatusBadge status={reg.status} />
                 </div>

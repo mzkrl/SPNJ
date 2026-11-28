@@ -11,6 +11,7 @@ import { ROUTES } from '@/lib/routes'
 import { getSurat, putuskanSurat, unduhSurat } from './api'
 import type { Surat } from './types'
 import { SURAT_JENIS_LABEL, SURAT_STATUS_LABEL } from './types'
+import { formatTanggalWaktu } from '@/lib/format'
 
 function errMessage(e: unknown): string {
   // Pesan mentah (mis. TypeError "Failed to fetch" dari fetch yang lolos)
@@ -122,7 +123,7 @@ export default function SuratDetailPage() {
               </div>
               <div className="flex gap-2">
                 <dt className="w-32 shrink-0 font-medium text-slate-600">Diajukan</dt>
-                <dd>{Number.isNaN(new Date(surat.created_at).getTime()) ? 'Tanggal tidak valid' : new Date(surat.created_at).toLocaleString('id-ID')}</dd>
+                <dd>{formatTanggalWaktu(surat.created_at)}</dd>
               </div>
               {surat.diputuskan_oleh_nama ? (
                 <div className="flex gap-2">

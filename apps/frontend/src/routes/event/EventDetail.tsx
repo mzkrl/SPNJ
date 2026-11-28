@@ -8,40 +8,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
-import { eventApi } from './api'
+import { eventApi, normalizeRegistrasiSaya } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
-import { formatJam, formatTanggal, formatWaktu, isFull, waitingPosition } from './helpers'
-import type { EventItem, RegistrasiEvent, RegistrasiStatus } from './types'
+import { formatJam, formatTanggal, formatWaktu, isFull, statusEventTampil, waitingPosition } from './helpers'
+import type { EventItem, RegistrasiEvent } from './types'
 import { ROUTES, attendEvent, eventPanitia } from '@/lib/routes'
-
-/**
- * AKAR DEFECT walkthrough 28 Nov 2026 (mahasiswa D7): backend E03
- * mengembalikan `registrasi_saya` sebagai STRING status mentah
- * ('terdaftar' | 'waiting_list' | 'batal' | 'hadir' — lihat
- * apps/backend/src/modules/event/service.ts getEventDetail:
- * `registrasiSaya: RegistrasiStatus | null`), BUKAN objek RegistrasiEvent.
- * Frontend lama memperlakukannya sebagai objek: `mine.status` undefined →
- * StatusBadge "Status tidak diketahui", `mine.registered_at` undefined →
- * "Terdaftar pada ." (kosong), dan `!mine` false → tombol "Daftar event"
- * hilang walau statusnya sebenarnya terdaftar. Normalisasi dilakukan DI
- * SINI karena api.ts bukan file fixer ini — koordinator: pindahkan ke
- * attachMyRegistration di routes/event/api.ts saat wave 3 (dan perbaiki
- * EventCard di components/EventUi.tsx yang membaca `.status` yang sama).
- */
-const KNOWN_REGISTRASI_STATUS: RegistrasiStatus[] = ['terdaftar', 'waiting_list', 'batal', 'hadir']
-
-function normalizeRegistrasiSaya(ev: EventItem): RegistrasiEvent | null {
-  const raw: unknown = ev.registrasi_saya as unknown
-  if (typeof raw === 'string') {
-    if ((KNOWN_REGISTRASI_STATUS as string[]).includes(raw)) {
-      // API tidak mengirim tanggal pendaftaran — registered_at dikosongkan
-      // dan layar TIDAK merender baris tanggal (jangan "Terdaftar pada .").
-      return { id: '', event_id: ev.id, mahasiswa_id: '', status: raw as RegistrasiStatus, registered_at: '' }
-    }
-    return null
-  }
-  return (raw as RegistrasiEvent | null) ?? null
-}
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>()
@@ -137,7 +108,10 @@ export default function EventDetail() {
           <div className="mt-4">
             <PageHeader title={event.judul} desc={`${formatTanggal(event.tanggal)} · ${formatJam(event.jam_mulai, event.jam_selesai)}`}>
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <StatusBadge status={event.status} />
+                {/* Status tampilan (display only): "Dibuka" yang sudah lewat
+                    jam selesai tampil "Selesai". Gating tombol daftar di
+                    bawah tetap memakai event.status mentah. */}
+                <StatusBadge status={statusEventTampil(event)} />
                 {event.status === 'dibatalkan' ? <span className="text-base text-red-700">Event ini dibatalkan — pendaftaran ditutup.</span> : null}
               </div>
             </PageHeader>

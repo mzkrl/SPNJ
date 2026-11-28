@@ -89,7 +89,7 @@ const KalenderPage = lazy(() => import('@/routes/academic/KalenderPage'))
    (bukan komponen baru per layar). Bila `bunx shadcn add …` dijalankan,
    ganti isi `shared.tsx` — layar tidak berubah.
 7. **Backend Modul A LIVE** — 14 endpoint `/api/v1/akademia` (ada di spec
-   live 133/162). Uji live A01/A03/C07/C08 bisa dilakukan terhadap API live.
+   live 126/153). Uji live A01/A03/C07/C08 bisa dilakukan terhadap API live.
 
 ## Validasi
 

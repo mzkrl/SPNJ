@@ -107,7 +107,7 @@ export const JURUSAN: Jurusan[] = [
     nama: 'Teknik Informatika dan Komputer',
     prodi: 'Teknik Informatika',
     deskripsi:
-      'Jurusan Teknik Informatika dan Komputer: pemrograman, jaringan, dan sistem komputer. Jadwal kuliah, rekap presensi dosen, pedoman Praktik Kerja Lapangan (PKL)/skripsi, dan himpunan mahasiswa jurusan (HIMATIK).',
+      'Jurusan Teknik Informatika dan Komputer: pemrograman, jaringan, dan sistem komputer. Jadwal kuliah, rekap presensi dosen, pedoman Praktik Kerja Lapangan (PKL/skripsi), dan himpunan mahasiswa jurusan (HIMATIK).',
     urlAsli: 'https://tik.pnj.ac.id/',
     // Kelas TI-1A SUDAH ADA di db/seed.sql — dipakai ulang, bukan dibuat baru.
     kelasId: '55555555-5555-4555-8555-555555555555',
@@ -154,7 +154,12 @@ export function formatTanggalId(value: string | null | undefined): string {
   return `${HARI_ID[d.getDay()]}, ${d.getDate()} ${BULAN_ID[d.getMonth()]} ${d.getFullYear()}`
 }
 
-/** '08:00' + '10:00' -> '08.00–10.00' (design-system §2.2: titik, bukan titik dua). */
+/** '08:00' + '10:00' -> '08.00–10.00' (design-system §2.2: titik, bukan titik dua).
+ *  Potong ke HH:MM dulu — "08:00:00" harus jadi "08.00", bukan "08.00:00". */
 export function formatJamRange(jamMulai: string, jamSelesai: string): string {
-  return `${jamMulai.replace(':', '.')}–${jamSelesai.replace(':', '.')}`
+  const pendek = (j: string): string => {
+    const [h, m] = j.split(':')
+    return h !== undefined && m !== undefined && h !== '' && m !== '' ? `${h}.${m}` : j
+  }
+  return `${pendek(jamMulai)}–${pendek(jamSelesai)}`
 }

@@ -12,6 +12,7 @@
 export const ROUTES = {
   root: '/',
   login: '/login',
+  admin: '/admin',
   dashboard: '/dashboard',
   calendar: '/calendar',
   profile: '/profile',

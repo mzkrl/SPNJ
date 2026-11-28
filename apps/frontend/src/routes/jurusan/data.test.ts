@@ -90,4 +90,7 @@ describe('formatJamRange', () => {
   test('memakai titik, bukan titik dua (design-system §2.2)', () => {
     expect(formatJamRange('08:00', '10:00')).toBe('08.00–10.00')
   })
+  test('"HH:MM:SS" tidak menyisakan ":00" (walkthrough 28 Nov D5)', () => {
+    expect(formatJamRange('13:00:00', '15:00:00')).toBe('13.00–15.00')
+  })
 })

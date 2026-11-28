@@ -13,6 +13,7 @@ import type {
   EventItem,
   Paginated,
   RegistrasiEvent,
+  RegistrasiStatus,
   RekapEvent,
   Sertifikat,
   VerifikasiSertifikat,
@@ -84,16 +85,45 @@ function asArray<T>(body: unknown): T[] {
   return Array.isArray(data) ? (data as T[]) : []
 }
 
+const KNOWN_REGISTRASI_STATUS: RegistrasiStatus[] = ['terdaftar', 'waiting_list', 'batal', 'hadir']
+
+/**
+ * Normalisasi `registrasi_saya` ke objek RegistrasiEvent | null.
+ * AKAR DEFECT walkthrough 28 Nov 2026 (mahasiswa D7): backend E03
+ * mengembalikan `registrasi_saya` sebagai STRING status mentah
+ * ('terdaftar' | 'waiting_list' | 'batal' | 'hadir' — lihat
+ * apps/backend/src/modules/event/service.ts getEventDetail:
+ * `registrasiSaya: RegistrasiStatus | null`), BUKAN objek. Frontend yang
+ * membaca `.status`/`.registered_at` langsung mendapat undefined →
+ * StatusBadge "Status tidak diketahui" + "Terdaftar pada ." (kosong).
+ * String dikenal -> objek dengan registered_at '' (API tidak mengirim
+ * tanggal pendaftaran — pemanggil JANGAN merender baris tanggal bila kosong);
+ * string tak dikenal -> null; objek -> apa adanya.
+ * Dipakai attachMyRegistration di bawah + EventDetail (dulu normalisasi
+ * lokal di sana, wave 3 dipindah ke sini supaya EventCard/MyRegistrations
+ * yang membaca `.status` juga benar).
+ */
+export function normalizeRegistrasiSaya(ev: EventItem): RegistrasiEvent | null {
+  const raw: unknown = ev.registrasi_saya as unknown
+  if (typeof raw === 'string') {
+    if ((KNOWN_REGISTRASI_STATUS as string[]).includes(raw)) {
+      return { id: '', event_id: ev.id, mahasiswa_id: '', status: raw as RegistrasiStatus, registered_at: '' }
+    }
+    return null
+  }
+  return (raw as RegistrasiEvent | null) ?? null
+}
+
 /** E03: nama field "status registrasi saya" belum dikunci backend — terima varian. */
 function attachMyRegistration(ev: EventItem, raw: Record<string, unknown>): EventItem {
   const mine =
-    (raw.registrasi_saya as RegistrasiEvent | null | undefined) ??
-    (raw.my_registration as RegistrasiEvent | null | undefined) ??
-    (raw.registrasi as RegistrasiEvent | null | undefined) ??
-    (raw.myRegistration as RegistrasiEvent | null | undefined) ??
+    (raw.registrasi_saya as RegistrasiEvent | string | null | undefined) ??
+    (raw.my_registration as RegistrasiEvent | string | null | undefined) ??
+    (raw.registrasi as RegistrasiEvent | string | null | undefined) ??
+    (raw.myRegistration as RegistrasiEvent | string | null | undefined) ??
     ev.registrasi_saya ??
     null
-  return { ...ev, registrasi_saya: mine }
+  return { ...ev, registrasi_saya: normalizeRegistrasiSaya({ ...ev, registrasi_saya: mine as RegistrasiEvent }) }
 }
 
 export const eventApi = {
@@ -104,7 +134,8 @@ export const eventApi = {
     if (params.tanggal_dari) q.set('tanggal_dari', params.tanggal_dari)
     if (params.tanggal_sampai) q.set('tanggal_sampai', params.tanggal_sampai)
     const body = await request<Paginated<EventItem> | EventItem[]>(`/api/v1/events${q.toString() ? `?${q}` : ''}`)
-    return asArray<EventItem>(body)
+    // Normalisasi registrasi_saya juga di list — EventCard membaca `.status`.
+    return asArray<EventItem>(body).map((ev) => attachMyRegistration(ev, ev as unknown as Record<string, unknown>))
   },
 
   /** E03 — detail event + kuota + status registrasi saya. */

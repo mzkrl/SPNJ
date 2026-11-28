@@ -4,9 +4,13 @@
 import type { AlternativeSlot, ErrorDetailItem, Hari } from './types'
 import { HARI_LIST } from './types'
 
-/** "10:00" -> "10.00" (design-system §2.2: jam 24 jam, titik sebagai pemisah). */
+/** "10:00" -> "10.00" (design-system §2.2: jam 24 jam, titik sebagai pemisah).
+ *  Potong ke HH:MM dulu (split ':') — "10:00:00" dari TIME Postgres harus
+ *  jadi "10.00", bukan "10.00:00" (akar defect walkthrough 28 Nov D5). */
 export function formatJam(jam: string): string {
-  return jam.replace(':', '.')
+  const [h, m] = jam.split(':')
+  if (h === undefined || m === undefined || h === '' || m === '') return jam
+  return `${h}.${m}`
 }
 
 /** Label Indonesia untuk pekan_enum ('setiap_minggu' | 'ganjil' | 'genap').

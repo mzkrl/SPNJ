@@ -69,6 +69,16 @@ export interface PengajuanSaya {
   id: string
   status?: string | null
   label?: string | null
+  /** C06 mengirim ketiganya untuk peminjaman (fasilitas/tanggal/jam) —
+   *  dirender di tiap baris supaya baris bisa dibedakan (walkthrough 28 Nov
+   *  D11: 5 baris identik "Peminjaman / Menunggu"). */
+  fasilitas?: string | null
+  tanggal?: string | null // YYYY-MM-DD
+  jam_mulai?: string | null
+  jam_selesai?: string | null
+  /** Nomor laporan pengaduan bila jenis laporan — tampil hanya bila ada
+   *  (jangan placeholder "Laporan #?"). */
+  nomor_laporan?: string | null
   updated_at?: string | null
 }
 
@@ -94,6 +104,11 @@ export interface DashboardData {
 export interface CalendarItem {
   id: string
   jenis: 'jadwal_kuliah' | 'peminjaman' | 'event' | 'maintenance' | string
+  /** Field backend lama: 'jadwal' | 'peminjaman' | 'event' | 'maintenance'.
+   *  Backend wave 1 kini juga mengirim `jenis`, tapi item yang hanya membawa
+   *  `sumber` tetap dinormalisasi di gabungDashboard (jangan "Peminjaman
+   *  Aktif" kosong — walkthrough 28 Nov D21). */
+  sumber?: string | null
   judul?: string | null
   tanggal?: string | null // YYYY-MM-DD
   jam_mulai?: string | null
@@ -163,9 +178,15 @@ export function formatTanggalPanjang(date: Date): string {
   }).format(date)
 }
 
-/** "10.00–12.00" — jam memakai titik + WIB di tempat pemakaian (§4.4). */
+/** "10.00–12.00" — jam memakai titik + WIB di tempat pemakaian (§4.4).
+ *  Potong ke HH:MM dulu — "13:00:00" (TIME Postgres) harus jadi "13.00",
+ *  bukan "13.00:00" (akar defect walkthrough 28 Nov D5). */
 export function formatRentangJam(jamMulai?: string | null, jamSelesai?: string | null): string {
-  const rapikan = (j?: string | null) => (j ?? '').replace(':', '.')
+  const rapikan = (j?: string | null) => {
+    if (!j) return ''
+    const [h, m] = j.split(':')
+    return h !== undefined && m !== undefined && h !== '' && m !== '' ? `${h}.${m}` : j
+  }
   if (jamMulai && jamSelesai) return `${rapikan(jamMulai)}–${rapikan(jamSelesai)}`
   return rapikan(jamMulai) || rapikan(jamSelesai) || '—'
 }
@@ -284,6 +305,35 @@ export function buildMinggu(items: CalendarItem[], hariIniISO: string): HariMing
   })
 }
 
+/** `sumber` C07 (nilai UNION ALL) -> `jenis` (kontrak frontend). */
+const JENIS_DARI_SUMBER: Record<string, string> = {
+  jadwal: 'jadwal_kuliah',
+  peminjaman: 'peminjaman',
+  event: 'event',
+  maintenance: 'maintenance',
+}
+
+/** Jenis kalender efektif sebuah item: `jenis` bila ada, kalau tidak `sumber`. */
+export function jenisKalender(item: CalendarItem): string {
+  return item.jenis ?? JENIS_DARI_SUMBER[item.sumber ?? ''] ?? item.sumber ?? ''
+}
+
+/**
+ * Status event untuk TAMPILAN (bukan status backend): event 'publikasi'
+ * ("Dibuka") yang tanggal + jam_selesainya sudah lewat (WIB) tampil
+ * "Selesai" (walkthrough 28 Nov: Workshop 16.00–18.00 dilihat 19.06 masih
+ * "Dibuka"). Gating tombol daftar tidak ada di dashboard (read-only).
+ */
+export function statusEventTampil(
+  e: Pick<EventMingguIni, 'status' | 'tanggal' | 'jam_selesai'>,
+  sekarang: Date = new Date(),
+): string {
+  if (e.status !== 'publikasi' || !e.tanggal || !e.jam_selesai) return e.status ?? ''
+  const selesai = new Date(`${e.tanggal}T${e.jam_selesai.slice(0, 5)}:00+07:00`)
+  if (Number.isNaN(selesai.getTime())) return e.status
+  return sekarang.getTime() > selesai.getTime() ? 'selesai' : e.status
+}
+
 /** Gabung 3 sumber di service layer frontend (bukan N+1 per widget). */
 export function gabungDashboard(
   dashboard: DashboardData,
@@ -292,7 +342,9 @@ export function gabungDashboard(
 ): { peminjamanAktif: CalendarItem[]; agendaHariIni: CalendarItem[]; minggu: HariMinggu[] } {
   const agendaHariIni = kalender.filter((i) => i.tanggal === hariIniISO)
   return {
-    peminjamanAktif: agendaHariIni.filter((i) => i.jenis === 'peminjaman'),
+    // C07 hanya mengembalikan peminjaman disetujui/dipakai; jenis diambil
+    // dari `jenis` ATAU `sumber` (backend lama hanya mengirim `sumber`).
+    peminjamanAktif: agendaHariIni.filter((i) => jenisKalender(i) === 'peminjaman'),
     agendaHariIni,
     minggu: buildMinggu(kalender, hariIniISO),
   }
@@ -311,6 +363,44 @@ export interface DashboardLoadResult {
   errorDashboard: ApiError | null
   errorKalender: ApiError | null
   errorNotifikasi: ApiError | null
+}
+
+/**
+ * Normalisasi nama field C06 ke interface frontend. Backend getDashboard
+ * memakai alias SQL yang BERBEDA dari nama yang dibaca layar ini:
+ * kuliah `mata_kuliah`/`kelas`/`ruangan` (layar: `mata_kuliah_nama` /
+ * `kelas_nama` / `ruangan_nama`) dan tugas `mata_kuliah` + `status` (layar:
+ * `mata_kuliah_nama` / `status_saya`). Tanpa ini kartu menampilkan fallback
+ * "Mata kuliah" dan filter `status_saya !== 'selesai'` tidak pernah cocok
+ * (walkthrough 28 Nov D10: "Tugas Mendesak" tanpa judul/matkul yang benar).
+ * Field yang sudah bernama benar dibiarkan apa adanya.
+ */
+export function normalisasiDashboard(d: DashboardData): DashboardData {
+  const ambil = (row: Record<string, unknown>, ...keys: string[]): string | null | undefined => {
+    for (const k of keys) {
+      const v = row[k]
+      if (typeof v === 'string' && v) return v
+    }
+    return undefined
+  }
+  const kuliah = (d.kuliah_hari_ini ?? []).map((k) => {
+    const r = k as unknown as Record<string, unknown>
+    return {
+      ...k,
+      mata_kuliah_nama: k.mata_kuliah_nama ?? ambil(r, 'mata_kuliah'),
+      kelas_nama: k.kelas_nama ?? ambil(r, 'kelas'),
+      ruangan_nama: k.ruangan_nama ?? ambil(r, 'ruangan'),
+    }
+  })
+  const tugas = (d.tugas_mendesak ?? []).map((t) => {
+    const r = t as unknown as Record<string, unknown>
+    return {
+      ...t,
+      mata_kuliah_nama: t.mata_kuliah_nama ?? ambil(r, 'mata_kuliah'),
+      status_saya: t.status_saya ?? ambil(r, 'status'),
+    }
+  })
+  return { ...d, kuliah_hari_ini: kuliah, tugas_mendesak: tugas }
 }
 
 export async function fetchDashboardData(signal: AbortSignal): Promise<DashboardLoadResult> {
@@ -332,7 +422,7 @@ export async function fetchDashboardData(signal: AbortSignal): Promise<Dashboard
   const k = ambil(rKalender)
   const n = ambil(rNotifikasi)
   return {
-    dashboard: d.data?.data ?? null,
+    dashboard: d.data?.data ? normalisasiDashboard(d.data.data) : null,
     kalender: k.data?.data ?? [],
     notifikasi: n.data?.data ?? [],
     belumDibaca: n.data?.meta?.total ?? n.data?.data.length ?? 0,
@@ -629,17 +719,37 @@ export default function Dashboard() {
               <Kosong teks="Belum ada pengajuan. Peminjaman fasilitasmu akan tampil di sini." />
             ) : (
               <ul className="space-y-3">
-                {pengajuan.map((p) => (
-                  <li key={`${p.jenis}-${p.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3">
-                    <div>
-                      <p className="text-base font-semibold text-slate-900">{p.label ?? labelJenisPengajuan(p.jenis)}</p>
-                      {p.label ? <p className="text-base text-slate-600">{labelJenisPengajuan(p.jenis)}</p> : null}
-                    </div>
-                    <Lencana tone={p.status === 'ditolak' || p.status === 'dibatalkan' ? 'merah' : p.status === 'disetujui' || p.status === 'selesai' || p.status === 'hadir' ? 'hijau' : 'netral'}>
-                      {labelStatus(p.status)}
-                    </Lencana>
-                  </li>
-                ))}
+                {pengajuan.map((p) => {
+                  // Judul baris: label backend bila ada; laporan tanpa nomor
+                  // tampil "Laporan pengaduan" — JANGAN "Laporan #?"
+                  // (walkthrough 28 Nov D19: nomor laporan hilang).
+                  const judulBaris =
+                    p.jenis === 'laporan'
+                      ? (p.label ?? (p.nomor_laporan ? `Laporan ${p.nomor_laporan}` : 'Laporan pengaduan'))
+                      : (p.label ?? p.fasilitas ?? labelJenisPengajuan(p.jenis))
+                  const detailBaris = [
+                    p.jenis === 'peminjaman' ? p.fasilitas : null,
+                    p.tanggal ? formatTanggalPanjang(new Date(`${p.tanggal}T12:00:00+07:00`)) : null,
+                    p.jam_mulai && p.jam_selesai ? `${formatRentangJam(p.jam_mulai, p.jam_selesai)} WIB` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                  return (
+                    <li key={`${p.jenis}-${p.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3">
+                      <div>
+                        <p className="text-base font-semibold text-slate-900">{judulBaris}</p>
+                        {detailBaris ? (
+                          <p className="text-base text-slate-600">{detailBaris}</p>
+                        ) : (
+                          <p className="text-base text-slate-600">{labelJenisPengajuan(p.jenis)}</p>
+                        )}
+                      </div>
+                      <Lencana tone={p.status === 'ditolak' || p.status === 'dibatalkan' ? 'merah' : p.status === 'disetujui' || p.status === 'selesai' || p.status === 'hadir' ? 'hijau' : 'netral'}>
+                        {labelStatus(p.status)}
+                      </Lencana>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </Kartu>
@@ -671,23 +781,26 @@ export default function Dashboard() {
               <Kosong teks="Tidak ada event minggu ini." />
             ) : (
               <ul className="space-y-3">
-                {event.map((e) => (
-                  <li key={e.id} className="rounded-lg border border-slate-200 px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-base font-semibold text-slate-900">{e.judul ?? 'Event'}</p>
-                      {e.status ? <Lencana tone={e.status === 'berlangsung' ? 'primer' : 'netral'}>{labelStatus(e.status)}</Lencana> : null}
-                    </div>
-                    <p className="mt-1 text-base text-slate-600">
-                      {e.tanggal ? formatTanggalPanjang(new Date(`${e.tanggal}T12:00:00+07:00`)) : '—'}
-                      {e.jam_mulai ? ` · ${formatRentangJam(e.jam_mulai, e.jam_selesai)} WIB` : ''}
-                    </p>
-                    {typeof e.kuota === 'number' && typeof e.terdaftar === 'number' ? (
+                {event.map((e) => {
+                  const statusTampil = statusEventTampil(e, sekarang)
+                  return (
+                    <li key={e.id} className="rounded-lg border border-slate-200 px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-base font-semibold text-slate-900">{e.judul ?? 'Event'}</p>
+                        {e.status ? <Lencana tone={statusTampil === 'berlangsung' ? 'primer' : 'netral'}>{labelStatus(statusTampil)}</Lencana> : null}
+                      </div>
                       <p className="mt-1 text-base text-slate-600">
-                        {e.terdaftar} / {e.kuota} terdaftar
+                        {e.tanggal ? formatTanggalPanjang(new Date(`${e.tanggal}T12:00:00+07:00`)) : '—'}
+                        {e.jam_mulai ? ` · ${formatRentangJam(e.jam_mulai, e.jam_selesai)} WIB` : ''}
                       </p>
-                    ) : null}
-                  </li>
-                ))}
+                      {typeof e.kuota === 'number' && typeof e.terdaftar === 'number' ? (
+                        <p className="mt-1 text-base text-slate-600">
+                          {e.terdaftar} / {e.kuota} terdaftar
+                        </p>
+                      ) : null}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </Kartu>
@@ -711,8 +824,19 @@ export default function Dashboard() {
             )}
           </Kartu>
 
-          {/* 8. Kalender mini — minggu berjalan, titik di hari yang ada agenda (§3.1). */}
-          <Kartu judul="Kalender Minggu Ini" tautan={{ href: ROUTES.calendar, label: 'Lihat Kalender Lengkap' }}>
+          {/* 8. Kalender mini — minggu berjalan, titik di hari yang ada agenda (§3.1).
+              Tautan + teks memakai SUMBER DATA YANG SAMA (gabungan.minggu dari
+              C07): tautan "Lihat Kalender Lengkap" hanya tampil bila minggu
+              ini memang ada agenda — sebelumnya tautan selalu tampil walau
+              kartu bilang "Tidak ada agenda" (walkthrough 28 Nov D10). */}
+          <Kartu
+            judul="Kalender Minggu Ini"
+            tautan={
+              gabungan.minggu.some((h) => h.adaAgenda)
+                ? { href: ROUTES.calendar, label: 'Lihat Kalender Lengkap' }
+                : undefined
+            }
+          >
             {hasil?.errorKalender && gabungan.agendaHariIni.length === 0 ? (
               <ErrorSumber error={hasil.errorKalender} onRetry={muatLagi} />
             ) : (
@@ -734,7 +858,9 @@ export default function Dashboard() {
                 </ul>
                 <p className="mt-3 text-base text-slate-600">
                   {gabungan.agendaHariIni.length === 0
-                    ? 'Tidak ada agenda hari ini.'
+                    ? gabungan.minggu.some((h) => h.adaAgenda)
+                      ? 'Tidak ada agenda hari ini, tapi ada agenda minggu ini.'
+                      : 'Tidak ada agenda minggu ini.'
                     : `${gabungan.agendaHariIni.length} agenda hari ini.`}
                 </p>
               </>

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { ROUTES, elearningKursus, elearningKuis, elearningLab } from '@/lib/routes'
+import { formatTanggalWaktu } from '@/lib/format'
 import {
   createKuis,
   createLab,
@@ -533,7 +534,7 @@ function DetailKursus({ id }: { id: string }) {
                   </Link>
                   <p className="text-sm text-gray-600">
                     Bahasa: {BAHASA_LABEL[l.bahasa] ?? 'Tidak diketahui'}
-                    {l.deadline ? ` · Batas waktu: ${Number.isNaN(new Date(l.deadline).getTime()) ? 'Tanggal tidak valid' : new Date(l.deadline).toLocaleString('id-ID')}` : ''}
+                    {l.deadline ? ` · Batas waktu: ${formatTanggalWaktu(l.deadline)}` : ''}
                   </p>
                 </div>
               </li>

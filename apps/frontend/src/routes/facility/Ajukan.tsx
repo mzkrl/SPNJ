@@ -19,7 +19,7 @@ import {
   newIdempotencyKey,
 } from './api'
 import type { Availability, Fasilitas } from './types'
-import { formatRentangJam, formatTanggal, todayIso } from './format'
+import { formatRentangJam, formatTanggal, isSlotLewat, todayIso } from './format'
 import { AccessDenied, ErrorAlert, FASILITAS_STATUS_LABEL, PageShell, SlotGrid, toApiError } from './ui'
 import { tampilKodeLaporan } from '@/lib/format'
 import { ROUTES, peminjamanDetail } from '@/lib/routes'
@@ -250,7 +250,15 @@ export default function AjukanPeminjaman() {
             <div className="mt-3">
               {availability ? (
                 <SlotGrid
-                  slots={availability.slot}
+                  // Slot yang sudah lewat (WIB) ditandai terisi "Sudah lewat"
+                  // — fungsi isSlotLewat yang SAMA dengan Detail.tsx, supaya
+                  // slot pagi tidak bisa dipilih sore hari (walkthrough 28
+                  // Nov #20/D3; sebelumnya hanya Detail yang menandainya).
+                  slots={availability.slot.map((s) =>
+                    s.status === 'kosong' && isSlotLewat(tanggal, s.jam_selesai)
+                      ? { ...s, status: 'terisi' as const, penyebab: 'Sudah lewat' }
+                      : s,
+                  )}
                   onPickEmpty={(s) => {
                     setJamMulai(s.jam_mulai)
                     setJamSelesai(s.jam_selesai)

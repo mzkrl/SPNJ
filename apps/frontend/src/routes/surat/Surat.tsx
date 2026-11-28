@@ -11,6 +11,7 @@ import { ajukanSurat, listSurat, mySurat } from './api'
 import type { Surat, SuratJenis, SuratStatus } from './types'
 import { SURAT_ALUR, SURAT_JENIS_PILIHAN, SURAT_STATUS_LABEL } from './types'
 import { ROUTES, suratDetail } from '@/lib/routes'
+import { formatTanggalWaktu } from '@/lib/format'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -206,7 +207,7 @@ export default function SuratPage() {
                   <p className="mt-1 text-sm text-slate-600">Catatan Admin Jurusan: {s.catatan_admin}</p>
                 ) : null}
                 <p className="mt-1 text-xs text-slate-500">
-                  Diajukan {Number.isNaN(new Date(s.created_at).getTime()) ? 'Tanggal tidak valid' : new Date(s.created_at).toLocaleString('id-ID')}
+                  Diajukan {formatTanggalWaktu(s.created_at)}
                 </p>
                 <Link to={suratDetail(s.id)} className="mt-2 inline-block text-sm font-medium text-blue-700 underline">
                   Lihat detail

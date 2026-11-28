@@ -48,7 +48,30 @@ export function formatTanggal(tanggal: string): string {
 }
 
 export function formatJam(jamMulai: string, jamSelesai: string): string {
-  return `${jamMulai.slice(0, 5)}–${jamSelesai.slice(0, 5)} WIB`
+  // Potong detik ("13:00:00" -> "13:00") lalu titik sebagai pemisah
+  // (design-system §2.2): "13.00–15.00 WIB", bukan "13:00–15:00".
+  const pendek = (j: string): string => {
+    const [h, m] = j.split(':')
+    return h !== undefined && m !== undefined && h !== '' && m !== '' ? `${h}.${m}` : j
+  }
+  return `${pendek(jamMulai)}–${pendek(jamSelesai)} WIB`
+}
+
+/**
+ * Status event untuk TAMPILAN (bukan status backend): event yang statusnya
+ * masih 'publikasi' ("Dibuka") tapi tanggal + jam_selesainya sudah lewat
+ * (WIB) ditampilkan "Selesai" — walkthrough 28 Nov 2026: Workshop
+ * 16.00–18.00 dilihat 19.06 masih berlabel "Dibuka". Gating tombol
+ * daftar/pendaftaran TIDAK berubah: tetap memakai `event.status` mentah.
+ */
+export function statusEventTampil(
+  ev: Pick<EventItem, 'status' | 'tanggal' | 'jam_selesai'>,
+  sekarang: Date = new Date(),
+): string {
+  if (ev.status !== 'publikasi') return ev.status
+  const selesai = new Date(`${ev.tanggal}T${ev.jam_selesai.slice(0, 5)}:00+07:00`)
+  if (Number.isNaN(selesai.getTime())) return ev.status
+  return sekarang.getTime() > selesai.getTime() ? 'selesai' : ev.status
 }
 
 export function formatWaktu(iso: string): string {

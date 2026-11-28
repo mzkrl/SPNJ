@@ -78,9 +78,22 @@ export interface TugasRingkas {
 /** Item Kalender Terpadu — C07 (OpenAPI schema CalendarItem). */
 export type CalendarJenis = 'jadwal_kuliah' | 'peminjaman' | 'event' | 'maintenance'
 
+/** `sumber` (nilai UNION ALL backend) -> `jenis` (kontrak frontend). */
+export const JENIS_DARI_SUMBER: Record<string, CalendarJenis> = {
+  jadwal: 'jadwal_kuliah',
+  peminjaman: 'peminjaman',
+  event: 'event',
+  maintenance: 'maintenance',
+}
+
 export interface CalendarItem {
   id: string
   jenis: CalendarJenis
+  /** Field backend lama: 'jadwal' | 'peminjaman' | 'event' | 'maintenance'.
+   *  Backend wave 1 kini juga mengirim `jenis`, tapi item yang hanya membawa
+   *  `sumber` tetap dinormalisasi di listCalendar (jangan "Jenis tidak
+   *  diketahui" — walkthrough 28 Nov D2/D7/D16). */
+  sumber?: string | null
   judul: string
   tanggal: string
   jam_mulai: string

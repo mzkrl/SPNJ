@@ -14,6 +14,7 @@ import { useAuth } from '@/lib/auth'
 import { getHasilKuis, getKuis, jawabKuis } from './api'
 import type { HasilKuis, KuisDetail, OpsiKunci } from './types'
 import { OPSI_LABEL, STATUS_KUIS_LABEL } from './types'
+import { formatTanggalWaktu } from '@/lib/format'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -102,7 +103,7 @@ export default function Kuis() {
       <p className="mt-1 text-sm text-gray-600">
         {kuis.kursus_judul} · {STATUS_KUIS_LABEL[kuis.status] ?? 'Status tidak diketahui'}
         {kuis.durasi_menit ? ` · ${kuis.durasi_menit} menit` : ''}
-        {kuis.ditutup_at ? ` · Ditutup: ${Number.isNaN(new Date(kuis.ditutup_at).getTime()) ? 'Tanggal tidak valid' : new Date(kuis.ditutup_at).toLocaleString('id-ID')}` : ''}
+        {kuis.ditutup_at ? ` · Ditutup: ${formatTanggalWaktu(kuis.ditutup_at)}` : ''}
       </p>
       {kuis.deskripsi ? <p className="mt-2 text-gray-700">{kuis.deskripsi}</p> : null}
 

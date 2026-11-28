@@ -16,7 +16,11 @@ import {
   getRiwayat,
 } from './api'
 import type { Availability, Fasilitas, Peminjaman } from './types'
-import { formatJam, formatRentangJam, formatTanggal, todayIso } from './format'
+import { formatGedung, formatJam, formatRentangJam, formatTanggal, isSlotLewat, todayIso } from './format'
+// isSlotLewat + jamWibSekarang + tanggalWib pindah ke ./format (wave 3)
+// supaya Ajukan.tsx memakai fungsi yang sama; ekspor ulang di sini agar
+// impor lama (slotLewat.test.ts) tetap jalan.
+export { isSlotLewat, jamWibSekarang, tanggalWib } from './format'
 import {
   ErrorAlert,
   FacilityPhoto,
@@ -29,36 +33,6 @@ import {
 } from './ui'
 import { ROUTES, fasilitasAjukan, fasilitasAjukanSlot } from '@/lib/routes'
 import { ROLE_LABELS } from '@/lib/auth'
-
-/** Jam sekarang "HH:MM" di Asia/Jakarta (WIB). */
-export function jamWibSekarang(sekarang: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(sekarang)
-}
-
-/** Tanggal "YYYY-MM-DD" di Asia/Jakarta (WIB) untuk suatu waktu. */
-export function tanggalWib(sekarang: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(sekarang)
-}
-
-/**
- * Slot sudah lewat bila tanggalnya sebelum hari ini (WIB), atau hari ini dan
- * jam selesainya sudah lewat dari jam sekarang (WIB). Slot kemarin/lusa tidak
- * pernah ditawarkan; slot hari ini yang jam selesainya == jam sekarang
- * dianggap lewat (tidak ada sisa waktu pakai).
- * (walkthrough 28 Nov 2026 defect #20/D3: slot 07.00–08.00 ditawarkan pukul
- * 19.05 lalu ditolak server "Tidak bisa meminjam slot yang sudah lewat".)
- */
-export function isSlotLewat(tanggal: string, jamSelesai: string, sekarang: Date = new Date()): boolean {
-  const hariIni = tanggalWib(sekarang)
-  if (tanggal < hariIni) return true
-  if (tanggal > hariIni) return false
-  return jamSelesai <= jamWibSekarang(sekarang)
-}
 
 export default function DetailFasilitas() {
   const { id } = useParams<{ id: string }>()
@@ -169,7 +143,7 @@ export default function DetailFasilitas() {
   return (
     <PageShell
       title={fasilitas.nama}
-      subtitle={`${JENIS_LABEL[fasilitas.jenis] ?? 'Jenis tidak diketahui'} · ${fasilitas.kode}${fasilitas.gedung ? ` · Gedung ${fasilitas.gedung}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas sekitar ${fasilitas.kapasitas} orang` : `Kapasitas ${fasilitas.kapasitas} orang`}`}
+      subtitle={`${JENIS_LABEL[fasilitas.jenis] ?? 'Jenis tidak diketahui'} · ${fasilitas.kode}${fasilitas.gedung ? ` · ${formatGedung(fasilitas.gedung)}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas sekitar ${fasilitas.kapasitas} orang` : `Kapasitas ${fasilitas.kapasitas} orang`}`}
       actions={
         <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>

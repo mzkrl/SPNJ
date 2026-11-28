@@ -23,6 +23,7 @@ import { useAuth } from '@/lib/auth'
 import { getLab, kumpulkanLab, listPengumpulan, nilaiPengumpulan } from './api'
 import type { Lab, PengumpulanLab } from './types'
 import { BAHASA_LABEL, BAHASA_OPTIONS, STATUS_PENGUMPULAN_LABEL } from './types'
+import { formatTanggalWaktu } from '@/lib/format'
 import { bahasaBisaDijalankan, jalankanKode, type HasilJalankan } from './CodeRunner'
 import { ApiError } from '@/api/client'
 import { elearningKursus } from '@/lib/routes'
@@ -242,7 +243,7 @@ export default function Lab() {
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{lab.judul}</h1>
       <p className="mt-1 text-sm text-gray-600">
         {lab.kursus_judul} · Bahasa: {BAHASA_LABEL[lab.bahasa] ?? 'Tidak diketahui'}
-        {lab.deadline ? ` · Batas waktu: ${Number.isNaN(new Date(lab.deadline).getTime()) ? 'Tanggal tidak valid' : new Date(lab.deadline).toLocaleString('id-ID')}` : ''}
+        {lab.deadline ? ` · Batas waktu: ${formatTanggalWaktu(lab.deadline)}` : ''}
       </p>
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">

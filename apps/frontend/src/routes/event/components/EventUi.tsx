@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { tampilKodeLaporan } from '@/lib/format'
-import { EVENT_STATUS_LABEL, REGISTRASI_STATUS_LABEL, formatJam, formatTanggal, occupiedCount, remainingSeats } from '../helpers'
+import { EVENT_STATUS_LABEL, REGISTRASI_STATUS_LABEL, formatJam, formatTanggal, occupiedCount, remainingSeats, statusEventTampil } from '../helpers'
 import type { EventItem } from '../types'
 import { eventDetail } from '@/lib/routes'
 
@@ -101,7 +101,9 @@ export function EventCard({ event }: { event: EventItem }) {
             {event.judul}
           </Link>
         </h2>
-        <StatusBadge status={event.status} />
+        {/* Status tampilan: event "Dibuka" yang jam selesainya sudah lewat
+            tampil "Selesai" (helpers.statusEventTampil — display only). */}
+        <StatusBadge status={statusEventTampil(event)} />
       </div>
       <p className="mt-1 text-base text-slate-600">
         {formatTanggal(event.tanggal)} · {formatJam(event.jam_mulai, event.jam_selesai)}
