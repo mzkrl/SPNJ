@@ -268,15 +268,17 @@ describe('RBAC-FIX P4 — pengelola fasilitas', () => {
     const { status } = await call('GET', '/api/v1/audit-log', 'DOSEN')
     expect(status).toBe(403)
   })
-  test.skipIf(!HAS_HARNESS)('PF GET /academic/jadwal-kuliah -> 200 + data [] (bukan 404)', async () => {
+  // Walkthrough 28 Nov: staf tanpa filter kelas kini melihat SEMUA jadwal
+  // (bukan []) — perilaku disengaja, lihat academic.contract.test.ts.
+  test.skipIf(!HAS_HARNESS)('PF GET /academic/jadwal-kuliah -> 200 + data jadwal (bukan 404)', async () => {
     const { status, body } = await call('GET', '/api/v1/academic/jadwal-kuliah', 'PENGELOLA')
     expect(status).toBe(200)
-    expect(expectList(body)).toEqual([])
+    expect(expectList(body).length).toBeGreaterThan(0)
   })
-  test.skipIf(!HAS_HARNESS)('PF GET /jadwal-kuliah (prefix legacy) -> 200 + data []', async () => {
+  test.skipIf(!HAS_HARNESS)('PF GET /jadwal-kuliah (prefix legacy) -> 200 + data jadwal', async () => {
     const { status, body } = await call('GET', '/api/v1/jadwal-kuliah', 'PENGELOLA')
     expect(status).toBe(200)
-    expect(expectList(body)).toEqual([])
+    expect(expectList(body).length).toBeGreaterThan(0)
   })
 })
 
@@ -310,11 +312,13 @@ describe('RBAC-FIX P5 — ormawa & panitia', () => {
     const { status } = await call('GET', `/api/v1/laporan/${LAPORAN_SEED}`, 'PENGURUS')
     expect(status).toBe(404)
   })
-  test.skipIf(!HAS_HARNESS)('ormawa & panitia GET /academic/jadwal-kuliah -> 200 + data []', async () => {
+  // Walkthrough 28 Nov: staf tanpa filter kelas kini melihat SEMUA jadwal
+  // (bukan []) — perilaku disengaja, lihat academic.contract.test.ts.
+  test.skipIf(!HAS_HARNESS)('ormawa & panitia GET /academic/jadwal-kuliah -> 200 + data jadwal', async () => {
     for (const p of ['PENGURUS', 'PANITIA'] as const) {
       const { status, body } = await call('GET', '/api/v1/academic/jadwal-kuliah', p)
       expect(status).toBe(200)
-      expect(expectList(body)).toEqual([])
+      expect(expectList(body).length).toBeGreaterThan(0)
     }
   })
 })
@@ -426,10 +430,14 @@ describe('RBAC-FIX P9 — Repository dibaca semua peran', () => {
     const { status } = await call('GET', `/api/v1/repository/karya/${KARYA_DIAJUKAN}`, 'PENGELOLA')
     expect(status).toBe(404)
   })
-  test.skipIf(!HAS_HARNESS)('pengelola GET /repository/karya/:id/unduh (tanpa file) -> 404 File belum tersedia, bukan 403', async () => {
+  // Walkthrough 28 Nov (migrasi 019): karya seed kini PUNYA berkas, jadi unduh
+  // KARYA_PUBLIK -> 200 + unduh_url. Jalur "tanpa file -> 404" tetap terkunci
+  // di modules/repository/repository.test.ts ('unduh karya dipublikasikan
+  // tanpa file -> 404', karya file-less dibuat sendiri di sana).
+  test.skipIf(!HAS_HARNESS)('pengelola GET /repository/karya/:id/unduh (karya seed kini berberkas) -> 200 + unduh_url', async () => {
     const { status, body } = await call('GET', `/api/v1/repository/karya/${KARYA_PUBLIK}/unduh`, 'PENGELOLA')
-    expect(status).toBe(404)
-    expect(body?.error?.message).toMatch(/belum tersedia/)
+    expect(status).toBe(200)
+    expect(body?.data?.unduh_url).toBeTruthy()
   })
 })
 
