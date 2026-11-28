@@ -12,7 +12,7 @@ GitHub/GitLab publik (atau akses untuk panitia/juri) berisi README
 
 | Item | Bukti |
 |---|---|
-| Harness | **1368 tes (1368 pass / 0 fail, 66 file)** (CI run 46095852817, HEAD `eb4ed47`) — `bash scripts/test-with-fixtures.sh` di GitHub Actions (Postgres + MinIO sebagai service) — terakhir terverifikasi 28 Nov 2026 ~09.10 WIB |
+| Harness | **1371 tes (1371 pass / 0 fail, 66 file)** (CI run 46098198080 — job test HIJAU; job security gagal gitleaks shallow-checkout, bukan secret — diperbaiki fetch-depth: 0 putaran 17, HEAD `d5cda85`) — `bash scripts/test-with-fixtures.sh` di GitHub Actions (Postgres + MinIO sebagai service) — terakhir terverifikasi 28 Nov 2026 ~09.33 WIB |
 | Typecheck backend + frontend | 0 error / 0 error |
 | Build backend + frontend | 0 error (frontend ±4,3 dtk) |
 | Batas modul L1–L6 | `bun run check:boundaries` LOLOS |

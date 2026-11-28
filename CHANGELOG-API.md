@@ -11,12 +11,12 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~09.10 WIB
+## Keadaan saat ini — 28 Nov 2026 ~09.33 WIB
 
-- HEAD `eb4ed47`, 127 commit; CI HIJAU run 46095852817 (1368 pass / 0 fail, 66 file).
+- HEAD `d5cda85`, 134 commit; CI run 46098198080 — job test HIJAU (1371 pass / 0 fail, 66 file), job security GAGAL (gitleaks shallow-checkout pada push multi-commit, bukan secret; diperbaiki fetch-depth: 0 di `.github/workflows/ci.yml` putaran 17).
 - OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (putaran 14 tanpa migrasi baru).
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47+` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
+- Migrasi terakhir: **018** tetap (putaran 16 tanpa migrasi baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
