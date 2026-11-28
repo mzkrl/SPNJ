@@ -3,9 +3,12 @@
 
 import { api } from '@/api/client'
 import type {
+  DosenLookup,
   Edom,
   EdomAgregat,
   EdomSubmit,
+  KelasLookup,
+  MahasiswaLookup,
   MataKuliahLookup,
   Nilai,
   NilaiInput,
@@ -13,6 +16,7 @@ import type {
   Presensi,
   PresensiRecord,
   PresensiSaya,
+  SesiLookup,
   Transkrip,
   Wisuda,
   WisudaStatus,
@@ -101,6 +105,48 @@ export async function listNilaiPeran(params: {
 export async function listMataKuliah(): Promise<MataKuliahLookup[]> {
   const { items } = await api.getList<MataKuliahLookup>('/api/v1/mata-kuliah')
   return items
+}
+
+// --- Lookup picker (putaran perbaikan 2, item 4/9/14) ---
+
+/** Daftar kelas untuk picker — GET /api/v1/academic/kelas (sudah ada,
+ *  dipakai Jadwal/Kalender; Academia memakai ulang, bukan endpoint baru). */
+export async function listKelas(): Promise<KelasLookup[]> {
+  const { items } = await api.getList<KelasLookup>('/api/v1/academic/kelas?per_page=100')
+  return items
+}
+
+/** Daftar mahasiswa untuk picker nilai/presensi — GET /api/v1/akademia/
+ *  mahasiswa. `kelasId` kosong = semua kelas dalam lingkup pemanggil. */
+export async function listMahasiswa(kelasId?: string): Promise<MahasiswaLookup[]> {
+  const { items } = await api.getList<MahasiswaLookup>(
+    `/api/v1/akademia/mahasiswa${query({ kelas_id: kelasId, per_page: 100 })}`,
+  )
+  return items
+}
+
+/** Daftar dosen aktif untuk picker EDOM — GET /api/v1/akademia/dosen. */
+export async function listDosen(): Promise<DosenLookup[]> {
+  const { items } = await api.getList<DosenLookup>('/api/v1/akademia/dosen?per_page=100')
+  return items
+}
+
+/** Sesi kuliah bertanggal untuk picker presensi — GET /api/v1/akademia/sesi.
+ *  Mahasiswa otomatis hanya mendapat sesi kelasnya sendiri (service). */
+export async function listSesi(params: {
+  kelas_id?: string
+  dari?: string
+  sampai?: string
+} = {}): Promise<SesiLookup[]> {
+  const { items } = await api.getList<SesiLookup>(
+    `/api/v1/akademia/sesi${query({ ...params, per_page: 100 })}`,
+  )
+  return items
+}
+
+/** Daftar semester dari data yang ada — GET /api/v1/akademia/semester. */
+export async function listSemester(): Promise<string[]> {
+  return api.getData<string[]>('/api/v1/akademia/semester')
 }
 
 export async function inputNilai(data: NilaiInput): Promise<Nilai> {

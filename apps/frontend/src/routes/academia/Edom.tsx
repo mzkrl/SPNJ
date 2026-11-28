@@ -6,10 +6,24 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
-import { useAuth } from '@/lib/auth'
-import { edomDosenSummary, myEdom, submitEdom } from './api'
-import type { Edom, EdomAgregat } from './types'
+import { useAuth, type Me } from '@/lib/auth'
+import { edomDosenSummary, listDosen, listMataKuliah, listSemester, myEdom, submitEdom } from './api'
+import type { DosenLookup, Edom, EdomAgregat, MataKuliahLookup } from './types'
 import { EDOM_ASPEK } from './types'
+import { MataKuliahField, opsiSemester } from './Nilai'
+
+/** Nama dosen untuk form agregat: dosen melihat NAMANYA sendiri, bukan
+ *  UUID id sesi login (defect verifikasi ulang 28 Nov 2026: field "Nama
+ *  dosen" menampilkan UUID mentah yang disabled). UUID tetap dipakai
+ *  sebagai nilai yang dikirim ke API — hanya tidak pernah ditampilkan. */
+export function namaDosenTampil(me: Me | null): string {
+  return me?.nama ?? ''
+}
+
+/** Label satu dosen di picker: "Demo Dosen — NIDN 0001018001". */
+export function labelDosen(d: DosenLookup): string {
+  return `${d.nama} — NIDN ${d.nidn}`
+}
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -48,6 +62,45 @@ export default function EdomPage() {
   const [agregat, setAgregat] = useState<EdomAgregat | null>(null)
   const [agregatLoading, setAgregatLoading] = useState(false)
   const [agregatErr, setAgregatErr] = useState('')
+
+  // Lookup picker (putaran perbaikan 2, item 14): dosen + matkul +
+  // semester. Mahasiswa butuh ketiganya untuk "Isi EDOM" (sebelumnya
+  // free-text nama -> 400 "must match format uuid" karena API mau UUID);
+  // admin butuh daftar dosen untuk agregat.
+  const [dosenOptions, setDosenOptions] = useState<DosenLookup[]>([])
+  const [matkulOptions, setMatkulOptions] = useState<MataKuliahLookup[]>([])
+  const [semesterOptions, setSemesterOptions] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!isMahasiswa && !isAdmin) return
+    let cancelled = false
+    void listDosen()
+      .then((list) => {
+        if (!cancelled) setDosenOptions(list)
+      })
+      .catch(() => {
+        if (!cancelled) setDosenOptions([])
+      })
+    void listSemester()
+      .then((list) => {
+        if (!cancelled) setSemesterOptions(list)
+      })
+      .catch(() => {
+        if (!cancelled) setSemesterOptions([])
+      })
+    if (isMahasiswa) {
+      void listMataKuliah()
+        .then((list) => {
+          if (!cancelled) setMatkulOptions(list)
+        })
+        .catch(() => {
+          if (!cancelled) setMatkulOptions([])
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [isMahasiswa, isAdmin])
 
   const loadSaya = useCallback(async () => {
     setLoading(true)
@@ -129,33 +182,41 @@ export default function EdomPage() {
               <div className="flex flex-wrap gap-3">
                 <label className="flex flex-col gap-1 text-sm font-medium">
                   Nama dosen
-                  <input
-                    value={dosenId}
+                  <select
+                    value={dosenOptions.some((d) => d.id === dosenId) ? dosenId : ''}
                     onChange={(e) => setDosenId(e.target.value)}
                     required
-                    placeholder="mis. Dr. Andi Pratama"
                     className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
-                  />
+                  >
+                    <option value="">Pilih dosen…</option>
+                    {dosenOptions.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {labelDosen(d)}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <label className="flex flex-col gap-1 text-sm font-medium">
-                  Mata kuliah
-                  <input
-                    value={mkId}
-                    onChange={(e) => setMkId(e.target.value)}
-                    required
-                    placeholder="mis. Algoritma & Pemrograman"
-                    className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
-                  />
-                </label>
+                <MataKuliahField
+                  id="edom-matkul"
+                  label="Mata kuliah"
+                  value={mkId}
+                  onChange={setMkId}
+                  options={matkulOptions}
+                />
                 <label className="flex flex-col gap-1 text-sm font-medium">
                   Semester
-                  <input
+                  <select
                     value={semester}
                     onChange={(e) => setSemester(e.target.value)}
                     required
-                    placeholder="mis. 2025/2026-genap"
                     className="h-11 rounded-lg border border-slate-300 bg-white px-3"
-                  />
+                  >
+                    {opsiSemester(semesterOptions, semester).map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -248,25 +309,48 @@ export default function EdomPage() {
             ditampilkan (agregat saja).
           </p>
           <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitAgregat}>
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Nama dosen
-              <input
-                value={agregatDosenId}
-                onChange={(e) => setAgregatDosenId(e.target.value)}
-                required
-                disabled={isDosen}
-                placeholder="mis. Dr. Andi Pratama"
-                className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3 disabled:bg-slate-100"
-              />
-            </label>
+            {isDosen ? (
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Nama dosen
+                <input
+                  value={namaDosenTampil(me)}
+                  disabled
+                  placeholder="Nama dosen"
+                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3 disabled:bg-slate-100"
+                />
+              </label>
+            ) : (
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Nama dosen
+                <select
+                  value={dosenOptions.some((d) => d.id === agregatDosenId) ? agregatDosenId : ''}
+                  onChange={(e) => setAgregatDosenId(e.target.value)}
+                  required
+                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
+                >
+                  <option value="">Pilih dosen…</option>
+                  {dosenOptions.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {labelDosen(d)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex flex-col gap-1 text-sm font-medium">
               Semester (opsional)
-              <input
+              <select
                 value={agregatSemester}
                 onChange={(e) => setAgregatSemester(e.target.value)}
-                placeholder="Dikosongkan: semua semester"
                 className="h-11 rounded-lg border border-slate-300 bg-white px-3"
-              />
+              >
+                <option value="">Semua semester</option>
+                {opsiSemester(semesterOptions).map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
             </label>
             <span className="flex items-end">
               <Button type="submit">Lihat agregat</Button>

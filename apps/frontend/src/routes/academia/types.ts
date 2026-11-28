@@ -87,6 +87,51 @@ export interface MataKuliahLookup {
   nama: string
 }
 
+/** Satu kelas untuk picker — GET /api/v1/academic/kelas (A04 pendamping).
+ *  `kode` = nama kelas (tabel `kelas` tidak punya kolom kode). */
+export interface KelasLookup {
+  id: string
+  kode: string
+  nama: string
+}
+
+/** Satu mahasiswa untuk picker nilai/presensi — GET /api/v1/akademia/
+ *  mahasiswa. PENTING: `id` adalah users.id (bukan mahasiswa.id) —
+ *  langsung dipakai POST nilai/presensi. */
+export interface MahasiswaLookup {
+  id: string
+  nama: string
+  nim: string
+  kelas_id: string
+  kelas_nama: string | null
+  prodi: string
+}
+
+/** Satu dosen untuk picker EDOM — GET /api/v1/akademia/dosen.
+ *  `id` adalah users.id (bukan dosen.id) — langsung dipakai POST EDOM. */
+export interface DosenLookup {
+  id: string
+  nama: string
+  nidn: string
+  prodi: string
+}
+
+/** Satu sesi kuliah bertanggal untuk picker presensi — GET /api/v1/
+ *  akademia/sesi. Label dibentuk helper `labelSesi` (Presensi.tsx). */
+export interface SesiLookup {
+  id: string
+  tanggal: string // YYYY-MM-DD
+  jam_mulai: string | null // HH:MM
+  jam_selesai: string | null // HH:MM
+  mata_kuliah_id: string
+  mata_kuliah_kode: string | null
+  mata_kuliah_nama: string | null
+  kelas_id: string
+  kelas_nama: string | null
+  dosen_nama: string | null
+  status: string
+}
+
 export interface TranskripSemester {
   semester: string
   items: Nilai[]
