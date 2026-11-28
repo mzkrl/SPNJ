@@ -1,8 +1,8 @@
 # SuperPNJ API — Dokumentasi Lengkap
 
-> **Status dokumen:** 28 Nov 2026, 01.40 WIB — ditulis dari spesifikasi OpenAPI live + kode backend.
+> **Status dokumen:** 28 Nov 2026, ~08.55 WIB — ditulis dari spesifikasi OpenAPI live + kode backend.
 > **API live:** `https://api.ajsb.tech` — spesifikasi mesin: `https://api.ajsb.tech/openapi/json`
-> **Versi yang didokumentasikan:** v1 REST — **112 path, 135 operasi** (terverifikasi live 28 Nov 2026 01.16 WIB).
+> **Versi yang didokumentasikan:** v1 REST — **134 path, 163 operasi** (terverifikasi live 28 Nov 2026 ~08.55 WIB).
 > Dokumen ini adalah panduan cara memakai API. Spesifikasi formal (skema JSON per endpoint) tetap ada di `/openapi/json`.
 > Dokumen strategi integrasi (adapter sistem lama, webhook, Strangler Fig) ada di `openapi-integrasi.md` di paket rumusan.
 
@@ -32,7 +32,7 @@
   - [7.10 Modul I — E-Learning](#710-modul-i--e-learning)
   - [7.11 Endpoint publik (tanpa login)](#711-endpoint-publik-tanpa-login)
   - [7.12 Admin — audit log, status, metrik](#712-admin--audit-log-status-metrik)
-- [8. Segera hadir — modul & endpoint yang sudah di repo, belum live](#8-segera-hadir--modul--endpoint-yang-sudah-di-repo-belum-live)
+- [8. Modul yang sudah live sejak 28 Nov 2026 (dulu 'segera hadir')](#8-modul-yang-sudah-live-sejak-28-nov-2026-dulu-segera-hadir)
 - [9. Automatisasi & MCP — memakai API dari program](#9-automatisasi--mcp--memakai-api-dari-program)
 - [10. Generate client / SDK dari spesifikasi OpenAPI](#10-generate-client--sdk-dari-spesifikasi-openapi)
 - [11. Changelog](#11-changelog)
@@ -192,11 +192,11 @@ Menghapus sesi di server. Respons: `{"ok":true}`. Setelah logout, cookie lama me
 
 ### 3.2 Kunci API per-user (untuk program, automatisasi & MCP)
 
-> **Status: SEGERA HADIR — 28 Nov 2026.** Modul kunci API sudah selesai ditulis (migrasi 009, tabel `api_keys`, modul + halaman Profil > Kunci API), tabelnya sudah ada di database live, dan modulnya sudah di-wire di `app.ts` (working tree koordinator, belum commit/deploy) — tetapi endpoint-nya **belum muncul di `/openapi/json` live** (masih 112 path). Bagian ini mendokumentasikan desain yang sudah dikunci di kode, supaya Anda bisa bersiap. Begitu endpoint-nya live, bagian ini diperbarui tanpa mengubah cara pakainya.
+> **Status: LIVE — 28 Nov 2026.** Modul kunci API sudah live dan endpoint-nya muncul di `/openapi/json` (134 path / 163 operasi, terverifikasi ~08.55 WIB): `GET /api/v1/api-keys`, `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id`. Bagian ini mendokumentasikan perilaku live yang sudah diverifikasi.
 
 **Apa itu kunci API?** Kunci API adalah kata sandi khusus untuk program — supaya script, bot, atau server MCP Anda bisa memanggil API SuperPNJ tanpa login lewat browser. Satu user boleh punya beberapa kunci (mis. satu untuk bot pengingat tugas, satu untuk server MCP), masing-masing bisa dicabut sendiri-sendiri.
 
-**Cara membuat kunci** (setelah live): buka aplikasi web → Profil → Kunci API → "Buat kunci baru" → beri nama (mis. `bot-pengingat-tugas`) → kunci lengkap tampil **sekali saja** di layar. **Salin dan simpan saat itu juga** — setelah Anda menutup halaman itu, kunci lengkap tidak bisa dilihat lagi (server hanya menyimpan hash-nya, bukan kunci aslinya).
+**Cara membuat kunci** (sudah live): buka aplikasi web → Profil → Kunci API → "Buat kunci baru" → beri nama (mis. `bot-pengingat-tugas`) → kunci lengkap tampil **sekali saja** di layar. **Salin dan simpan saat itu juga** — setelah Anda menutup halaman itu, kunci lengkap tidak bisa dilihat lagi (server hanya menyimpan hash-nya, bukan kunci aslinya).
 
 **Cara memakai kunci:**
 
@@ -484,6 +484,7 @@ Katalog fasilitas (ruangan, lab, aula) dan peminjaman ruangan dengan cek bentrok
 | GET | `/api/v1/fasilitas/:id/availability` | Semua | Kalender ketersediaan per jam (`?tanggal=&dari=&sampai=`). |
 | GET | `/api/v1/fasilitas/:id/riwayat` | Pgl, Adm, SA | Riwayat pemakaian fasilitas itu. |
 | POST | `/api/v1/fasilitas/:id/maintenance` | Pgl, SA | Tandai fasilitas maintenance (slot itu langsung memblokir kalender). |
+| PATCH | `/api/v1/fasilitas/:id/status` | Pgl, SA | B13 — Pulihkan fasilitas `maintenance` → `tersedia` setelah perbaikan (juga membatalkan jadwal maintenance aktif). Transisi lain → `400`. Throttle tulis 100/menit/user. |
 | GET | `/api/v1/peminjaman` | Mhs, Pgl, Adm, SA | Daftar peminjaman (mahasiswa: miliknya; pengelola: fasilitas kelolaannya). |
 | GET | `/api/v1/peminjaman/:id` | Mhs, Pgl, Adm, SA | Detail satu peminjaman. |
 | POST | `/api/v1/peminjaman` | Mhs, SA | Ajukan peminjaman (peminjam = diri sendiri — body tidak membawa `peminjam_id`). |
@@ -572,6 +573,8 @@ Event kampus: panitia membuat event, mahasiswa mendaftar, presensi memakai QR (a
 | GET | `/api/v1/events/:id/registrasi` | Pan, SA | Daftar pendaftar event itu (mahasiswa tidak bisa melihat daftar pendaftar event). |
 | POST | `/api/v1/events/:id/presensi` | Mhs, Pan, SA | Presensi — mahasiswa check-in sendiri (QR/kode) atau panitia yang menandai. |
 | GET | `/api/v1/events/:id/qr-token` | Pan, SA | QR + kode manual 6 karakter untuk check-in (ditampilkan di halaman detail panitia). |
+| POST | `/api/v1/events/:id/qr-token/rotate` | Pan, SA | Rotate token QR: token lama kedaluwarsa, token baru dibuat (`201`). Hanya panitia pembuat (+ super_admin). |
+| POST | `/api/v1/events/:id/qr-token/revoke` | Pan, SA | Cabut token QR aktif (`200`); GET sesudahnya → `404`. Hanya panitia pembuat (+ super_admin). |
 | POST | `/api/v1/events/:id/sertifikat/terbitkan` | Pan, SA | Terbitkan sertifikat PDF untuk peserta yang hadir. |
 | GET | `/api/v1/events/:id/rekap` | Pan, SA | Rekap: terdaftar, hadir, waiting list. |
 | GET | `/api/v1/sertifikat/me` | Mhs | Sertifikat saya (yang sudah terbit). |
@@ -768,16 +771,19 @@ curl -s https://api.ajsb.tech/api/v1/verify/certificate/K7M4P9
 |---|---|---|---|
 | GET | `/api/v1/audit-log` | Adm, Pgl, SA | Jejak audit (lihat §7.1). |
 | GET | `/api/v1/status` | — (header rahasia) | Status internal (lihat §7.11). |
+| GET | `/api/v1/admin/access-logs` | SA, Adm | Log akses API terbaru dulu (filter `user_id`, `role`, `key_prefix`, `endpoint`, `status`, `from`/`to`). Metadata saja — tanpa secret (hanya `key_prefix` + `key_id`). Untuk deteksi pola (burst per key, 403 berulang, key dari banyak IP), pakai query SQL deteksi di `core/access-log.ts`. |
+| GET | `/api/v1/admin/metrics` | SA | Metrik in-memory (6 metrik — lihat observabilitas di `observabilitas-telemetri.md`). |
+| POST | `/api/v1/telemetry/client-error` | Semua login | Laporkan error dari frontend. Butuh login (cookie sesi atau Bearer). Rate limit 10/menit/IP. |
 
-Metrik admin (`GET /api/v1/admin/metrics` — super admin) dan endpoint admin lainnya tidak diekspos di spesifikasi publik ini; metrik tersedia di dalam sistem observabilitas (log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500).
+Semua endpoint di atas muncul di `/openapi/json` live. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
 
-## 8. Segera hadir — modul & endpoint yang sudah di repo, belum live
+## 8. Modul yang sudah live sejak 28 Nov 2026 (dulu 'segera hadir')
 
-Bagian ini mendokumentasikan modul yang **sudah selesai ditulis di repo** (migrasi + modul + halaman frontend sudah ada, tabelnya sudah di database live, modul sudah di-wire di `app.ts` di working tree) tetapi **belum ter-deploy live sehingga belum muncul di `/openapi/json`**. Jangan memanggil endpoint-endpoint ini dulu — mereka akan mengembalikan `404` sampai deploy yang mengaktifkannya mendarat. Begitu live, bagian ini dipindahkan ke §7.
+Modul-modul di bawah ini **sudah live** dan terverifikasi di `/openapi/json` (134 path / 163 operasi, 28 Nov 2026 ~08.55 WIB). Tabel endpoint-nya akurat terhadap spesifikasi live; pada revisi berikutnya bagian ini digabungkan ke §7.
 
 ### 8.1 Kunci API per-user — `POST/GET/DELETE /api/v1/api-keys`
 
-Sudah didokumentasikan lengkap di **§3.2** (desain, format, batas, keamanan). Ringkasan endpoint:
+Live sejak 28 Nov 2026 — didokumentasikan lengkap di **§3.2** (desain, format, batas, keamanan). Ringkasan endpoint:
 
 | Method | Path | Peran | Deskripsi |
 |---|---|---|---|
@@ -787,7 +793,7 @@ Sudah didokumentasikan lengkap di **§3.2** (desain, format, batas, keamanan). R
 
 ### 8.2 Modul B7 — Surat Keterangan
 
-Pengajuan surat keterangan mahasiswa (aktif kuliah, beasiswa, dll.) ke admin jurusan, dengan unduh PDF.
+Pengajuan surat keterangan mahasiswa (aktif kuliah, beasiswa, dll.) ke admin jurusan, dengan unduh PDF. **Live sejak 28 Nov 2026.**
 
 | Method | Path | Peran | Deskripsi |
 |---|---|---|---|
@@ -800,7 +806,7 @@ Pengajuan surat keterangan mahasiswa (aktif kuliah, beasiswa, dll.) ke admin jur
 
 ### 8.3 Modul C2 — Beasiswa
 
-Katalog beasiswa, pengajuan, dan keputusan oleh admin jurusan.
+Katalog beasiswa, pengajuan, dan keputusan oleh admin jurusan. **Live sejak 28 Nov 2026.**
 
 | Method | Path | Peran | Deskripsi |
 |---|---|---|---|
@@ -813,7 +819,7 @@ Katalog beasiswa, pengajuan, dan keputusan oleh admin jurusan.
 
 ### 8.4 Modul Dokumen — Katalog Dokumen (G9/G14/G21/G22)
 
-Katalog dokumen resmi kampus: peraturan, arsip, dokumen penjaminan mutu.
+Katalog dokumen resmi kampus: peraturan, arsip, dokumen penjaminan mutu. **Live sejak 28 Nov 2026.**
 
 | Method | Path | Peran | Deskripsi |
 |---|---|---|---|
@@ -836,7 +842,7 @@ Tidak semua layanan PNJ bisa diintegrasikan malam ini, dan dokumen ini tidak ber
 - **Sistem kepegawaian/keuangan internal:** SIMPEG, SIMKEU, SISTER lokal, keuangan, kepegawaian.
 - Situs milik unit (yang datanya tidak bisa diambil SuperPNJ) dan layanan yang butuh email asli.
 
-Daftar lengkap klasifikasi 64 layanan non-terintegrasi ada di direktori layanan aplikasi (`services.ts`) — masing-masing dengan alasan kenapa tetap berupa tautan.
+Daftar lengkap klasifikasi 41 layanan non-terintegrasi (8 sebagian + 33 tautan, per-entry) ada di direktori layanan aplikasi (`services.ts`) — masing-masing dengan alasan kenapa tetap berupa tautan.
 
 ---
 
@@ -883,7 +889,7 @@ curl -s -X POST https://api.ajsb.tech/api/v1/laporan/ \
 
 MCP (Model Context Protocol) adalah cara supaya asisten AI bisa memanggil API Anda lewat "tools". Pola yang disarankan:
 
-1. **Satu tool per endpoint yang sering dipakai** (mis. `superpnj_dashboard`, `superpnj_cari_buku`, `superpnj_buat_laporan`, `superpnj_daftar_event`). Jangan mengekspos semua 135 operasi — pilih yang aman dan berguna.
+1. **Satu tool per endpoint yang sering dipakai** (mis. `superpnj_dashboard`, `superpnj_cari_buku`, `superpnj_buat_laporan`, `superpnj_daftar_event`). Jangan mengekspos semua 163 operasi — pilih yang aman dan berguna.
 2. **Kunci API disimpan di server MCP** (environment variable), bukan di klien. Klien MCP tidak pernah melihat kunci.
 3. **Peran kunci = peran pemiliknya.** Bila server MCP memakai kunci milik mahasiswa, semua tool-nya hanya bisa melakukan hal-hal mahasiswa — otomatis, tanpa kode tambahan.
 4. **Tool yang mengubah data** (buat laporan, ajukan peminjaman) harus meminta konfirmasi pengguna sebelum dieksekusi, dan memakai `Idempotency-Key` supaya tidak ganda bila dipanggil dua kali.
@@ -908,7 +914,7 @@ Webhook keluar (SuperPNJ memanggil URL Anda saat ada event: peminjaman disetujui
 
 ## 10. Generate client / SDK dari spesifikasi OpenAPI
 
-Spesifikasi mesin ada di `https://api.ajsb.tech/openapi/json`. Catatan: spesifikasi live **belum mendeklarasikan `securitySchemes` dan belum punya `components.schemas`** — generator akan membuat client dengan tipe longgar (any) untuk body respons sampai itu ditambahkan. Itu tidak menghalangi pemakaian; hanya membuat type-safety-nya lebih lemah.
+Spesifikasi mesin ada di `https://api.ajsb.tech/openapi/json`. Catatan: spesifikasi live **sudah mendeklarasikan `securitySchemes`** (`cookieAuth` + `bearerAuth`) tetapi **belum punya `components.schemas`** — generator akan membuat client dengan tipe longgar (any) untuk body respons sampai skema itu ditambahkan. Itu tidak menghalangi pemakaian; hanya membuat type-safety-nya lebih lemah.
 
 **TypeScript — Eden (Elysia):**
 
@@ -930,7 +936,7 @@ npx @openapitools/openapi-generator-cli generate \
   -o ./superpnj-client-python
 ```
 
-Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generator lain yang Anda butuhkan. Setelah generate, tambahkan sendiri header `Authorization: Bearer spnj_…` (atau cookie `__Host-sid`) di client hasil generate — spesifikasi belum mendeklarasikan skema auth, jadi generator tidak menambahkannya otomatis.
+Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generator lain yang Anda butuhkan. Setelah generate, periksa apakah generator Anda sudah memakai `securitySchemes` dari spesifikasi (`cookieAuth`/`bearerAuth`); bila belum, tambahkan sendiri header `Authorization: Bearer <redacted>…` (atau cookie `__Host-sid`) di client hasil generate.
 
 ---
 
@@ -938,9 +944,10 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 | Tanggal | Perubahan |
 |---|---|
+| 28 Nov 2026 | **Sinkronisasi putaran 14:** spesifikasi live **134 path / 163 operasi** (terverifikasi langsung dari `/openapi/json`, ~08.55 WIB); modul §8 (Kunci API, Surat, Beasiswa, Dokumen) sudah live; 5 endpoint yang belum terdokumentasi ditambahkan (§7.3, §7.6, §7.12); spesifikasi live kini mendeklarasikan `securitySchemes`. Perbaikan CORS: preflight kini mengizinkan `Idempotency-Key` (`cff0024`) — POST peminjaman (B05) + registrasi event (E06) yang sempat gagal di browser kini jalan. |
 | 28 Nov 2026 | **Dokumen API ini dibuat** — pertama kalinya ada dokumentasi API lengkap (sebelumnya hanya spesifikasi OpenAPI mentah + dokumen strategi integrasi). |
-| 28 Nov 2026 | **Kunci API per-user** (segera hadir — §3.2, §8.1): `spnj_…`, Bearer, role-scoped, tampil sekali, maks 5 aktif. Juga memperbaiki celah dokumentasi lama: spesifikasi OpenAPI kini akan mendeklarasikan `securitySchemes` (cookie + bearer). |
-| 28 Nov 2026 | **Modul baru (segera hadir — §8):** Surat Keterangan (B7), Beasiswa (C2), Dokumen (G9/G14/G21/G22), halaman Jurusan (F1–F8), Koleksi TIK (D4). |
+| 28 Nov 2026 | **Kunci API per-user** (LIVE — §3.2, §8.1): `spnj_…`, Bearer, role-scoped, tampil sekali, maks 5 aktif. Spesifikasi OpenAPI kini mendeklarasikan `securitySchemes` (cookie + bearer). |
+| 28 Nov 2026 | **Modul baru (LIVE — §8):** Surat Keterangan (B7), Beasiswa (C2), Dokumen (G9/G14/G21/G22), halaman Jurusan (F1–F8), Koleksi TIK (D4). |
 | 27 Nov 2026 | Rate limit publik diperbaiki: hook 60/menit/IP yang sempat bocor ke semua modul kini hanya di 2 route publik (`abe49f3`). |
 | 27 Nov 2026 | Modul I E-Learning: Lab 2 JavaScript (CodeRunner) + eksekusi kode di browser; perbaikan keamanan eksekusi kode dosen. |
 | 26–27 Nov 2026 | Modul F Perpustakaan, G Academia, H Repository, I E-Learning live (11 + 14 + 6 + 16 endpoint). |
@@ -954,12 +961,12 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pasti padahal belum:
 
-1. **Modul "segera hadir" (§8)** — endpoint-endpoint itu ditulis dari kode di repo (route + service + migrasi), **bukan** dari OpenAPI live. Bila ada perbedaan kecil saat mereka di-wire (mis. nama field), yang berlaku adalah spesifikasi live setelah deploy.
+1. **Modul §8 (dulu 'segera hadir')** — semuanya sudah live dan terverifikasi dari `/openapi/json` (134 path / 163 operasi, 28 Nov 2026 ~08.55 WIB). Yang masih berupa tautan (bukan endpoint) ada di §8.6.
 2. **Contoh request untuk endpoint yang hanya bisa dipanggil dengan peran tertentu** (mis. `POST /events/` sebagai panitia) — body-nya diambil dari skema OpenAPI, tetapi tidak semuanya diuji live dengan akun peran tersebut (hanya contoh mahasiswa + beberapa contoh admin yang diuji live). Bila contoh tidak jalan, cek skema di `/openapi/json` — itu sumber kebenaran terakhir.
 3. **Peran untuk `POST /peminjaman`** (mahasiswa + super_admin) — disimpulkan dari `reservation.create` di matriks RBAC + komentar kode (peminjam = diri sendiri). Penjaga route-nya tidak berhasil dibaca secara eksplisit saat penulisan dokumen ini.
 4. **`GET /organisasi` dan `GET /organisasi/:id`** — di kode tidak ada penjaga peran eksplisit (hanya login); penyaringan dilakukan di service. Bila service ternyata mengembalikan organisasi untuk pengelola fasilitas juga, itu perilaku service, bukan penjaga route.
-5. **Spesifikasi OpenAPI live belum mendeklarasikan `securitySchemes` dan `components.schemas`** — contoh di dokumen ini memakai bentuk respons yang terverifikasi dari live GET / skema route, bukan dari komponen OpenAPI.
+5. **Spesifikasi OpenAPI live sudah mendeklarasikan `securitySchemes`** (`cookieAuth` + `bearerAuth`) tetapi **belum punya `components.schemas`** — contoh di dokumen ini memakai bentuk respons yang terverifikasi dari live GET / skema route, bukan dari komponen OpenAPI.
 
 ---
 
-*Dokumen ini ditulis dari spesifikasi OpenAPI live (112 path / 135 operasi, 28 Nov 2026 01.16 WIB) + kode backend di `apps/backend/src/` + dokumen strategi `openapi-integrasi.md`. Bila ada perbedaan antara dokumen ini dan `/openapi/json`, yang berlaku adalah `/openapi/json` + perilaku live.*
+*Dokumen ini ditulis dari spesifikasi OpenAPI live (134 path / 163 operasi, 28 Nov 2026 ~08.55 WIB) + kode backend di `apps/backend/src/` + dokumen strategi `openapi-integrasi.md`. Bila ada perbedaan antara dokumen ini dan `/openapi/json`, yang berlaku adalah `/openapi/json` + perilaku live.*

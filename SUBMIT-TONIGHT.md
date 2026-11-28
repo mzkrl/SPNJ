@@ -14,13 +14,13 @@
 2. **Cloudflare Pages + Vercel — 15–30 mnt.** Frontend di-deploy ke
    **dua** tempat (keputusan Ichika 26 Nov). Keduanya Root Directory
    `apps/frontend`, build `npm run build`, output `dist`, env build-time
-   `VITE_API_URL=https://api.<domain-demo>`. Config sudah di repo:
+   `VITE_API_URL=https://api.ajsb.tech`. Config sudah di repo:
    `apps/frontend/vercel.json` + `wrangler.toml` + runbook
    `apps/frontend/DEPLOY-VERCEL-CF.md` — tinggal connect repo di
-   dashboard masing-masing. Subdomain `app.<domain-demo>` (CF Pages).
+   dashboard masing-masing. Subdomain `app.ajsb.tech` (Vercel; mirror Cloudflare Pages di `superpnj.pages.dev`).
    WAJIB rebuild: build frontend saat ini masih berisi `localhost:3000`,
    jadi kalau di-deploy apa adanya, demo mati.
-3. **Verifikasi live — 10 mnt.** Buka `https://app.<domain-demo>`,
+3. **Verifikasi live — 10 mnt.** Buka `https://app.ajsb.tech`,
    login akun demo di bawah, cek dashboard + kalender (endpoint yang
    sempat 404 sudah diperbaiki 18.01 WIB).
 4. **Screenshot prototipe — 15 mnt** (lihat "Prototipe" di bawah).
@@ -40,11 +40,11 @@
 - **Deskripsi singkat:** Portal kampus terpadu Politeknik Negeri Jakarta:
   satu login, satu dashboard, dua belas modul (Akademik, Fasilitas, Pengaduan,
   Organisasi, Event, Perpustakaan, Academia, Repository, E-Learning, Surat Keterangan, Beasiswa, Dokumen) berbagi satu database dan satu kalender. Menggantikan
-  20+ layanan aktif terverifikasi / ±50 subdomain yang selama ini terpisah.
+  20+ layanan aktif terverifikasi / 63 host di bawah pnj.ac.id yang selama ini terpisah.
 - **Tech stack:** ElysiaJS 2 + Bun, React + Vite, PostgreSQL 16 + MinIO
   self-hosted, Drizzle ORM, OpenAPI 3.1 (134 paths / 163 operasi live).
-- **Link demo:** `https://app.<domain-demo>` — ISI DOMAIN ASLI SETELAH DEPLOY.
-  API: `https://api.<domain-demo>/api/v1/health`
+- **Link demo:** `https://app.ajsb.tech`.
+  API: `https://api.ajsb.tech/api/v1/health`
 - **Akun demo (password standar demo, lihat `scripts/seed.sh`):**
   mahasiswa `mahasiswa@demo.pnj.ac.id`, dosen `dosen@demo.pnj.ac.id`,
   admin `admin@demo.pnj.ac.id`, panitia `panitia@demo.pnj.ac.id`.

@@ -4,7 +4,7 @@
 Tema: *"Innovating Integrated Digital Solutions for Better Campus Life"*.
 
 SuperPNJ menggantikan dan memodernisasi layanan PNJ yang tersebar (20+ layanan
-aktif terverifikasi, ±50 subdomain terdaftar) menjadi **satu portal terpadu**:
+aktif terverifikasi, 63 host di bawah pnj.ac.id terdaftar) menjadi **satu portal terpadu**:
 1 repo, 1 deploy, 1 login, 1 database logis — Core + 5 modul
 (Akademik, Fasilitas, Pengaduan, Organisasi, Event). Satu `bun.lock`
 (pin exact semua versi — Bun 1.4.4 menulis lockfile teks `bun.lock`).
