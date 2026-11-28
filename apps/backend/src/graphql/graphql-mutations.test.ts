@@ -760,4 +760,33 @@ describe('GraphQL v2 — access-logs + core', () => {
     const semua = await gqlData(cookies.mhs, `mutation { tandaiSemuaNotifikasiDibaca { updated } }`)
     expect(typeof semua.tandaiSemuaNotifikasiDibaca.updated).toBe('number')
   })
+
+  test('idempotensi handler: kunci sama di mutasi BERBEDA -> keduanya jalan (bukan replay)', async () => {
+    // Regresi Fase 4: resourceId handler-level dulu hanya operationName
+    // (tanpa operationName -> 'mutation' untuk semua mutasi) — mutasi kedua
+    // dengan kunci sama mengembalikan respons mutasi pertama tanpa dieksekusi.
+    const key = `gql-mut-cross-${uniq()}`
+    const judul = `Event tabrakan ${uniq()}`
+    const created = await gqlData(
+      cookies.panitia,
+      `mutation($input: EventInput!) { createEvent(input: $input) { id judul status } }`,
+      { input: { judul, tanggal: '2027-03-01', jamMulai: '09:00', jamSelesai: '11:00', kuota: 10 } },
+      { 'idempotency-key': key },
+    )
+    expect(created.createEvent.judul).toBe(judul)
+    // Mutasi BERBEDA, kunci SAMA, tanpa operationName -> harus dieksekusi
+    // sendiri, bukan mengembalikan respons createEvent yang tersimpan.
+    const tandai = await gqlData(
+      cookies.panitia,
+      `mutation { tandaiSemuaNotifikasiDibaca { updated } }`,
+      undefined,
+      { 'idempotency-key': key },
+    )
+    expect(tandai.tandaiSemuaNotifikasiDibaca).toBeDefined()
+    expect(typeof tandai.tandaiSemuaNotifikasiDibaca.updated).toBe('number')
+    expect(tandai.createEvent).toBeUndefined()
+    // Dan event pertama memang terbuat (bukan replay kosong).
+    const cek = await gqlData(cookies.panitia, `query { eventById(id: "${created.createEvent.id}") { id judul } }`)
+    expect(cek.eventById.judul).toBe(judul)
+  })
 })

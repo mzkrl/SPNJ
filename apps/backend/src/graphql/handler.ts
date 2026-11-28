@@ -144,7 +144,11 @@ export async function handleGraphQL({ body, ctx }: GqlHandlerInput): Promise<{
       ? operation.selectionSet.selections[0].name.value
       : null
   const idempotencyKey = ctx.idempotencyKey?.trim() ? ctx.idempotencyKey.trim() : null
-  const resourceId = (operationName as string | undefined) ?? 'mutation'
+  // resourceId HARUS memuat nama field mutasi: semua mutasi handler-level
+  // berbagi satu endpoint + satu scope 'graphql' — kunci yang sama tanpa
+  // operationName akan bertabrakan antar-mutasi berbeda (Fase 4: mutasi
+  // kedua mengembalikan respons mutasi pertama tanpa dieksekusi).
+  const resourceId = `mutation:${mutationField ?? 'unknown'}`
   const handlerIdempotent = isMutation && idempotencyKey !== null && !SERVICE_IDEMPOTENT_FIELDS.has(mutationField ?? '')
 
   if (handlerIdempotent && idempotencyKey) {

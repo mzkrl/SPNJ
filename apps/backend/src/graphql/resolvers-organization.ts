@@ -17,7 +17,6 @@ import {
   decideProposal,
   getOrganization,
   getProker,
-  listMembers,
   listOrganizations,
   listProker,
   submitProposal,
@@ -27,7 +26,7 @@ import {
 } from '../modules/organization/service'
 import { requireRole, type GqlContext } from './context'
 import { orgActor } from './ctx'
-import { pageArgs, paged, pagedMemory, singleOr404, toGql } from './map'
+import { pageArgs, paged, singleOr404, toGql } from './map'
 
 type Args = Record<string, any>
 
@@ -57,13 +56,6 @@ export const organizationResolvers = {
     requireRole(ctx, ALL)
     const r = await getOrganization(getSql(), orgActor(ctx), String(args.id))
     return toGql(singleOr404(r.data, 'Organisasi'))
-  },
-
-  async anggotaOrganisasi(args: Args, ctx: GqlContext) {
-    requireRole(ctx, MEMBER)
-    const { page, perPage } = pageArgs(args)
-    const r = await listMembers(getSql(), orgActor(ctx), String(args.organisasiId), {})
-    return pagedMemory(r.data, page, perPage)
   },
 
   async proker(args: Args, ctx: GqlContext) {
