@@ -748,6 +748,17 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
         sudah_dibaca: t.Optional(t.Union([t.Literal('true'), t.Literal('false')])),
         page: t.Optional(t.String()),
         per_page: t.Optional(t.String()),
+        // DITERIMA tapi DIABAIKAN (walkthrough 28 Nov 2026, defect #12):
+        // Dashboard memanggil endpoint ini dengan `sort=-created_at`.
+        // Urutan respons SELALU created_at DESC — param ini hanya
+        // didokumentasikan supaya panggilan Dashboard tidak pernah 422
+        // karena query param tak dikenal bila validasi diperketat.
+        // SATU SUMBER: daftar di /notifikasi, kartu Dashboard, dan
+        // unread-count semuanya membaca tabel `notifikasi` dengan filter
+        // yang sama (user_id = pemanggil; sudah_dibaca bila diminta) —
+        // tidak ada sumber kedua yang bisa tidak sinkron (lihat
+        // core/notifications.test.ts: 'C09/C11 — satu sumber').
+        sort: t.Optional(t.String()),
       }),
       response: { 200: PagedEnvelope(NotificationRow) },
     },

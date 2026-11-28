@@ -394,6 +394,17 @@ export const libraryService: LibraryService = {
     // lengkap dengan nama peminjam. Peran non-peminjam (ormawa/panitia/
     // pengelola) praktis mendapat daftar kosong — itu benar: mereka tidak
     // bisa meminjam buku (F04 = mahasiswa/dosen saja).
+    //
+    // KEPUTUSAN SCOPING (walkthrough 28 Nov 2026, defect #18/petugas D12
+    // — "Pinjaman Saya" menampilkan pinjaman user lain untuk petugas):
+    // akun petugas login dengan peran aktif admin_jurusan, jadi ia masuk
+    // cabang admin di atas dan TETAP melihat semua pinjaman — itu
+    // disengaja: staf perpustakaan (admin_jurusan/super_admin) BUTUH
+    // melihat semua pinjaman untuk memproses pengembalian/hilang (F07/
+    // F08). Yang diperbaiki adalah LABEL, bukan datanya: frontend wave 2
+    // mengganti judul halaman untuk staf menjadi "Semua Pinjaman"
+    // (koordinator diberitahu lewat laporan fixer ini). Mahasiswa/dosen
+    // tetap hanya melihat miliknya sendiri.
     const peminjamId = isAdmin(auth) ? null : auth.userId
     const rows = await sql<Array<PeminjamanBukuRow>>`
       ${sql.unsafe(LOAN_SELECT)}
@@ -564,8 +575,18 @@ export const libraryService: LibraryService = {
   // --- F10 — daftar usulan (ter-scope peran) ---
   async listSuggestions(auth, query) {
     const sql = getSql()
-    // Mahasiswa/dosen dipaksa ke miliknya sendiri — admin melihat semua.
-    const pengusulId = isPeminjam(auth) ? auth.userId : null
+    // SCOPING (walkthrough 28 Nov 2026, defect #18 — ormawa/panitia
+    // melihat "Usulan buku saya" berisi usulan Demo Mahasiswa):
+    // HANYA admin (admin_jurusan/super_admin) yang melihat semua usulan
+    // (mereka yang memutuskannya, F11). SEMUA peran non-admin — termasuk
+    // peran non-peminjam (pengurus_ormawa/panitia_event/pengelola_fasilitas
+    // yang tidak bisa mengusulkan) — dipaksa ke miliknya sendiri
+    // (pengusul_id = users.id pemanggil). Sebelumnya hanya mahasiswa/
+    // dosen yang dipaksa, sehingga peran lain mendapat SEMUA usulan orang
+    // lain lengkap dengan nama pengusul. Peran non-peminjam praktis
+    // mendapat daftar kosong — itu benar: mereka tidak bisa mengusulkan
+    // buku (F09 = mahasiswa/dosen saja).
+    const pengusulId = isAdmin(auth) ? null : auth.userId
     const rows = await sql<Array<UsulanBukuRow>>`
       ${sql.unsafe(USULAN_SELECT)}
       WHERE (${query.status ?? null}::text IS NULL OR ub.status = ${query.status ?? null})

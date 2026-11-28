@@ -3,9 +3,11 @@
 // Satu-satunya penulis tabel `karya_ilmiah` dari Modul H.
 //
 // ATURAN YANG DITEGAKKAN FILE INI:
-// - Katalog: mahasiswa/dosen HANYA melihat status 'dipublikasikan'; admin
-//   (admin_jurusan / super_admin) melihat semua + boleh memfilter status.
-//   Filter status dari non-admin DIABAIKAN (bukan 403).
+// - Katalog: DEFAULT hanya status 'dipublikasikan' untuk SEMUA peran
+//   (walkthrough 28 Nov 2026, defect #13); admin boleh memfilter status
+//   secara EKSPLISIT (?status=... — antrean kurasi). Filter status dari
+//   non-admin DIABAIKAN (bukan 403). `milik_saya=true` membatasi ke karya
+//   penulis_id = pemanggil, semua status (setara H02).
 // - Detail/unduh: karya belum dipublikasikan hanya bisa dilihat pemilik,
 //   pembimbing, atau admin — selain itu null → 404 (IDOR tidak membocorkan
 //   keberadaan baris).
@@ -188,10 +190,27 @@ export const repositoryService: RepositoryService = {
   async listKarya(auth, query) {
     const sql = getSql()
     const q = query.q?.trim() ? `%${escapeLikePattern(query.q.trim())}%` : null
-    // Non-admin dipaksa ke 'dipublikasikan'; admin boleh memfilter status
-    // (null = semua). Enum Postgres dicast eksplisit (::karya_jenis_enum /
-    // ::karya_status_enum) supaya parameter teks tidak gagal perbandingan.
-    const statusFilter = isAdmin(auth) ? (query.status ?? null) : 'dipublikasikan'
+    // KATALOG PUBLIK (walkthrough 28 Nov 2026, defect #13 — list berisi
+    // Ditolak + Diajukan padahal header mengklaim hanya yang
+    // dipublikasikan): DEFAULT status = 'dipublikasikan' untuk SEMUA
+    // peran, termasuk admin. Sebelumnya admin tanpa filter eksplisit
+    // mendapat semua status — itulah yang tampil di halaman katalog
+    // admin/petugas/super admin. Admin TETAP bisa melihat antrean kurasi
+    // dengan filter status EKSPLISIT (?status=diajukan — dipakai dropdown
+    // "Status kurasi" di Katalog.tsx); filter status eksplisit dari
+    // non-admin tetap DIABAIKAN (bukan 403).
+    // `milik_saya=true` (aditif, walkthrough #13/#16 — "Karya saya"
+    // halaman Unggah): batasi ke karya penulis_id = pemanggil, semua
+    // status (sama seperti H02 /karya/saya) — pemilik harus bisa melihat
+    // status kurasi karyanya sendiri (diajukan/ditolak); filter status
+    // eksplisit tetap mempersempit bila dikirim. Enum Postgres dicast
+    // eksplisit (::karya_jenis_enum / ::karya_status_enum) supaya
+    // parameter teks tidak gagal perbandingan.
+    const milikSaya = query.milik_saya === true
+    const penulisId = milikSaya ? auth.userId : null
+    const statusFilter = milikSaya
+      ? (query.status ?? null)
+      : (isAdmin(auth) && query.status ? query.status : 'dipublikasikan')
     const rows = await sql<Array<KaryaRow>>`
       ${sql.unsafe(KARYA_SELECT)}
       WHERE (${q ?? null}::text IS NULL
@@ -200,6 +219,7 @@ export const repositoryService: RepositoryService = {
         AND (${query.prodi ?? null}::text IS NULL OR k.prodi = ${query.prodi ?? null})
         AND (${query.tahun ?? null}::int IS NULL OR k.tahun = ${query.tahun ?? null})
         AND (${statusFilter}::text IS NULL OR k.status = ${statusFilter}::karya_status_enum)
+        AND (${penulisId}::uuid IS NULL OR k.penulis_id = ${penulisId})
       ORDER BY k.created_at DESC, k.id DESC
       LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`
     const counted = await sql<Array<{ n: number }>>`
@@ -210,7 +230,8 @@ export const repositoryService: RepositoryService = {
         AND (${query.jenis ?? null}::text IS NULL OR k.jenis = ${query.jenis ?? null}::karya_jenis_enum)
         AND (${query.prodi ?? null}::text IS NULL OR k.prodi = ${query.prodi ?? null})
         AND (${query.tahun ?? null}::int IS NULL OR k.tahun = ${query.tahun ?? null})
-        AND (${statusFilter}::text IS NULL OR k.status = ${statusFilter}::karya_status_enum)`
+        AND (${statusFilter}::text IS NULL OR k.status = ${statusFilter}::karya_status_enum)
+        AND (${penulisId}::uuid IS NULL OR k.penulis_id = ${penulisId})`
     return { items: rows.map(toKaryaDTO), total: counted[0]?.n ?? 0 }
   },
 

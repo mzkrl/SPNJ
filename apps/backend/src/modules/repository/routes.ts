@@ -14,9 +14,12 @@
 // - Single-getter (getKarya) mengembalikan `null` bila baris tidak ada ATAU
 //   di luar lingkup peran pemanggil — route mengubahnya menjadi 404
 //   (IDOR → 404, bukan 403).
-// - listKarya: mahasiswa/dosen HANYA melihat status 'dipublikasikan';
-//   admin_jurusan/super_admin melihat semua + boleh memfilter status.
-//   Filter status dari non-admin DIABAIKAN diam-diam (bukan 403).
+// - listKarya: DEFAULT hanya status 'dipublikasikan' untuk SEMUA peran
+//   (walkthrough 28 Nov 2026, defect #13); admin_jurusan/super_admin
+//   boleh memfilter status secara eksplisit (?status=diajukan — antrean
+//   kurasi). Filter status dari non-admin DIABAIKAN diam-diam (bukan 403).
+//   `milik_saya=true` (aditif): hanya karya penulis_id = pemanggil,
+//   semua status — setara H02 /karya/saya.
 // - getKarya: karya belum dipublikasikan hanya bisa dilihat pemilik,
 //   pembimbing, atau admin — selain itu null → 404.
 // - createKarya: mahasiswa/dosen saja; file PDF WAJIB (multipart, field
@@ -82,7 +85,7 @@ export interface ServiceAuth {
 export interface RepositoryService {
   listKarya(
     auth: ServiceAuth,
-    query: { q?: string; jenis?: KaryaJenis; prodi?: string; tahun?: number; status?: KaryaStatus; page: number; perPage: number },
+    query: { q?: string; jenis?: KaryaJenis; prodi?: string; tahun?: number; status?: KaryaStatus; milik_saya?: boolean; page: number; perPage: number },
   ): Promise<{ items: KaryaIlmiahDTO[]; total: number }>
   getKarya(auth: ServiceAuth, id: string): Promise<KaryaIlmiahDTO | null>
   listKaryaSaya(
@@ -198,7 +201,7 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
           return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh membuka katalog karya ilmiah'))
         }
       })
-      // H01 — GET /api/v1/repository/karya?q=&jenis=&prodi=&tahun=&status=&page=&per_page=
+      // H01 — GET /api/v1/repository/karya?q=&jenis=&prodi=&tahun=&status=&milik_saya=&page=&per_page=
       .get(
         '/repository/karya',
         {
@@ -209,6 +212,7 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
             prodi: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
             tahun: t.Optional(t.Integer({ minimum: 2000, maximum: 2100 })),
             status: t.Optional(KaryaStatusEnum),
+            milik_saya: t.Optional(t.Boolean()),
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
@@ -218,7 +222,7 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
           const { page, perPage } = pagination(query)
           const { items, total } = await repositoryService.listKarya(
             { userId: user.id, activeRole },
-            { q: query.q, jenis: query.jenis, prodi: query.prodi, tahun: query.tahun, status: query.status, page, perPage },
+            { q: query.q, jenis: query.jenis, prodi: query.prodi, tahun: query.tahun, status: query.status, milik_saya: query.milik_saya, page, perPage },
           )
           return { data: items, meta: pageMeta(page, perPage, total) }
         })

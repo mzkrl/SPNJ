@@ -31,6 +31,7 @@ export const DataEnvelope = (data: AnySchema) => t.Object({ data })
 export const PagedEnvelope = (item: AnySchema) => t.Object({ data: t.Array(item), meta: PageMeta })
 
 const NullableString = t.Union([t.String(), t.Null()])
+const NullableNumber = t.Union([t.Number(), t.Null()])
 
 // ---------------------------------------------------------------------------
 // Enum (mirror kolom migrasi 011)
@@ -70,4 +71,25 @@ export const PengajuanBeasiswa = t.Object({
   catatan_admin: NullableString,
   created_at: t.String(), // ISO 8601 UTC
   updated_at: t.String(), // ISO 8601 UTC
+  // --- Data pelamar untuk keputusan staf (walkthrough 28 Nov 2026,
+  // petugas D17 — tombol putusan ada tapi staf tidak bisa melihat
+  // berkas/IPK pelamar). Aditif: field lama tidak berubah.
+  /** NIM pemohon (tabel mahasiswa) — null bila bukan mahasiswa terdaftar. */
+  pemohon_nim: NullableString,
+  /** Prodi pemohon (tabel mahasiswa). */
+  pemohon_prodi: NullableString,
+  /** IPK pemohon, rumus SAMA seperti Modul G Academia (hitungIpk):
+   * SUM(nilai_angka * sks) / SUM(sks), dibulatkan 2 desimal — null bila
+   * pemohon belum punya satu pun nilai. Dihitung live dari tabel nilai
+   * + mata_kuliah (baca saja, L1–L6). */
+  ipk: NullableNumber,
+  /** Total SKS yang sudah dinilai (penyebut IPK). */
+  total_sks: t.Integer(),
+  /** Berkas yang diunggah pelamar: SELALU null — TIDAK ADA berkas
+   * tersimpan di mana pun (pengajuan_beasiswa tidak punya kolom berkas
+   * dan C2-03 tidak menerima unggahan file). Null ini nilai yang jujur,
+   * bukan data yang hilang: staf TIDAK BISA memeriksa berkas sampai flow
+   * pengajuan dilengkapi unggahan berkas (pekerjaan pasca-final, butuh
+   * migrasi + endpoint upload). */
+  berkas: t.Null(),
 })

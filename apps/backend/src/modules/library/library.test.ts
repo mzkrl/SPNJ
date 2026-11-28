@@ -18,6 +18,7 @@ import {
   DOSEN_USER_ID,
   MHS2_USER_ID,
   MHS_USER_ID,
+  PENGELOLA_USER_ID,
   bodyInit,
   cleanupSessionTokens,
   expectErrorEnvelope,
@@ -81,7 +82,7 @@ const bookIds: string[] = []
 const usulanIds: string[] = []
 const cookies: string[] = []
 
-async function cookieFor(userId: string, role: 'mahasiswa' | 'dosen' | 'admin_jurusan' | 'super_admin'): Promise<string> {
+async function cookieFor(userId: string, role: 'mahasiswa' | 'dosen' | 'admin_jurusan' | 'super_admin' | 'pengelola_fasilitas'): Promise<string> {
   const c = await sessionCookie(userId, role)
   cookies.push(c)
   return c
@@ -352,6 +353,39 @@ describe('F05/F06 — daftar + detail pinjaman', () => {
     const back = await kembalikan(mhs2, loanId)
     expect(back.status).toBe(200)
   })
+
+  test.skipIf(skipLibDb)('staf (admin_jurusan) melihat semua pinjaman; peran non-staf hanya miliknya (keputusan defect #18)', async () => {
+    // KEPUTUSAN SCOPING (walkthrough 28 Nov 2026, petugas D12): staf
+    // perpustakaan (admin_jurusan/super_admin — termasuk akun petugas
+    // yang peran aktifnya admin_jurusan) TETAP melihat semua pinjaman
+    // supaya bisa memproses pengembalian/hilang. Frontend wave 2
+    // mengganti judul halaman untuk staf menjadi "Semua Pinjaman".
+    // Sebaliknya pengelola_fasilitas (bukan staf perpustakaan) hanya
+    // melihat miliknya sendiri.
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
+    const pengelola = await cookieFor(PENGELOLA_USER_ID, 'pengelola_fasilitas')
+    const bukuId = await buatBuku(admin, { jumlah_total: 1 })
+    const borrowed = await pinjam(mhs2, bukuId)
+    expect(borrowed.status).toBe(201)
+    const loanId = String(dataOf(borrowed.body).id)
+
+    // Staf melihat pinjaman MHS2 + pinjaman seed Demo Mahasiswa.
+    const staf = await reqJson('/api/v1/perpustakaan/pinjaman', { headers: { cookie: admin } })
+    expect(staf.status).toBe(200)
+    expect(listOf(staf.body).some((l) => l.id === loanId)).toBe(true)
+    expect(listOf(staf.body).some((l) => l.id === 'b2000000-0000-4000-8000-000000000001')).toBe(true)
+
+    // Pengelola tidak melihat satu pun pinjaman orang lain.
+    const lain = await reqJson('/api/v1/perpustakaan/pinjaman', { headers: { cookie: pengelola } })
+    expect(lain.status).toBe(200)
+    expect(listOf(lain.body).some((l) => l.id === loanId)).toBe(false)
+    expect(listOf(lain.body).some((l) => l.id === 'b2000000-0000-4000-8000-000000000001')).toBe(false)
+    expect(listOf(lain.body).every((l) => l.peminjam_id === PENGELOLA_USER_ID)).toBe(true)
+
+    const back = await kembalikan(mhs2, loanId)
+    expect(back.status).toBe(200)
+  })
 })
 
 describe('F07 — kembalikan buku', () => {
@@ -486,6 +520,26 @@ describe('F09/F10/F11 — usulan buku', () => {
     const all = await reqJson('/api/v1/perpustakaan/usulan', { headers: { cookie: admin } })
     expect(all.status).toBe(200)
     expect(listOf(all.body).some((u) => u.id === usulanId)).toBe(true)
+  })
+
+  test.skipIf(skipLibDb)('daftar usulan: peran non-peminjam hanya miliknya — tidak melihat usulan orang lain (defect #18)', async () => {
+    // Seed punya 2 usulan milik Demo Mahasiswa (b300... + c090...).
+    // Sebelum fix, pengelola/ormawa/panitia (bukan mahasiswa/dosen)
+    // mendapat SEMUA usulan — halaman "Usulan buku saya" menampilkan
+    // usulan Demo Mahasiswa untuk semua role.
+    const pengelola = await cookieFor(PENGELOLA_USER_ID, 'pengelola_fasilitas')
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const seedIds = ['b3000000-0000-4000-8000-000000000001', 'c090542b-2d62-4d2f-90e0-bbc32a3a00f3']
+
+    const milikPengelola = await reqJson('/api/v1/perpustakaan/usulan', { headers: { cookie: pengelola } })
+    expect(milikPengelola.status).toBe(200)
+    expect(listOf(milikPengelola.body).length).toBe(0)
+    expect(seedIds.every((id) => !listOf(milikPengelola.body).some((u) => u.id === id))).toBe(true)
+
+    const milikMhs = await reqJson('/api/v1/perpustakaan/usulan', { headers: { cookie: mhs } })
+    expect(milikMhs.status).toBe(200)
+    expect(listOf(milikMhs.body).every((u) => u.pengusul_id === MHS_USER_ID)).toBe(true)
+    expect(seedIds.every((id) => listOf(milikMhs.body).some((u) => u.id === id))).toBe(true)
   })
 
   test.skipIf(skipLibDb)('mahasiswa memutuskan usulan -> 403', async () => {

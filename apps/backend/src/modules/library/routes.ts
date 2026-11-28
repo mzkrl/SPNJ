@@ -17,7 +17,14 @@
 //   sendiri; admin_jurusan/super_admin melihat semua. RBAC FIX 28 Nov 2026:
 //   listLoans/getLoan kini memaksa SEMUA peran non-admin ke miliknya sendiri
 //   (sebelumnya ormawa/panitia/pengelola melihat semua pinjaman — over-
-//   permissive); listSuggestions TIDAK diubah (di luar scope fix).
+//   permissive). WALKTHROUGH FIX 28 Nov 2026 (defect #18): listSuggestions
+//   JUGA memaksa semua peran non-admin ke miliknya sendiri (sebelumnya
+//   hanya mahasiswa/dosen yang dipaksa — ormawa/panitia/pengelola melihat
+//   SEMUA usulan orang lain). KEPUTUSAN SCOPING pinjaman staf: admin
+//   (admin_jurusan/super_admin — termasuk akun petugas yang peran aktifnya
+//   admin_jurusan) TETAP melihat semua pinjaman karena mereka memproses
+//   pengembalian/hilang; frontend wave 2 mengganti judul halaman untuk
+//   staf menjadi "Semua Pinjaman".
 // - borrowBook: buku harus ada (404); stok habis → 400 VALIDATION_ERROR;
 //   peminjam aktif >= 3 → 400; pinjaman aktif buku yang sama → 409
 //   CONFLICT_DETECTED. Jatuh tempo = tanggal pinjam + 14 hari. INSERT

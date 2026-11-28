@@ -203,7 +203,7 @@ describe('H01 — katalog karya', () => {
     expectRequestId(headers)
   })
 
-  test.skipIf(skipRepoDb)('mahasiswa hanya melihat yang dipublikasikan; admin melihat semua', async () => {
+  test.skipIf(skipRepoDb)('katalog publik default hanya dipublikasikan — untuk admin juga (defect #13)', async () => {
     const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
     const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
     const judulPub = `Karya Publik ${uuid().slice(0, 8)}`
@@ -218,21 +218,55 @@ describe('H01 — katalog karya', () => {
     expect(items.some((k) => k.id === idDiajukan)).toBe(false)
     expect(items.every((k) => k.status === 'dipublikasikan')).toBe(true)
 
+    // Admin TANPA filter eksplisit juga hanya melihat yang dipublikasikan
+    // (sebelum fix: admin melihat semua status di katalog publik).
     const all = await reqJson('/api/v1/repository/karya', { headers: { cookie: admin } })
     expect(all.status).toBe(200)
     expect(listOf(all.body).some((k) => k.id === idPub)).toBe(true)
-    expect(listOf(all.body).some((k) => k.id === idDiajukan)).toBe(true)
+    expect(listOf(all.body).some((k) => k.id === idDiajukan)).toBe(false)
+    expect(listOf(all.body).every((k) => k.status === 'dipublikasikan')).toBe(true)
 
     // Filter status dari mahasiswa diabaikan — tetap hanya dipublikasikan.
     const filtered = await reqJson('/api/v1/repository/karya?status=diajukan', { headers: { cookie: mhs } })
     expect(filtered.status).toBe(200)
     expect(listOf(filtered.body).every((k) => k.status === 'dipublikasikan')).toBe(true)
 
-    // Admin boleh memfilter status.
+    // Admin boleh memfilter status secara eksplisit (antrean kurasi).
     const adminFiltered = await reqJson('/api/v1/repository/karya?status=diajukan', { headers: { cookie: admin } })
     expect(adminFiltered.status).toBe(200)
     expect(listOf(adminFiltered.body).every((k) => k.status === 'diajukan')).toBe(true)
     expect(listOf(adminFiltered.body).some((k) => k.id === idDiajukan)).toBe(true)
+  })
+
+  test.skipIf(skipRepoDb)('milik_saya=true: hanya karya pemanggil, semua status (setara H02)', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const idSayaDiajukan = await buatKaryaSql({ penulisId: MHS2_USER_ID, status: 'diajukan' })
+    const idSayaDitolak = await buatKaryaSql({ penulisId: MHS2_USER_ID, status: 'ditolak' })
+    const idOrang = await buatKaryaSql({ penulisId: MHS_USER_ID, status: 'dipublikasikan' })
+
+    const saya = await reqJson('/api/v1/repository/karya?milik_saya=true', { headers: { cookie: mhs2 } })
+    expect(saya.status).toBe(200)
+    const items = listOf(saya.body)
+    expect(items.some((k) => k.id === idSayaDiajukan)).toBe(true)
+    expect(items.some((k) => k.id === idSayaDitolak)).toBe(true)
+    expect(items.some((k) => k.id === idOrang)).toBe(false)
+    expect(items.every((k) => k.penulis_id === MHS2_USER_ID)).toBe(true)
+
+    // ...dan sebaliknya untuk mahasiswa lain.
+    const orang = await reqJson('/api/v1/repository/karya?milik_saya=true', { headers: { cookie: mhs } })
+    expect(orang.status).toBe(200)
+    expect(listOf(orang.body).some((k) => k.id === idSayaDiajukan)).toBe(false)
+    expect(listOf(orang.body).some((k) => k.id === idOrang)).toBe(true)
+
+    // milik_saya + filter status eksplisit mempersempit karya sendiri.
+    const sayaDiajukan = await reqJson('/api/v1/repository/karya?milik_saya=true&status=diajukan', {
+      headers: { cookie: mhs2 },
+    })
+    expect(sayaDiajukan.status).toBe(200)
+    expect(listOf(sayaDiajukan.body).every((k) => k.status === 'diajukan')).toBe(true)
+    expect(listOf(sayaDiajukan.body).some((k) => k.id === idSayaDiajukan)).toBe(true)
+    expect(listOf(sayaDiajukan.body).some((k) => k.id === idSayaDitolak)).toBe(false)
   })
 
   test.skipIf(skipRepoDb)('cari q + filter jenis/prodi/tahun', async () => {

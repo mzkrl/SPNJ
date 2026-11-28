@@ -303,6 +303,49 @@ describe('C2-04/C2-05 — pengajuan saya + semua pengajuan', () => {
     expect(status).toBe(403)
     expectErrorEnvelope(body, 'FORBIDDEN')
   })
+
+  test.skipIf(skipBeasiswaDb)('daftar admin membawa data pelamar untuk putusan: ipk + nim + berkas null (D17)', async () => {
+    // Pengajuan seed: Demo Mahasiswa -> KIP Kuliah, status diajukan.
+    // Nilai seed MHS: 3.50, 3.75, 3.00, 4.00, 4.00, 3.50 (semua 3 SKS)
+    // -> IPK = 21.75 / 6 = 3.63; total SKS 18; NIM 23010001.
+    const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
+    const { status, body } = await reqJson('/api/v1/beasiswa/pengajuan?per_page=100', { headers: { cookie: admin } })
+    expect(status).toBe(200)
+    const item = listOf(body).find((p) => p.id === 'b5200000-0000-4000-8000-000000000001')
+    expect(item).toBeDefined()
+    expect(item?.pemohon_nama).toBe('Demo Mahasiswa')
+    expect(item?.pemohon_nim).toBe('23010001')
+    expect(item?.pemohon_prodi).toBe('Teknik Informatika')
+    expect(item?.ipk).toBe(3.63)
+    expect(item?.total_sks).toBe(18)
+    // JUJUR: tidak ada berkas tersimpan di mana pun — field-nya null.
+    expect(item?.berkas).toBeNull()
+  })
+
+  test.skipIf(skipBeasiswaDb)('pemohon tanpa nilai: ipk null, total_sks 0, berkas null', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
+    const beasiswaId = await buatBeasiswa()
+    const created = await ajukan(mhs2, beasiswaId)
+    expect(created.status).toBe(201)
+    const pengajuanId = String(dataOf(created.body).id)
+
+    const all = await reqJson('/api/v1/beasiswa/pengajuan?per_page=100', { headers: { cookie: admin } })
+    expect(all.status).toBe(200)
+    const item = listOf(all.body).find((p) => p.id === pengajuanId)
+    expect(item).toBeDefined()
+    expect(item?.ipk).toBeNull()
+    expect(item?.total_sks).toBe(0)
+    expect(item?.berkas).toBeNull()
+
+    // Pengajuan saya (mahasiswa) membawa field yang sama.
+    const mine = await reqJson('/api/v1/beasiswa/pengajuan/me?per_page=100', { headers: { cookie: mhs2 } })
+    expect(mine.status).toBe(200)
+    const mineItem = listOf(mine.body).find((p) => p.id === pengajuanId)
+    expect(mineItem?.ipk).toBeNull()
+    expect(mineItem?.total_sks).toBe(0)
+    expect(mineItem?.berkas).toBeNull()
+  })
 })
 
 describe('C2-06 — putuskan pengajuan', () => {

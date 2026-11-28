@@ -116,6 +116,11 @@ interface PengajuanRow {
   catatan_admin: string | null
   created_at: Date | string
   updated_at: Date | string
+  pemohon_nim: string | null
+  pemohon_prodi: string | null
+  /** IPK live dari nilai+mata_kuliah (float; null bila belum ada nilai). */
+  ipk: number | null
+  total_sks: number
 }
 
 function toBeasiswaDTO(r: BeasiswaRow): BeasiswaDTO {
@@ -143,6 +148,15 @@ function toPengajuanDTO(r: PengajuanRow): PengajuanBeasiswaDTO {
     catatan_admin: r.catatan_admin,
     created_at: iso(r.created_at) ?? '',
     updated_at: iso(r.updated_at) ?? '',
+    pemohon_nim: r.pemohon_nim,
+    pemohon_prodi: r.pemohon_prodi,
+    ipk: r.ipk === null || r.ipk === undefined ? null : Number(r.ipk),
+    total_sks: Number(r.total_sks ?? 0),
+    // JUJUR (walkthrough 28 Nov 2026, D17): tidak ada berkas yang
+    // diunggah pelamar tersimpan di mana pun — pengajuan_beasiswa tidak
+    // punya kolom berkas dan C2-03 tidak menerima file. Staf belum bisa
+    // memeriksa berkas sampai flow pengajuan dilengkapi unggahan berkas.
+    berkas: null,
   }
 }
 
@@ -150,13 +164,29 @@ function toPengajuanDTO(r: PengajuanRow): PengajuanBeasiswaDTO {
 // Fragmen SELECT (dipakai list + single-getter; JOIN hanya untuk label)
 // ---------------------------------------------------------------------------
 
+// IPK pemohon — rumus SAMA seperti Modul G Academia (hitungIpk di
+// modules/academia/service.ts): SUM(nilai_angka * sks) / SUM(sks),
+// dibulatkan 2 desimal. Baca saja dari nilai + mata_kuliah (L1–L6);
+// round 2 desimal -> ::float supaya JSON mengembalikan angka (postgres.js
+// mengembalikan NUMERIC sebagai string).
+const IPK_SELECT = `
+  (SELECT round((SUM(n.nilai_angka * mk.sks) / NULLIF(SUM(mk.sks), 0))::numeric, 2)::float
+   FROM nilai n JOIN mata_kuliah mk ON mk.id = n.mata_kuliah_id
+   WHERE n.mahasiswa_id = pb.pemohon_id) AS ipk,
+  (SELECT COALESCE(SUM(mk.sks), 0)::int
+   FROM nilai n JOIN mata_kuliah mk ON mk.id = n.mata_kuliah_id
+   WHERE n.mahasiswa_id = pb.pemohon_id) AS total_sks`
+
 const PENGAJUAN_SELECT = `
   SELECT pb.id, pb.beasiswa_id, b.nama AS beasiswa_nama,
          pb.pemohon_id, u.nama AS pemohon_nama,
-         pb.status, pb.catatan_admin, pb.created_at, pb.updated_at
+         pb.status, pb.catatan_admin, pb.created_at, pb.updated_at,
+         m.nim AS pemohon_nim, m.prodi AS pemohon_prodi,
+         ${IPK_SELECT}
   FROM pengajuan_beasiswa pb
   JOIN beasiswa b ON b.id = pb.beasiswa_id
-  JOIN users u ON u.id = pb.pemohon_id`
+  JOIN users u ON u.id = pb.pemohon_id
+  LEFT JOIN mahasiswa m ON m.user_id = pb.pemohon_id`
 
 async function fetchPengajuanRow(id: string): Promise<PengajuanBeasiswaDTO | null> {
   const sql = getSql()
@@ -312,7 +342,16 @@ export const beasiswaService: BeasiswaService = {
         FROM pengajuan_beasiswa pb
         JOIN beasiswa b ON b.id = pb.beasiswa_id
         JOIN users u ON u.id = pb.pemohon_id
-        WHERE pb.id = ${id} FOR UPDATE OF pb`) as Array<PengajuanRow>
+        WHERE pb.id = ${id} FOR UPDATE OF pb`) as Array<
+        Pick<
+          PengajuanRow,
+          'id' | 'beasiswa_id' | 'beasiswa_nama' | 'pemohon_id' | 'pemohon_nama' | 'status' | 'catatan_admin' | 'created_at' | 'updated_at'
+        >
+      >
+      // (SELECT ini sengaja TIDAK memakai PENGAJUAN_SELECT: di dalam
+      // transaksi hanya status + catatan_admin yang dibaca; DTO lengkap
+      // — termasuk ipk/berkas — dibaca ulang lewat fetchPengajuanRow
+      // setelah commit.)
       const row = rows[0]
       if (!row) return null
       const allowed = PENGAJUAN_TRANSITIONS[row.status] ?? []

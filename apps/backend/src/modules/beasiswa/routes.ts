@@ -26,7 +26,9 @@
 //   satu pengajuan per (beasiswa, pemohon) -> duplikat 409 CONFLICT_DETECTED.
 // - myPengajuan: mahasiswa saja; hanya miliknya.
 // - listPengajuan: admin_jurusan + super_admin saja; semua pengajuan +
-//   filter status.
+//   filter status. Setiap baris membawa data pelamar untuk keputusan:
+//   pemohon_nim/prodi + ipk/total_sks (dihitung live dari nilai) +
+//   berkas (SELALU null — tidak ada berkas tersimpan; lihat dto.ts).
 // - putuskan: admin_jurusan + super_admin saja; transisi TERTUTUP:
 //   diajukan -> lolos_berkas / diterima / ditolak;
 //   lolos_berkas -> diterima / ditolak; diterima/ditolak terminal.
@@ -72,6 +74,16 @@ export interface PengajuanBeasiswaDTO {
   catatan_admin: string | null
   created_at: string // ISO 8601 UTC
   updated_at: string // ISO 8601 UTC
+  // --- Data pelamar untuk keputusan staf (walkthrough 28 Nov 2026, D17).
+  pemohon_nim: string | null
+  pemohon_prodi: string | null
+  /** IPK pemohon (rumus Modul G Academia) — null bila belum ada nilai. */
+  ipk: number | null
+  /** Total SKS yang sudah dinilai. */
+  total_sks: number
+  /** Berkas yang diunggah: SELALU null — tidak ada berkas tersimpan di
+   * mana pun (lihat dto.ts). */
+  berkas: null
 }
 
 /** Konteks auth minimal yang diteruskan ke service (service yang resolve scope). */
