@@ -50,7 +50,7 @@
 //   created_at/updated_at string ISO, nilai_angka number).
 
 import { Elysia, t } from 'elysia'
-import { forbiddenResponse } from '../../lib/error-responses'
+import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { academiaService } from './service'
@@ -66,6 +66,8 @@ import {
   Transkrip,
   Wisuda,
 } from './dto'
+import { ErrorResponse } from '../../lib/response-schemas'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror dto.ts)
@@ -376,9 +378,15 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
         {
           detail: { tags: ['Academia'], summary: 'G01 — Catat presensi satu mahasiswa untuk satu sesi' },
           body: PresensiRecordBody,
-          response: { 201: DataEnvelope(Presensi) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Presensi) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'akademia-presensi')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pencatatan presensi, coba lagi sebentar.'))
+          }
           const created = await academiaService.recordPresensi(
             { userId: user.id, activeRole },
             {
@@ -487,9 +495,15 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
         {
           detail: { tags: ['Academia'], summary: 'G05 — Input / ubah nilai mahasiswa' },
           body: NilaiInputBody,
-          response: { 200: DataEnvelope(Nilai), 201: DataEnvelope(Nilai) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Nilai), 201: DataEnvelope(Nilai) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'akademia-nilai')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak input nilai, coba lagi sebentar.'))
+          }
           const { nilai, dibuat_baru } = await academiaService.inputNilai(
             { userId: user.id, activeRole },
             {
@@ -540,9 +554,15 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
         {
           detail: { tags: ['Academia'], summary: 'G08 — Isi evaluasi dosen (EDOM)' },
           body: EdomSubmitBody,
-          response: { 201: DataEnvelope(Edom) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Edom) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'akademia-edom')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengisian EDOM, coba lagi sebentar.'))
+          }
           const created = await academiaService.submitEdom(
             { userId: user.id, activeRole },
             {
@@ -622,9 +642,15 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
         {
           detail: { tags: ['Academia'], summary: 'G11 — Daftar wisuda periode aktif' },
           body: WisudaDaftarBody,
-          response: { 201: DataEnvelope(Wisuda) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Wisuda) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'wisuda-daftar')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pendaftaran wisuda, coba lagi sebentar.'))
+          }
           const created = await academiaService.daftarWisuda(
             { userId: user.id, activeRole },
             { periode: body.periode },
@@ -694,9 +720,15 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
           detail: { tags: ['Academia'], summary: 'G14 — Putuskan pendaftaran wisuda' },
           params: IdParam,
           body: WisudaPutusanBody,
-          response: { 200: DataEnvelope(Wisuda) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Wisuda) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'wisuda-putuskan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan status wisuda, coba lagi sebentar.'))
+          }
           const updated = await academiaService.decideWisuda(
             { userId: user.id, activeRole },
             params.id,

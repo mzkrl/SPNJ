@@ -26,6 +26,9 @@ import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { dokumenService } from './service'
 import { DataEnvelope, Dokumen, DokumenKategoriEnum, PagedEnvelope } from './dto'
+import { ErrorResponse } from '../../lib/response-schemas'
+import { takeWriteSlot } from '../../lib/write-throttle'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror dto.ts — skema TypeBox lokal modul ini)
@@ -208,9 +211,15 @@ export const dokumenRoutes = new Elysia({ name: 'dokumen-routes' })
         {
           detail: { tags: ['Dokumen'], summary: 'D03 — Tambah dokumen ke katalog' },
           body: DokumenCreateBody,
-          response: { 201: DataEnvelope(Dokumen) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Dokumen) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'dokumen')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penambahan dokumen, coba lagi sebentar.'))
+          }
           const created = await dokumenService.createDokumen(
             { userId: user.id, activeRole },
             {
@@ -233,9 +242,15 @@ export const dokumenRoutes = new Elysia({ name: 'dokumen-routes' })
           detail: { tags: ['Dokumen'], summary: 'D04 — Ubah dokumen' },
           params: IdParam,
           body: DokumenUpdateBody,
-          response: { 200: DataEnvelope(Dokumen) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Dokumen) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'dokumen-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan dokumen, coba lagi sebentar.'))
+          }
           const updated = await dokumenService.updateDokumen(
             { userId: user.id, activeRole },
             params.id,
@@ -268,9 +283,15 @@ export const dokumenRoutes = new Elysia({ name: 'dokumen-routes' })
         {
           detail: { tags: ['Dokumen'], summary: 'D05 — Hapus dokumen dari katalog' },
           params: IdParam,
-          response: { 200: DataEnvelope(Dokumen) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Dokumen) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'dokumen-hapus')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penghapusan dokumen, coba lagi sebentar.'))
+          }
           const deleted = await dokumenService.deleteDokumen({ userId: user.id, activeRole }, params.id)
           if (!deleted) throw notFound('Dokumen')
           return { data: deleted }

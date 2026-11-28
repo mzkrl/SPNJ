@@ -292,9 +292,15 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
         {
           detail: { tags: ['Perpustakaan'], summary: 'F03 — Tambah buku' },
           body: BukuCreateBody,
-          response: { 201: DataEnvelope(Buku) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Buku) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'buku-tambah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penambahan buku, coba lagi sebentar.'))
+          }
           const created = await libraryService.createBook(
             { userId: user.id, activeRole },
             {
@@ -402,9 +408,15 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
         {
           detail: { tags: ['Perpustakaan'], summary: 'F07 — Kembalikan buku' },
           params: IdParam,
-          response: { 200: DataEnvelope(PeminjamanBuku) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PeminjamanBuku) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'pinjaman-kembali')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengembalian buku, coba lagi sebentar.'))
+          }
           const updated = await libraryService.returnBook({ userId: user.id, activeRole }, params.id)
           if (!updated) throw notFound('Peminjaman buku')
           return { data: updated }
@@ -425,9 +437,15 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
         {
           detail: { tags: ['Perpustakaan'], summary: 'F08 — Tandai pinjaman hilang' },
           params: IdParam,
-          response: { 200: DataEnvelope(PeminjamanBuku) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PeminjamanBuku) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'pinjaman-hilang')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pelaporan buku hilang, coba lagi sebentar.'))
+          }
           const updated = await libraryService.markLost({ userId: user.id, activeRole }, params.id)
           if (!updated) throw notFound('Peminjaman buku')
           return { data: updated }
@@ -448,9 +466,15 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
         {
           detail: { tags: ['Perpustakaan'], summary: 'F09 — Usulkan buku baru' },
           body: UsulanCreateBody,
-          response: { 201: DataEnvelope(UsulanBuku) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(UsulanBuku) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'usulan-buku')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak usulan buku, coba lagi sebentar.'))
+          }
           const created = await libraryService.suggestBook(
             { userId: user.id, activeRole },
             { judul: body.judul, penulis: body.penulis, alasan: body.alasan },
@@ -501,9 +525,15 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
           detail: { tags: ['Perpustakaan'], summary: 'F11 — Putuskan usulan buku' },
           params: IdParam,
           body: UsulanPutusanBody,
-          response: { 200: DataEnvelope(UsulanBuku) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(UsulanBuku) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'usulan-buku-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan usulan buku, coba lagi sebentar.'))
+          }
           const updated = await libraryService.decideSuggestion(
             { userId: user.id, activeRole },
             params.id,

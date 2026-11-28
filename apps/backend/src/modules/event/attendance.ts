@@ -14,9 +14,11 @@
 // - GET ke path ini TIDAK ADA (hanya POST) — tidak pernah mutasi di GET (Q-T14).
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
+import { sha256Hex } from '../../core/crypto'
 import { getSql } from '../../core/db'
 import { AppError, notFound } from '../../errors'
 import * as eventService from './service'
+import { normalizeCode } from './internal/codes'
 import type { Actor, PresensiOut } from './service'
 import {
   DataEnvelope,
@@ -107,8 +109,15 @@ export const attendanceCheckinRoutes = new Elysia({ name: 'attendance-checkin' }
           const code = (tokenQr ?? kodeManual) as string
           const sql = getSql()
           // Token menyelesaikan event (token UNIQUE di qr_token_event).
+          // Putaran 12 (RENDAH-1): lookup memakai HASH (token_hash, migrasi
+          // 018) — sama seperti recordAttendance; fallback plaintext hanya
+          // untuk baris yang token_hash-nya NULL (DB belum di-backfill).
+          // normalizeCode: kode di-uppercase dulu (recordAttendance juga
+          // begitu) supaya hash-nya cocok dengan yang disimpan saat create.
           const tokenRows = (await sql`
-            SELECT event_id FROM qr_token_event WHERE token = ${code}`) as unknown as Array<{
+            SELECT event_id FROM qr_token_event
+            WHERE token_hash = ${sha256Hex(normalizeCode(code))}
+               OR (token_hash IS NULL AND token = ${normalizeCode(code)})`) as unknown as Array<{
             event_id: string
           }>
           if (!tokenRows[0]) throw notFound('Kode presensi')

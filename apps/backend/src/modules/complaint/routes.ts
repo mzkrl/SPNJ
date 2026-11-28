@@ -50,7 +50,7 @@
 
 import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
-import { deleteFromMinio, sniff, streamFromMinio, uploadToMinio } from '../../core/upload'
+import { deleteFromMinio, objectExists, sniff, streamFromMinio, uploadToMinio } from '../../core/upload'
 import { AppError } from '../../errors'
 import {
   DataEnvelope,
@@ -63,6 +63,7 @@ import {
 } from '../../lib/response-schemas'
 import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
 import { takeWriteSlot } from '../../lib/write-throttle'
+import { idempotencyGet } from '../../core/idempotency'
 
 // ---------------------------------------------------------------------------
 // Tipe domain (mirror database-schema.sql: laporan, laporan_update)
@@ -356,7 +357,20 @@ export function isInternalObjectKey(value: string): boolean {
  * Selesaikan sumber foto/lampiran dari body: file `foto` (upload) ATAU
  * URL string (`foto_url`/`lampiran_url`) ATAU tidak ada. Keduanya diisi
  * bersamaan → 400. URL string WAJIB object key MinIO internal (SEDANG-2) —
- * URL eksternal → 400. Return url + key yang ter-upload (untuk rollback orphan).
+
+ * (b) key WAJIB diawali prefix 'laporan/' (jalur upload `uploadFoto` hanya
+ *     pernah menghasilkan `laporan/...` / `laporan-updates/...` — key
+ *     `dokumen/...`, `sertifikat/...`, atau prefix lain BUKAN lampiran
+ *     laporan dan ditolak 400), dan
+ * (c) objeknya WAJIB ADA di MinIO (head/stat — key karangan yang tidak ada
+ *     objeknya ditolak 400, bukan tersimpan lalu 404 saat diunduh).
+ * SISA RISIKO (dicatat, bukan disembunyikan): kepemilikan tidak bisa dicek
+ * dari key — key laporan adalah UUID acak tanpa kaitan ke laporan tertentu,
+ * jadi siapa pun yang tahu/menebak key laporan orang lain bisa melampirkannya
+ * ke laporannya sendiri (key bukan rahasia; isinya foto laporan yang memang
+ * bisa dilihat petugas/admin). Mitigasi penuh butuh upload langsung
+ * (multipart) atau key yang terikat ke laporan — di luar scope putaran ini.
+ * Return url + key yang ter-upload (untuk rollback orphan).
  */
 async function resolveAttachment(
   body: {
@@ -376,6 +390,12 @@ async function resolveAttachment(
   }
   if (urlField && !isInternalObjectKey(urlField)) {
     throw badInput('foto_url/lampiran_url harus object key MinIO internal (mis. laporan/<uuid>.jpg), bukan URL eksternal')
+  }
+  if (urlField && !urlField.startsWith('laporan/')) {
+    throw badInput('foto_url/lampiran_url harus diawali prefix laporan/ (mis. laporan/<uuid>.jpg)')
+  }
+  if (urlField && !(await objectExists(urlField))) {
+    throw badInput('foto_url/lampiran_url menunjuk objek yang tidak ada di penyimpanan')
   }
   return { url: urlField ?? null, uploadedKey: null }
 }
@@ -472,6 +492,14 @@ export function createComplaintRoutes(service: ComplaintService) {
               response: { 201: DataEnvelope(Laporan), 429: ErrorResponse },
             },
             async ({ user, body, headers, status, request, set }) => {
+              // RENDAH-9 (putaran 12): replay Idempotency-Key dicek SEBELUM
+              // throttle — replay sah mengembalikan hasil cache tanpa memakan
+              // slot tulis (pola yang sama seperti B05/E06).
+              const idemKey = headers['idempotency-key'] as string | undefined
+              if (idemKey) {
+                const hit = await idempotencyGet('laporan', user.id, 'create', idemKey)
+                if (hit) return status(201, { data: hit.body })
+              }
               // Throttle tulis per-user — SEBELUM service (dan sebelum
               // upload lampiran diproses lebih jauh): banjir create dari
               // satu user ditahan 429, user lain tidak terdampak.

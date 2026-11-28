@@ -196,7 +196,9 @@ describe('RBAC-FIX P3 — admin_jurusan membaca registrasi/rekap/qr-token', () =
     // EVENT_SEED dibuat seed tanpa token: POST dulu sebagai penyelenggara,
     // baru AJ boleh membaca token yang sama lewat GET.
     const created = await call('POST', `/api/v1/events/${EVENT_SEED}/qr-token`, 'PANITIA')
-    expect(created.status).toBe(201)
+    // Putaran 12 (RENDAH-7): 200 bila token aktif sudah ada (seed sudah
+    // punya token untuk EVENT_SEED), 201 bila baru dibuat.
+    expect([200, 201]).toContain(created.status)
     const { status, body } = await call('GET', `/api/v1/events/${EVENT_SEED}/qr-token`, 'ADMIN_JURUSAN')
     expect(status).toBe(200)
     expect(body?.data?.token).toBe(created.body?.data?.token)

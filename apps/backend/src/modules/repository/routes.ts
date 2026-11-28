@@ -31,11 +31,13 @@
 //   disetujui→dipublikasikan; selain itu 422 INVALID_TRANSITION.
 
 import { Elysia, t } from 'elysia'
-import { forbiddenResponse } from '../../lib/error-responses'
+import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { repositoryService } from './service'
 import { DataEnvelope, KaryaIlmiah, KaryaJenisEnum, KaryaStatusEnum, PagedEnvelope, UnduhKarya } from './dto'
+import { ErrorResponse } from '../../lib/response-schemas'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror dto.ts — skema TypeBox lokal modul ini)
@@ -269,9 +271,15 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
         {
           detail: { tags: ['Repository'], summary: 'H04 — Unggah karya ilmiah (PDF)' },
           body: KaryaCreateBody,
-          response: { 201: DataEnvelope(KaryaIlmiah) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(KaryaIlmiah) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'karya')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak unggah karya, coba lagi sebentar.'))
+          }
           const created = await repositoryService.createKarya(
             { userId: user.id, activeRole },
             {
@@ -328,9 +336,15 @@ export const repositoryRoutes = new Elysia({ name: 'repository-routes' })
           detail: { tags: ['Repository'], summary: 'H06 — Kurasi karya ilmiah' },
           params: IdParam,
           body: KurasiBody,
-          response: { 200: DataEnvelope(KaryaIlmiah) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(KaryaIlmiah) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'karya-kurasi')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak kurasi karya, coba lagi sebentar.'))
+          }
           const updated = await repositoryService.kurasiKarya(
             { userId: user.id, activeRole },
             params.id,

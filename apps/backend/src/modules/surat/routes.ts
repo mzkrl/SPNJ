@@ -343,9 +343,15 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
           detail: { tags: ['Surat Keterangan'], summary: 'B7-05 — Putuskan surat keterangan' },
           params: IdParam,
           body: SuratPutusanBody,
-          response: { 200: DataEnvelope(Surat) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Surat) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'surat-putuskan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak keputusan surat, coba lagi sebentar.'))
+          }
           const updated = await suratService.putuskanSurat(
             { userId: user.id, activeRole },
             params.id,

@@ -270,8 +270,13 @@ describe('R11 SEDANG-2 — foto_url/lampiran_url eksternal ditolak 400', () => {
     expect(json?.error?.code).toBe('VALIDATION_ERROR')
   })
 
-  test.skipIf(skipDb)('foto_url key internal laporan/<uuid>.jpg -> 201 diterima', async () => {
+  test.skipIf(skipDb)('foto_url key internal laporan/<uuid>.jpg yang ADA di MinIO -> 201 diterima (putaran 12: key karangan tanpa objek -> 400)', async () => {
+    // Putaran 12 (RENDAH-3): key internal saja tidak cukup — objeknya harus
+    // ada di MinIO. Buat dulu objeknya langsung via s3 (isi bebas — cek
+    // keberadaan tidak memvalidasi isi), lalu pakai key itu sebagai foto_url.
+    const { s3 } = await import('../core/upload')
     const key = `laporan/${crypto.randomUUID()}.jpg`
+    await s3.write(key, new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])]), { type: 'image/png' })
     const { status, json } = await call('POST', '/api/v1/laporan/', {
       cookie: mhsCookie,
       body: { kategori: 'lainnya', lokasi: 'R11 Lokasi', deskripsi: 'R11 laporan key internal', foto_url: key },
@@ -314,7 +319,9 @@ describe('R11 RENDAH-2 — buildRecapCsv prefix kutip untuk formula', () => {
   })
   test('nama biasa tidak di-prefix', () => {
     const csv = buildRecapCsv(recap('Budi Santoso') as never)
-    expect(csv).toContain('"Budi Santoso",terdaftar,')
+    // Putaran 12 (RENDAH-3): SEMUA kolom string kini lewat esc() — status +
+    // registered_at ikut dikutip (dulu mentah). Nama biasa tetap tanpa prefix '.
+    expect(csv).toContain('"Budi Santoso","terdaftar","2026-11-28T00:00:00.000Z"')
   })
 })
 

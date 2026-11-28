@@ -121,6 +121,7 @@ import {
 import { rateLimitedResponseBody } from '../../lib/error-responses'
 import { RATE_WINDOW_MAX_ENTRIES, createRateWindow } from '../../lib/rate-window'
 import { takeWriteSlot } from '../../lib/write-throttle'
+import { idempotencyGet } from '../../core/idempotency'
 import * as eventService from './service'
 import type {
   Actor,
@@ -476,9 +477,15 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           body: EventCreateBody,
           detail: { summary: 'Panitia buat event', tags: ['Event'] },
-          response: { 201: DataEnvelope(Event) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Event) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'event-buat')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan event, coba lagi sebentar.'))
+          }
           // Idempotency-Key diterima lalu diabaikan: service tidak punya store
           // idempotency (GAP — lihat header). Double-create membuat dua draft.
           const result = await eventService.createEvent(toActor(user, activeRole), {
@@ -519,9 +526,15 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           params: IdParams,
           body: EventUpdateBody,
           detail: { summary: 'Ubah event', tags: ['Event'] },
-          response: { 200: DataEnvelope(Event) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Event) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'event-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan event, coba lagi sebentar.'))
+          }
           const result = await eventService.updateEvent(toActor(user, activeRole), params.id, {
             judul: body.judul,
             deskripsi: body.deskripsi,
@@ -543,9 +556,15 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           params: IdParams,
           detail: { summary: 'Publikasikan event', tags: ['Event'] },
-          response: { 200: DataEnvelope(Event) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Event) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'event-publish')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak publikasi event, coba lagi sebentar.'))
+          }
           const result = await eventService.publishEvent(toActor(user, activeRole), params.id)
           return { data: toSnakeEvent(result) }
         })
@@ -565,6 +584,18 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           response: { 201: DataEnvelope(RegistrasiDibuat), 429: ErrorResponse },
         },
         async ({ user, activeRole, params, headers, set, request, status }) => {
+          // RENDAH-9 (putaran 12): replay Idempotency-Key dicek SEBELUM
+          // throttle — replay sah mengembalikan hasil cache tanpa memakan
+          // slot tulis (pola yang sama seperti B05/C102).
+          const idemKey = headers['idempotency-key'] as string | undefined
+          if (idemKey) {
+            const hit = await idempotencyGet('event-register', user.id, params.id, idemKey)
+            if (hit) {
+              const replay = hit.body as { registrasi: RegistrasiOut; posisiAntrean: number | null }
+              set.status = 201
+              return { data: { ...toSnakeRegistrasi(replay.registrasi), posisi_antrean: replay.posisiAntrean } }
+            }
+          }
           // Throttle tulis per-user — SEBELUM service (dan sebelum
           // mahasiswaIdOf): banjir pendaftaran dari satu user ditahan 429.
           const throttle = takeWriteSlot(user.id, 'registrasi-event')
@@ -581,7 +612,6 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           // BERSAMA, jadi tidak ada lagi PUT best-effort pasca-commit di sini
           // (pola lama: PUT pemenang yang telat/gagal membuat yang kalah /
           // retry mendapat 409 DUPLICATE padahal sudah terdaftar).
-          const idemKey = headers['idempotency-key'] as string | undefined
           const mahasiswaId = await mahasiswaIdOf(actor.userId)
           const result = await eventService.registerForEvent(actor, params.id, mahasiswaId, idemKey)
           set.status = 201
@@ -595,9 +625,15 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: MAHASISWA_ROLES,
           params: IdParams,
           detail: { summary: 'Batalkan pendaftaran saya', tags: ['Event'] },
-          response: { 200: DataEnvelope(RegistrasiDibatalkan) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(RegistrasiDibatalkan) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'registrasi-batal')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembatalan pendaftaran, coba lagi sebentar.'))
+          }
           const actor = toActor(user, activeRole)
           const mahasiswaId = await mahasiswaIdOf(actor.userId)
           const result = await eventService.cancelRegistration(actor, params.id, mahasiswaId)
@@ -716,27 +752,87 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_READ_ROLES,
           params: IdParams,
           detail: { summary: 'Baca token QR event (read-only)', tags: ['Event'] },
-          response: { 200: DataEnvelope(QrToken) },
+          response: { 200: DataEnvelope(QrToken), 404: ErrorResponse },
         },
         async ({ user, activeRole, params }) => {
           const result = await eventService.getQrToken(toActor(user, activeRole), params.id)
           return { data: toSnakeQrToken(result) }
         })
-      // E10b — buat token QR event (POST, putaran 11 RENDAH-1): membuat
-      // token baru bila belum ada token aktif, atau mengembalikan token
-      // aktif yang ada. Hanya panitia pembuat (+ super_admin); admin
-      // jurusan baca saja (GET) dan tidak boleh membuat token.
+      // E10b — buat token QR event (POST, putaran 11 RENDAH-1; putaran 12
+      // RENDAH-7): 200 bila token aktif sudah ada (tidak membuat baru),
+      // 201 bila baru dibuat. Hanya panitia pembuat (+ super_admin); admin
+      // jurusan baca saja (GET) dan tidak boleh membuat token. Cek token
+      // yang ada DULU (read-only, tanpa throttle): 200 bukan tulis, jadi
+      // tidak memakan slot throttle — throttle hanya untuk pembuatan baru.
       .post(
         '/:id/qr-token',
         {
           role: PANITIA_ROLES,
           params: IdParams,
-          detail: { summary: 'Buat token QR event', tags: ['Event'] },
-          response: { 201: DataEnvelope(QrToken) },
+          detail: { summary: 'Buat token QR event (200 bila sudah ada, 201 bila baru)', tags: ['Event'] },
+          response: { 200: DataEnvelope(QrToken), 201: DataEnvelope(QrToken), 404: ErrorResponse, 409: ErrorResponse, 429: ErrorResponse },
         },
-        async ({ user, activeRole, params, set }) => {
-          const result = await eventService.createQrToken(toActor(user, activeRole), params.id)
+        async ({ user, activeRole, params, set, request, status }) => {
+          const actor = toActor(user, activeRole)
+          try {
+            const existing = await eventService.getQrToken(actor, params.id)
+            return { data: toSnakeQrToken(existing) }
+          } catch (e) {
+            if (!(e instanceof AppError) || e.status !== 404) throw e
+            // 404 = belum ada token aktif (atau event tidak ada — create
+            // di bawah yang membedakan: event hilang -> 404 lagi dari sana).
+          }
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'qr-token')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan token QR, coba lagi sebentar.'))
+          }
+          const result = await eventService.createQrToken(actor, params.id)
           set.status = 201
+          return { data: toSnakeQrToken(result) }
+        })
+      // E10c — rotate token QR (putaran 12, RENDAH-7): token aktif lama
+      // langsung kedaluwarsa, token baru dibuat (201). Hanya panitia
+      // pembuat (+ super_admin). Throttle sama seperti POST qr-token.
+      .post(
+        '/:id/qr-token/rotate',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Rotate token QR event (token lama kedaluwarsa, token baru dibuat)', tags: ['Event'] },
+          response: { 201: DataEnvelope(QrToken), 404: ErrorResponse, 409: ErrorResponse, 429: ErrorResponse },
+        },
+        async ({ user, activeRole, params, set, request, status }) => {
+          const throttle = takeWriteSlot(user.id, 'qr-token')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan token QR, coba lagi sebentar.'))
+          }
+          const result = await eventService.rotateQrToken(toActor(user, activeRole), params.id)
+          set.status = 201
+          return { data: toSnakeQrToken(result) }
+        })
+      // E10d — revoke token QR (putaran 12, RENDAH-7): cabut token aktif
+      // (status 'dicabut'); GET sesudahnya -> 404. Hanya panitia pembuat
+      // (+ super_admin). Throttle sama seperti POST qr-token.
+      .post(
+        '/:id/qr-token/revoke',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Cabut token QR event aktif', tags: ['Event'] },
+          response: { 200: DataEnvelope(QrToken), 404: ErrorResponse, 409: ErrorResponse, 429: ErrorResponse },
+        },
+        async ({ user, activeRole, params, set, request, status }) => {
+          const throttle = takeWriteSlot(user.id, 'qr-token')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan token QR, coba lagi sebentar.'))
+          }
+          const actor = toActor(user, activeRole)
+          const active = await eventService.getQrToken(actor, params.id)
+          const result = await eventService.revokeQrToken(actor, params.id, active.id)
           return { data: toSnakeQrToken(result) }
         })
       // E12 — terbitkan sertifikat untuk semua `hadir` yang belum punya
@@ -747,9 +843,15 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           role: PANITIA_ROLES,
           params: IdParams,
           detail: { summary: 'Terbitkan sertifikat untuk yang hadir', tags: ['Event'] },
-          response: { 200: DataEnvelope(IssueResult) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(IssueResult) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'sertifikat-terbitkan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penerbitan sertifikat, coba lagi sebentar.'))
+          }
           // Idempotency-Key diabaikan (GAP — lihat header): aman karena
           // terbit ulang melewati registrasi yang sudah punya sertifikat.
           const result = await eventService.issueCertificatesForEvent(toActor(user, activeRole), params.id)

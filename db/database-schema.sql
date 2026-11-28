@@ -471,6 +471,9 @@ CREATE TABLE qr_token_event (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id UUID NOT NULL REFERENCES event(id) ON DELETE CASCADE ON UPDATE CASCADE,
   token VARCHAR(100) NOT NULL UNIQUE,
+  -- Hash SHA-256 token (putaran 12, migrasi 018): verifikasi memakai hash,
+  -- kolom `token` dipertahankan sebagai sumber tampilan GET qr-token (E10).
+  token_hash VARCHAR(64),
   berlaku_dari TIMESTAMPTZ NOT NULL,
   berlaku_sampai TIMESTAMPTZ NOT NULL,
   status qr_token_status_enum NOT NULL DEFAULT 'aktif',
@@ -487,6 +490,9 @@ CREATE TABLE sertifikat (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   registrasi_id UUID NOT NULL UNIQUE REFERENCES registrasi_event(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   kode_verifikasi VARCHAR(50) NOT NULL UNIQUE,
+  -- Hash SHA-256 kode (putaran 12, migrasi 018): verifikasi memakai hash,
+  -- kolom `kode_verifikasi` dipertahankan sebagai sumber tampilan E11/E13.
+  kode_verifikasi_hash VARCHAR(64),
   file_url VARCHAR(500) NOT NULL,
   nama_peserta_snapshot VARCHAR(200) NOT NULL,
   nama_event_snapshot VARCHAR(300) NOT NULL,
@@ -521,9 +527,13 @@ CREATE INDEX idx_registrasi_waiting ON registrasi_event (event_id, registered_at
 CREATE INDEX idx_registrasi_mahasiswa ON registrasi_event (mahasiswa_id, status);
 CREATE INDEX idx_presensi_registrasi ON presensi_event (registrasi_id);
 CREATE INDEX idx_qr_token_token ON qr_token_event (token) WHERE status = 'aktif';
+-- Hash SHA-256 token QR (putaran 12, migrasi 018 — lookup verifikasi E09).
+CREATE INDEX idx_qr_token_event_hash ON qr_token_event (token_hash);
 -- SATU token QR aktif per event (putaran 10, migrasi 017 — race getOrCreate).
 CREATE UNIQUE INDEX idx_qr_token_event_aktif ON qr_token_event (event_id) WHERE status = 'aktif';
 CREATE INDEX idx_sertifikat_kode ON sertifikat (kode_verifikasi);
+-- Hash SHA-256 kode verifikasi (putaran 12, migrasi 018 — lookup verifikasi UC-06).
+CREATE INDEX idx_sertifikat_kode_hash ON sertifikat (kode_verifikasi_hash);
 CREATE INDEX idx_event_tanggal_status ON event (tanggal, status) WHERE deleted_at IS NULL;
 -- 4.3 Tracking, antrean & dashboard (P0)
 CREATE INDEX idx_laporan_pelapor ON laporan (pelapor_id, created_at DESC);

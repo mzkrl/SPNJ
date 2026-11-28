@@ -598,9 +598,15 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
         {
           detail: { tags: ['E-Learning'], summary: 'I03 — Buat kursus' },
           body: KursusCreateBody,
-          response: { 201: DataEnvelope(Kursus) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Kursus) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'kursus')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan kursus, coba lagi sebentar.'))
+          }
           const created = await elearningService.createKursus(
             { userId: user.id, activeRole },
             {
@@ -621,9 +627,15 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
           detail: { tags: ['E-Learning'], summary: 'I05 — Tambah materi kursus' },
           params: IdParam,
           body: MateriCreateBody,
-          response: { 201: DataEnvelope(MateriKursus) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(MateriKursus) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'kursus-materi')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penambahan materi, coba lagi sebentar.'))
+          }
           const created = await elearningService.createMateri(
             { userId: user.id, activeRole },
             params.id,
@@ -639,9 +651,15 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
           detail: { tags: ['E-Learning'], summary: 'I07 — Buat kuis + soal' },
           params: IdParam,
           body: KuisCreateBody,
-          response: { 201: DataEnvelope(KuisDetail) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(KuisDetail) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'kuis-buat')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan kuis, coba lagi sebentar.'))
+          }
           const created = await elearningService.createKuis(
             { userId: user.id, activeRole },
             params.id,
@@ -665,9 +683,15 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
           detail: { tags: ['E-Learning'], summary: 'I12 — Buat lab' },
           params: IdParam,
           body: LabCreateBody,
-          response: { 201: DataEnvelope(Lab) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Lab) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'lab-buat')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan lab, coba lagi sebentar.'))
+          }
           const created = await elearningService.createLab(
             { userId: user.id, activeRole },
             params.id,
@@ -683,9 +707,15 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
           detail: { tags: ['E-Learning'], summary: 'I16 — Nilai pengumpulan lab' },
           params: IdParam,
           body: NilaiBody,
-          response: { 200: DataEnvelope(PengumpulanLab) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PengumpulanLab) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'lab-nilai')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penilaian lab, coba lagi sebentar.'))
+          }
           const updated = await elearningService.nilaiPengumpulan(
             { userId: user.id, activeRole },
             params.id,

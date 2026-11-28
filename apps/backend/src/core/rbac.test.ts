@@ -390,6 +390,10 @@ describe('default-deny — app nyata (sprint0)', () => {
       'PATCH /api/v1/peminjaman/:id/serah-terima',
       'PATCH /api/v1/peminjaman/:id/kembalikan',
       'POST /api/v1/fasilitas/:id/maintenance',
+      // B13 (putaran 12, SEDANG-3): guard onBeforeHandle PENGELOLA di grup
+      // yang sama dengan B07–B11 — auditor statis tidak melihat onBeforeHandle
+      // (hanya `can`/requirePerm), jadi dicatat di sini seperti route B lain.
+      'PATCH /api/v1/fasilitas/:id/status',
       'PATCH /api/v1/peminjaman/:id/batal',
       'GET /api/v1/fasilitas/:id/riwayat',
       // Modul C selesai (Sprint 1): otorisasi peran + scope di service

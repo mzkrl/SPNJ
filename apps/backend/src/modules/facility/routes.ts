@@ -111,6 +111,7 @@ import {
 } from '../../lib/response-schemas'
 import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
 import { takeWriteSlot } from '../../lib/write-throttle'
+import { idempotencyGet } from '../../core/idempotency'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (diasumsikan — mirror OpenAPI §3 components)
@@ -213,6 +214,15 @@ export interface FacilityService {
     fasilitasId: string,
     input: { tanggal: string; jam_mulai: string; jam_selesai: string; alasan: string },
   ): Promise<MaintenanceDTO | null>
+  // B13 (putaran 12, SEDANG-3): pulihkan fasilitas dari 'maintenance' ke
+  // 'tersedia' — satu-satunya transisi yang diizinkan (service menolak yang
+  // lain dengan 400). Dipakai setelah perbaikan selesai (returnPeminjaman
+  // rusak mengunci fasilitas ke 'maintenance' tanpa jalur pulih).
+  setFasilitasStatus(
+    auth: ServiceAuth,
+    fasilitasId: string,
+    status: 'tersedia',
+  ): Promise<FasilitasDTO | null>
   listRiwayat(
     auth: ServiceAuth,
     fasilitasId: string,
@@ -273,6 +283,16 @@ const MaintenanceBody = t.Object({
   jam_mulai: TimeString,
   jam_selesai: TimeString,
   alasan: t.String({ minLength: 1, maxLength: 2000 }),
+})
+
+/** B13 — pulihkan status fasilitas (putaran 12, SEDANG-3). Body sengaja
+ * memakai enum status penuh supaya pesan 400 TypeBox jelas bila klien
+ * mengirim nilai lain; service tetap yang menegakkan satu-satunya
+ * transisi yang diizinkan ('maintenance' -> 'tersedia') — 'tersedia' di
+ * body yang dikirim ke fasilitas 'tersedia'/'nonaktif' tetap 400 dari
+ * service (bukan dari skema ini). */
+const FasilitasStatusBody = t.Object({
+  status: t.Union([t.Literal('tersedia'), t.Literal('maintenance'), t.Literal('nonaktif')]),
 })
 
 // ---------------------------------------------------------------------------
@@ -483,6 +503,18 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           response: { 201: DataEnvelope(Peminjaman), 429: ErrorResponse },
         },
         async ({ user, activeRole, body, headers, set, request, status }) => {
+          // RENDAH-9 (putaran 12): replay Idempotency-Key dicek SEBELUM
+          // throttle — replay sah mengembalikan hasil cache tanpa memakan
+          // slot tulis. Tanpa ini, 101 replay key sama menghabiskan kuota
+          // lalu 429 padahal tidak ada tulis baru.
+          const idemKey = headers['idempotency-key'] ?? undefined
+          if (idemKey) {
+            const hit = await idempotencyGet('peminjaman', user.id, 'create', idemKey)
+            if (hit) {
+              set.status = 201
+              return { data: hit.body }
+            }
+          }
           // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
           // peminjaman/menit/user — selebihnya 429, user lain tidak terdampak.
           const throttle = takeWriteSlot(user.id, 'peminjaman')
@@ -523,9 +555,15 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B07 — Pengelola setujui / tolak peminjaman' },
           params: IdParam,
           body: KeputusanBody,
-          response: { 200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'peminjaman-keputusan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak keputusan peminjaman, coba lagi sebentar.'))
+          }
           if (body.keputusan === 'ditolak' && !body.catatan_pengelola?.trim()) {
             throw validationError('catatan_pengelola wajib diisi bila keputusan ditolak', [
               { field: 'catatan_pengelola', issue: 'wajib diisi bila keputusan ditolak' },
@@ -545,9 +583,15 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
         {
           detail: { tags: ['Fasilitas'], summary: 'B08 — Serah terima (disetujui → dipakai)' },
           params: IdParam,
-          response: { 200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
         },
-        async ({ user, activeRole, params }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'peminjaman-serah-terima')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak serah terima, coba lagi sebentar.'))
+          }
           const updated = await facilityService.handoverPeminjaman({ userId: user.id, activeRole }, params.id)
           if (!updated) throw notFound('Peminjaman')
           return { data: updated }
@@ -559,9 +603,15 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B09 — Pengembalian + kondisi alat (dipakai → selesai)' },
           params: IdParam,
           body: KembalikanBody,
-          response: { 200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'peminjaman-kembalikan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengembalian, coba lagi sebentar.'))
+          }
           const updated = await facilityService.returnPeminjaman(
             { userId: user.id, activeRole },
             params.id,
@@ -577,9 +627,15 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B11 — Buat slot jadwal maintenance' },
           params: IdParam,
           body: MaintenanceBody,
-          response: { 201: DataEnvelope(Maintenance) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Maintenance) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'maintenance')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan maintenance, coba lagi sebentar.'))
+          }
           assertJamOrder(body.jam_mulai, body.jam_selesai)
           const created = await facilityService.createMaintenance(
             { userId: user.id, activeRole },
@@ -589,6 +645,39 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           if (!created) throw notFound('Fasilitas')
           set.status = 201
           return { data: created }
+        })
+      // B13 — PATCH /api/v1/fasilitas/{id}/status (putaran 12, SEDANG-3):
+      // pulihkan fasilitas 'maintenance' -> 'tersedia' setelah perbaikan.
+      // Hanya pengelola_fasilitas + super_admin (guard grup ini). Transisi
+      // lain -> 400 dari service. TIDAK mengubah perilaku returnPeminjaman
+      // (tetap mengunci ke 'maintenance' + membuat baris maintenance).
+      .patch(
+        '/fasilitas/:id/status',
+        {
+          detail: {
+            tags: ['Fasilitas'],
+            summary: 'B13 — Pulihkan status fasilitas maintenance ke tersedia',
+            description:
+              'Hanya transisi maintenance -> tersedia yang diizinkan. Fasilitas tersedia/nonaktif -> 400. Throttle tulis per-user (putaran 12): maks 100/menit/user — selebihnya 429.',
+          },
+          params: IdParam,
+          body: FasilitasStatusBody,
+          response: { 200: DataEnvelope(Fasilitas), 429: ErrorResponse },
+        },
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'fasilitas-status')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan status fasilitas, coba lagi sebentar.'))
+          }
+          const updated = await facilityService.setFasilitasStatus(
+            { userId: user.id, activeRole },
+            params.id,
+            body.status as 'tersedia',
+          )
+          if (!updated) throw notFound('Fasilitas')
+          return { data: updated }
         }),
   )
 
@@ -606,9 +695,15 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B10 — Peminjam batalkan (menunggu/disetujui → batal)' },
           params: IdParam,
           body: BatalBody,
-          response: { 200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'peminjaman-batal')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembatalan peminjaman, coba lagi sebentar.'))
+          }
           const updated = await facilityService.cancelPeminjaman(
             { userId: user.id, activeRole },
             params.id,

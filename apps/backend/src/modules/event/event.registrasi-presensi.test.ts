@@ -491,12 +491,12 @@ describe('E10 GET+POST /api/v1/events/{id}/qr-token (UC-36, putaran 11: GET read
     expect(dataOf(read.json)?.token).toBe(d?.token)
   })
 
-  test('POST dua kali -> token aktif yang SAMA; GET dua kali -> token yang sama (read-only)', async () => {
+  test('POST dua kali -> 200 + token aktif yang SAMA (putaran 12, RENDAH-7: POST kedua tidak membuat baru); GET dua kali -> token yang sama (read-only)', async () => {
     const id = await createPublished()
     const first = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
     expect(first.status).toBe(201)
     const second = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    expect(second.status).toBe(201)
+    expect(second.status).toBe(200)
     expect(dataOf(second.json)?.token).toBe(dataOf(first.json)?.token)
     const g1 = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
     const g2 = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })

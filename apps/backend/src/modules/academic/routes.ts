@@ -102,7 +102,10 @@ import {
   TugasDiubah,
   TugasDibuat,
   TugasStatus,
+  ErrorResponse,
 } from '../../lib/response-schemas'
+import { takeWriteSlot } from '../../lib/write-throttle'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // Skema bersama (TypeBox) — dipakai ulang di tiap endpoint.
@@ -351,8 +354,14 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // bentrok -> 409 CONFLICT_DETECTED + alternatives[], baris TIDAK disimpan.
       .post(
         '/jadwal-kuliah',
-        { detail: { tags: ['Akademik'], summary: 'A02 — Buat jadwal kuliah' }, body: JadwalCreateBody, response: { 201: DataEnvelope(JadwalDibuat) } },
-        async ({ body, user, activeRole, status }) => {
+        { detail: { tags: ['Akademik'], summary: 'A02 — Buat jadwal kuliah' }, body: JadwalCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(JadwalDibuat) } },
+        async ({ body, user, activeRole, status, set, request }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'jadwal-kuliah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan jadwal, coba lagi sebentar.'))
+          }
           const created = await academicService.createJadwal(toCtx(user, activeRole), body)
           return status(201, { data: created })
         },
@@ -376,8 +385,14 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // Service: cek bentrok slot baru, tulis audit, notifikasi ke kelas itu.
       .patch(
         '/jadwal-kuliah/:id',
-        { detail: { tags: ['Akademik'], summary: 'A03 — Ubah jadwal kuliah' }, params: IdParam, body: JadwalUpdateBody, response: { 200: DataEnvelope(JadwalDiubah) } },
-        async ({ params, body, user, activeRole }) => {
+        { detail: { tags: ['Akademik'], summary: 'A03 — Ubah jadwal kuliah' }, params: IdParam, body: JadwalUpdateBody, response: { 429: ErrorResponse,  200: DataEnvelope(JadwalDiubah) } },
+        async ({ params, body, user, activeRole, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'jadwal-kuliah-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan jadwal, coba lagi sebentar.'))
+          }
           const updated = await academicService.updateJadwal(
             toCtx(user, activeRole),
             params.id,
@@ -497,8 +512,14 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // untuk tiap mahasiswa sasaran + notifikasi tugas baru.
       .post(
         '/tugas',
-        { detail: { tags: ['Akademik'], summary: 'A06 — Buat tugas' }, body: TugasCreateBody, response: { 201: DataEnvelope(TugasDibuat) } },
-        async ({ body, user, activeRole, status }) => {
+        { detail: { tags: ['Akademik'], summary: 'A06 — Buat tugas' }, body: TugasCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(TugasDibuat) } },
+        async ({ body, user, activeRole, status, set, request }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'tugas')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan tugas, coba lagi sebentar.'))
+          }
           const created = await academicService.createTugas(toCtx(user, activeRole), body)
           return status(201, { data: created })
         },
@@ -507,8 +528,14 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // deadline memicu notifikasi ulang (service).
       .patch(
         '/tugas/:id',
-        { detail: { tags: ['Akademik'], summary: 'A07 — Ubah tugas' }, params: IdParam, body: TugasUpdateBody, response: { 200: DataEnvelope(TugasDiubah) } },
-        async ({ params, body, user, activeRole }) => {
+        { detail: { tags: ['Akademik'], summary: 'A07 — Ubah tugas' }, params: IdParam, body: TugasUpdateBody, response: { 429: ErrorResponse,  200: DataEnvelope(TugasDiubah) } },
+        async ({ params, body, user, activeRole, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'tugas-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan tugas, coba lagi sebentar.'))
+          }
           const updated = await academicService.updateTugas(
             toCtx(user, activeRole),
             params.id,
@@ -536,8 +563,14 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // konsisten dengan fondasi §1.3.2: selesai tidak kembali ke belum).
       .patch(
         '/tugas/:id/status',
-        { detail: { tags: ['Akademik'], summary: 'A08 — Tandai tugas selesai' }, params: IdParam, body: TugasStatusBody, response: { 200: DataEnvelope(TugasStatus) } },
-        async ({ params, body, user, activeRole }) => {
+        { detail: { tags: ['Akademik'], summary: 'A08 — Tandai tugas selesai' }, params: IdParam, body: TugasStatusBody, response: { 429: ErrorResponse,  200: DataEnvelope(TugasStatus) } },
+        async ({ params, body, user, activeRole, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'tugas-status')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan status tugas, coba lagi sebentar.'))
+          }
           const updated = await academicService.setTugasStatus(
             toCtx(user, activeRole),
             params.id,
@@ -566,8 +599,14 @@ function buildAcademicRoutes(prefix: string, name: string) {
       })
       .post(
         '/pengumuman',
-        { detail: { tags: ['Akademik'], summary: 'A10 — Buat pengumuman' }, body: PengumumanCreateBody, response: { 201: DataEnvelope(PengumumanDibuat) } },
-        async ({ body, user, activeRole, status }) => {
+        { detail: { tags: ['Akademik'], summary: 'A10 — Buat pengumuman' }, body: PengumumanCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(PengumumanDibuat) } },
+        async ({ body, user, activeRole, status, set, request }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'pengumuman')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengumuman, coba lagi sebentar.'))
+          }
           const created = await academicService.createPengumuman(
             toCtx(user, activeRole),
             { ...body, prioritas: body.prioritas ?? 'biasa' },

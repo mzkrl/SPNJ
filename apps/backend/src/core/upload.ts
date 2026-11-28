@@ -239,6 +239,24 @@ export async function deleteFromMinio(key: string): Promise<void> {
   await s3.delete(key)
 }
 
+/**
+ * Cek keberadaan objek di MinIO (HEAD/stat — putaran 12, RENDAH-3).
+ * Dipakai resolveAttachment complaint: `foto_url`/`lampiran_url` yang
+ * berbentuk key internal tapi tidak ada objeknya ditolak 400, supaya key
+ * karangan tidak tersimpan lalu 404 belakangan saat diunduh. Bun S3File
+ * `.exists()` melempar bila MinIO tidak terjangkau — pemanggil
+ * memperlakukannya sebagai "tidak ada" (400), bukan 500, supaya
+ * kegagalan storage tidak lolos sebagai laporan tanpa lampiran yang sah.
+ * false juga bila key tidak ada (404 dari S3).
+ */
+export async function objectExists(key: string): Promise<boolean> {
+  try {
+    return await s3.file(key).exists()
+  } catch {
+    return false
+  }
+}
+
 /** Stream file privat setelah cek akses — response langsung dari MinIO. */
 export function streamFromMinio(key: string, mime: string, filename: string, inline = false): Response {
   return new Response(s3.file(key).stream(), {

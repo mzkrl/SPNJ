@@ -416,7 +416,7 @@ async function findAlternatives(
   const mrows = await db<Array<{ jam_mulai: string; jam_selesai: string }>>`
     SELECT jam_mulai::text AS jam_mulai, jam_selesai::text AS jam_selesai
     FROM jadwal_maintenance
-    WHERE fasilitas_id = ${roomId} AND status = 'aktif' AND tanggal = ${tanggal}
+    WHERE fasilitas_id = ${roomId} AND status = 'aktif' AND deleted_at IS NULL AND tanggal = ${tanggal}
     ORDER BY jam_mulai ASC`
   const busy = [
     ...rrows.map((r) => {
@@ -601,7 +601,7 @@ export const facilityService: FacilityService = {
     const mrows = await sql<Array<{ jam_mulai: string; jam_selesai: string; alasan: string }>>`
       SELECT jam_mulai::text AS jam_mulai, jam_selesai::text AS jam_selesai, alasan
       FROM jadwal_maintenance
-      WHERE fasilitas_id = ${id} AND status = 'aktif' AND tanggal = ${tanggal}
+      WHERE fasilitas_id = ${id} AND status = 'aktif' AND deleted_at IS NULL AND tanggal = ${tanggal}
         AND jam_mulai < ${sampai} AND jam_selesai > ${dari}
       ORDER BY jam_mulai ASC`
 
@@ -983,6 +983,15 @@ export const facilityService: FacilityService = {
       // `disetujui` mengulang cek bentrok DALAM transaksi yang sama (row lock
       // + re-check): bentrok -> 409 dan status TETAP `menunggu`.
       if (input.keputusan === 'disetujui') {
+        // Putaran 12 (SEDANG-1): kunci JUGA baris fasilitas (FOR UPDATE)
+        // sebelum re-check — pola yang sama dengan B05 (FOR UPDATE fasilitas
+        // + re-check findConflict). Tanpa ini, B11 createMaintenance yang
+        // berjalan bersamaan tidak menunggu B07: B11 tidak mengunci baris
+        // peminjaman, jadi re-check B07 bisa lolos bersamaan dengan INSERT
+        // maintenance B11 (dan sebaliknya). Dengan lock fasilitas, B07 dan
+        // B11 saling menunggu di baris yang sama; yang kedua melihat hasil
+        // yang pertama.
+        await tx`SELECT id FROM fasilitas WHERE id = ${row.fasilitas_id} FOR UPDATE`
         const conflict = await findConflict(tx, row.fasilitas_id, row.tanggal, row.jam_mulai, row.jam_selesai, row.id)
         if (conflict) {
           await throwRoomConflict(tx, row.fasilitas_id, row.tanggal, row.jam_mulai, row.jam_selesai, row.id)
@@ -1280,6 +1289,18 @@ export const facilityService: FacilityService = {
     let created: MaintenanceRow | null = null
     try {
       created = await sql.begin(async (tx) => {
+        // Putaran 12 (SEDANG-1): B11 TIDAK PERNAH mengunci baris fasilitas —
+        // re-check findConflict di dalam tx saja tidak cukup: B05 yang
+        // sedang berjalan sudah memegang FOR UPDATE fasilitas, tapi B11
+        // tidak ikut antre di lock itu, sehingga re-check B11 bisa membaca
+        // (dan lolos) bersamaan dengan INSERT peminjaman B05. Kunci baris
+        // fasilitas DULU (dengan lock_timeout 2 detik yang sama seperti
+        // B05) — B05 dan B11 kini saling menunggu di lock yang sama, dan
+        // yang kedua me-re-check sesudah yang pertama commit.
+        await tx`SET LOCAL lock_timeout = '2s'`
+        const facLocked = (await tx`
+          SELECT id, status FROM fasilitas WHERE id = ${fasilitasId} FOR UPDATE`) as Array<{ id: string; status: string }>
+        if (!facLocked[0]) throw notFound('Fasilitas')
         const conflictTx = await findConflict(tx, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
         if (conflictTx) {
           await throwRoomConflict(tx, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
@@ -1320,6 +1341,53 @@ export const facilityService: FacilityService = {
       throw mapPgError(e)
     }
     return created ? toMaintenanceDTO(created) : null
+  },
+
+  // --- B13 — pulihkan status fasilitas (putaran 12, SEDANG-3) ---
+  // B09 returnPeminjaman (rusak) mengunci fasilitas ke 'maintenance' dan
+  // getAvailability memblokir semua slot selama status itu — tanpa endpoint
+  // ini fasilitas tidak pernah bisa dipakai lagi lewat API. HANYA transisi
+  // 'maintenance' -> 'tersedia' yang diizinkan: fasilitas 'tersedia' yang
+  // di-PATCH ke 'tersedia' (no-op) ditolak 400 juga (bukan transisi), dan
+  // 'nonaktif' tidak bisa dihidupkan lewat jalur ini (butuh keputusan
+  // admin terpisah — sengaja tidak dibuka di H-1 final).
+  async setFasilitasStatus(auth, fasilitasId, status) {
+    await requirePengelola(auth)
+    if (status !== 'tersedia') {
+      throw validationError('Hanya transisi maintenance -> tersedia yang diizinkan lewat endpoint ini', [
+        { field: 'status', issue: 'hanya nilai tersedia yang diterima' },
+      ])
+    }
+    const sql = getSql()
+    const updated = await sql.begin(async (tx) => {
+      const rows = (await tx`
+        SELECT id, kode, nama, jenis, gedung, kapasitas, deskripsi, foto_url, status
+        FROM fasilitas WHERE id = ${fasilitasId} FOR UPDATE`) as Array<FasilitasRow>
+      const row = rows[0]
+      if (!row) return null
+      if (row.status !== 'maintenance') {
+        throw validationError(
+          `Fasilitas berstatus ${row.status} — hanya fasilitas maintenance yang bisa dipulihkan ke tersedia`,
+          [{ field: 'status', issue: `status saat ini ${row.status}` }],
+        )
+      }
+      const nowIso = new Date().toISOString()
+      const out = (await tx`
+        UPDATE fasilitas SET status = 'tersedia', updated_at = ${nowIso}
+        WHERE id = ${fasilitasId}
+        RETURNING id, kode, nama, jenis, gedung, kapasitas, deskripsi, foto_url, status`) as Array<FasilitasRow>
+      await writeAudit(asAuditTx(tx), {
+        actor: auth.userId,
+        role: auth.activeRole,
+        action: 'FACILITY_STATUS_RESTORED',
+        entity: 'fasilitas',
+        entityId: fasilitasId,
+        meta: { dari: 'maintenance', ke: 'tersedia' },
+        sebelum: { status: 'maintenance' },
+      })
+      return out[0] ? toFasilitasDTO(out[0]) : null
+    })
+    return updated
   },
 
   // --- B12 — riwayat pemakaian fasilitas ---

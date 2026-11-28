@@ -331,9 +331,15 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
           detail: { tags: ['Beasiswa'], summary: 'C2-06 — Putuskan pengajuan beasiswa' },
           params: IdParam,
           body: PutusanBody,
-          response: { 200: DataEnvelope(PengajuanBeasiswa) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PengajuanBeasiswa) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'beasiswa-putuskan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak keputusan beasiswa, coba lagi sebentar.'))
+          }
           const updated = await beasiswaService.putuskan(
             { userId: user.id, activeRole },
             params.id,

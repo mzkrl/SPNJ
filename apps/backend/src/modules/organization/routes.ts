@@ -105,7 +105,10 @@ import {
   ProkerDetail,
   ProkerSummary,
   TugasProker,
+  ErrorResponse,
 } from '../../lib/response-schemas'
+import { takeWriteSlot } from '../../lib/write-throttle'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // Enum — mirror persis database-schema.sql §1 / fondasi §1.3.6.
@@ -432,9 +435,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: AnggotaCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D04 — Tambah anggota' },
-          response: { 201: DataEnvelope(AnggotaOrganisasi) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(AnggotaOrganisasi) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'organisasi-anggota')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penambahan anggota, coba lagi sebentar.'))
+          }
           const result = await orgService.addMember(getSql(), toActor(user, activeRole), params.id, {
             mahasiswaId: body.mahasiswa_id,
             jabatan: body.jabatan,
@@ -449,9 +458,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String(), anggotaId: t.String() }),
           body: AnggotaUpdateBody,
           detail: { tags: ['Organisasi'], summary: 'D05 — Ubah jabatan / nonaktifkan anggota' },
-          response: { 200: AnggotaUpdateResponse },
+          response: { 429: ErrorResponse,  200: AnggotaUpdateResponse },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'organisasi-anggota-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan anggota, coba lagi sebentar.'))
+          }
           const result = await orgService.updateMember(
             getSql(),
             toActor(user, activeRole),
@@ -467,9 +482,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         {
           body: ProkerCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D07 — Buat proker' },
-          response: { 201: DataEnvelope(ProkerSummary) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(ProkerSummary) },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'proker')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan proker, coba lagi sebentar.'))
+          }
           const result = await orgService.createProker(getSql(), toActor(user, activeRole), {
             organisasiId: body.organisasi_id,
             nama: body.nama,
@@ -487,9 +508,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: ProkerUpdateBody,
           detail: { tags: ['Organisasi'], summary: 'D09 — Ubah proker / ubah status' },
-          response: { 200: DataEnvelope(ProkerSummary) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(ProkerSummary) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'proker-ubah')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan proker, coba lagi sebentar.'))
+          }
           const result = await orgService.updateProker(getSql(), toActor(user, activeRole), params.id, {
             nama: body.nama,
             deskripsi: body.deskripsi,
@@ -505,9 +532,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: TugasProkerCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D10 — Pecah proker jadi tugas' },
-          response: { 201: DataEnvelope(TugasProker) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(TugasProker) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'proker-tugas')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penambahan tugas proker, coba lagi sebentar.'))
+          }
           const result = await orgService.createTugasProker(getSql(), toActor(user, activeRole), params.id, {
             judul: body.judul,
             penanggungJawabId: body.penanggung_jawab_id,
@@ -522,9 +555,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: ProposalAjukanBody,
           detail: { tags: ['Organisasi'], summary: 'D12 — Ajukan proposal' },
-          response: { 200: DataEnvelope(ProkerSummary) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(ProkerSummary) },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'proker-proposal')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengajuan proposal, coba lagi sebentar.'))
+          }
           const result = await orgService.submitProposal(getSql(), toActor(user, activeRole), params.id, {
             pembimbingId: body.pembimbing_id,
           })
@@ -536,9 +575,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
           params: t.Object({ id: t.String() }),
           body: DokumentasiCreateBody,
           detail: { tags: ['Organisasi'], summary: 'D14 — Unggah arsip dokumentasi/LPJ' },
-          response: { 201: DataEnvelope(Dokumentasi) },
+          response: { 429: ErrorResponse,  201: DataEnvelope(Dokumentasi) },
         },
-        async ({ user, activeRole, params, body, set }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+          const throttle = takeWriteSlot(user.id, 'proker-dokumentasi')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak unggah dokumentasi, coba lagi sebentar.'))
+          }
           const result = await orgService.createDokumentasi(getSql(), toActor(user, activeRole), params.id, {
             judul: body.judul,
             berkasUrl: body.berkas_url,

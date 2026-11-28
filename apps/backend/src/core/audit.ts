@@ -158,6 +158,7 @@ export const AUDIT_ACTIONS = [
   'ROOM_RETURNED',
   'ROOM_BOOKING_CANCELLED',
   'MAINTENANCE_CREATED',
+  'FACILITY_STATUS_RESTORED',
   'COMPLAINT_CREATED',
   'COMPLAINT_STATUS_CHANGED',
   'COMPLAINT_UPDATE_ADDED',
@@ -223,6 +224,7 @@ export const AUDIT_ENTITIES = [
   'pengumuman',
   'peminjaman',
   'jadwal_maintenance',
+  'fasilitas',
   'laporan',
   'organisasi',
   'anggota_organisasi',
@@ -327,6 +329,7 @@ export function modulForEntity(entity: AuditEntity): string {
       return 'academic'
     case 'peminjaman':
     case 'jadwal_maintenance':
+    case 'fasilitas':
       return 'facility'
     case 'laporan':
       return 'complaint'

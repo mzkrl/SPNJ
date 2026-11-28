@@ -59,6 +59,7 @@ import {
   idempotencyFillTx,
   idempotencyGet,
 } from '../../core/idempotency'
+import { sha256Hex } from '../../core/crypto'
 import { deleteFromMinio, s3 } from '../../core/upload'
 import { env } from '../../env'
 import type { Role } from '../../core/auth'
@@ -549,7 +550,24 @@ async function checkRoomConflict(
     class_session_id: string | null
     judul_event: string | null
   }>
-  if (rows.length === 0) return { bentrok: false, label: null, alternatives: [] }
+  if (rows.length === 0) {
+    // Putaran 12 (SEDANG-1): maintenance TIDAK ada di room_reservations —
+    // tanpa cek ini, event (create/publish/update) bisa digeser ke slot
+    // maintenance aktif tanpa 409 (pola yang sama dengan race B05-vs-B11
+    // di facility). Cek tabel jadwal_maintenance sendiri, dengan filter
+    // deleted_at IS NULL yang sama seperti findConflict facility.
+    const mrows = (await q`
+      SELECT alasan FROM jadwal_maintenance
+      WHERE fasilitas_id = ${ruanganId} AND status = 'aktif' AND deleted_at IS NULL
+        AND tanggal = ${tanggal}
+        AND jam_mulai < ${jamSelesai} AND jam_selesai > ${jamMulai}
+      ORDER BY jam_mulai ASC LIMIT 1`) as unknown as Array<{ alasan: string }>
+    if (mrows.length > 0) {
+      const alternatives = await findFreeSlots(db, ruanganId, tanggal, jamMulai, jamSelesai, excludeEventId)
+      return { bentrok: true, label: `Bentrok dengan maintenance: ${mrows[0].alasan}`, alternatives }
+    }
+    return { bentrok: false, label: null, alternatives: [] }
+  }
   const r = rows[0]
   const label = r.judul_event
     ? `Bentrok dengan event "${r.judul_event}"`
@@ -588,6 +606,19 @@ async function findFreeSlots(
     s: new Date(b.start_at).getTime(),
     e: new Date(b.end_at).getTime(),
   }))
+  // Putaran 12 (SEDANG-1): slot maintenance aktif juga sibuk — alternatif
+  // yang diusulkan tidak boleh jatuh di jam maintenance.
+  const maint = (await q`
+    SELECT jam_mulai::text AS jam_mulai, jam_selesai::text AS jam_selesai
+    FROM jadwal_maintenance
+    WHERE fasilitas_id = ${ruanganId} AND status = 'aktif' AND deleted_at IS NULL
+      AND tanggal = ${tanggal}`) as unknown as Array<{ jam_mulai: string; jam_selesai: string }>
+  for (const m of maint) {
+    intervals.push({
+      s: eventDateTime(tanggal, m.jam_mulai).getTime(),
+      e: eventDateTime(tanggal, m.jam_selesai).getTime(),
+    })
+  }
   const out: ConflictAlternative[] = []
   let cursor = Math.max(dayStart.getTime(), eventDateTime(tanggal, jamMulai).getTime())
   // Bulatkan ke kelipatan 30 menit berikutnya.
@@ -1500,8 +1531,8 @@ async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut>
       const created = await sql.begin(async (tx) => {
         const t = asTx(tx)
         const rows = (await tx`
-          INSERT INTO qr_token_event (event_id, token, berlaku_dari, berlaku_sampai, status, dibuat_oleh)
-          VALUES (${ev.id}, ${token}, ${w.dari.toISOString()}, ${w.sampai.toISOString()}, 'aktif', ${actor.userId})
+          INSERT INTO qr_token_event (event_id, token, token_hash, berlaku_dari, berlaku_sampai, status, dibuat_oleh)
+          VALUES (${ev.id}, ${token}, ${sha256Hex(token)}, ${w.dari.toISOString()}, ${w.sampai.toISOString()}, 'aktif', ${actor.userId})
           RETURNING id, event_id, token, berlaku_dari, berlaku_sampai, status`) as unknown as QrTokenRow[]
         await auditInTx(t, actor, 'EVENT_QR_TOKEN_CREATE', 'qr_token_event', rows[0].id, null, {
           event_id: ev.id, berlaku_dari: w.dari.toISOString(), berlaku_sampai: w.sampai.toISOString(),
@@ -1658,9 +1689,16 @@ export async function recordAttendance(input: RecordAttendanceInput): Promise<Pr
       throw new AppError(422, 'VALIDATION_ERROR', 'Jendela presensi sudah ditutup (30 menit sesudah acara selesai)')
     }
     // --- Validasi token (berlaku untuk QR maupun kode manual) ---
+    // Putaran 12 (RENDAH-1): verifikasi memakai HASH (token_hash, migrasi
+    // 018) — TIDAK LAGI `WHERE token = <input>`. Fallback plaintext hanya
+    // untuk baris yang token_hash-nya NULL (DB belum di-backfill); bila hash
+    // ADA tapi tidak cocok, fallback tidak boleh lolos (hash mismatch =
+    // token salah, bukan baris lama).
     const tokens = (await tx`
       SELECT id, event_id, token, berlaku_dari, berlaku_sampai, status
-      FROM qr_token_event WHERE token = ${code} FOR UPDATE`) as unknown as QrTokenRow[]
+      FROM qr_token_event
+      WHERE token_hash = ${sha256Hex(code)} OR (token_hash IS NULL AND token = ${code})
+      FOR UPDATE`) as unknown as QrTokenRow[]
     const token = tokens[0]
     if (!token || token.event_id !== ev.id) {
       throw new AppError(409, 'CONFLICT_DETECTED', 'Token QR / kode manual tidak dikenal untuk event ini')
@@ -1813,11 +1851,13 @@ export async function issueCertificateForRegistration(actor: Actor, registrasiId
       const t = asTx(tx)
       // Gerbang lapis 2 (trigger DB) berjalan di INSERT ini.
       const rows = (await tx`
-        INSERT INTO sertifikat (registrasi_id, kode_verifikasi, file_url, nama_peserta_snapshot, nama_event_snapshot)
-        VALUES (${registrasiId}, ${kode}, ${key}, ${r.nama_peserta}, ${r.judul})
+        INSERT INTO sertifikat (registrasi_id, kode_verifikasi, kode_verifikasi_hash, file_url, nama_peserta_snapshot, nama_event_snapshot)
+        VALUES (${registrasiId}, ${kode}, ${sha256Hex(kode)}, ${key}, ${r.nama_peserta}, ${r.judul})
         RETURNING id, registrasi_id, kode_verifikasi, file_url, nama_peserta_snapshot, nama_event_snapshot, diterbitkan_at`) as unknown as SertifikatRow[]
+      // Audit TIDAK mencatat kode plaintext (putaran 12, RENDAH-1) — hanya
+      // hash-nya (cukup untuk korelasi, tidak cukup untuk memakai kode).
       await auditInTx(t, actor, 'CERTIFICATE_ISSUE', 'sertifikat', rows[0].id,
-        { registrasi_status: 'hadir' }, { kode_verifikasi: kode })
+        { registrasi_status: 'hadir' }, { kode_verifikasi_hash: sha256Hex(kode) })
       return rows[0]
     })
     emitDomainEvents([{
@@ -2010,13 +2050,19 @@ export async function getEventRecap(actor: Actor, eventId: string): Promise<Even
 /** CSV rekap (dipakai route E14 `?format=csv`). Tanpa NIM/email — hanya nama + status.
  * Putaran 11 (RENDAH-2): cegah formula injection — field string yang diawali
  * `=`, `+`, `-`, `@` atau tab di-prefix `'` (kutip tunggal) supaya spreadsheet
- * tidak mengeksekusinya sebagai formula. Berlaku untuk SEMUA kolom string. */
+ * tidak mengeksekusinya sebagai formula. Berlaku untuk SEMUA kolom string.
+ * Putaran 12 (RENDAH-3): perluas ke pola OWASP — awalan setelah trim spasi/
+ * tab/\r: `= + - @ | %` dan `\r` sendiri; field yang diawali tab/\r juga
+ * di-prefix (tab/\r bisa menyembunyikan formula dari mata). SEMUA kolom
+ * string lewat esc() (termasuk status + registered_at yang sebelumnya
+ * mentah — format CSV berubah: semua kolom kini dikutip; test R11
+ * disesuaikan). */
 export function buildRecapCsv(recap: EventRecap): string {
-  const formulaSafe = (v: string): string => (/^[=+\-@\t]/.test(v) ? `'${v}` : v)
+  const formulaSafe = (v: string): string => (/^[ \t\r]*[=+\-@|%]/.test(v) || /^[\t\r]/.test(v) ? `'${v}` : v)
   const esc = (v: string | null): string => `"${formulaSafe(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     'nama_peserta,status,registered_at',
-    ...recap.pendaftar.map((p) => `${esc(p.namaPeserta)},${formulaSafe(p.status)},${p.registeredAt ?? ''}`),
+    ...recap.pendaftar.map((p) => `${esc(p.namaPeserta)},${esc(p.status)},${esc(p.registeredAt)}`),
   ]
   return `${lines.join('\n')}\n`
 }
@@ -2038,7 +2084,9 @@ export async function verifyCertificatePublic(kode: string): Promise<PublicVerif
   if (!normalized) throw notFound('Kode verifikasi')
   const rows = (await sql`
     SELECT s.nama_peserta_snapshot AS nama_peserta, s.nama_event_snapshot AS nama_event
-    FROM sertifikat s WHERE s.kode_verifikasi = ${normalized}`) as unknown as Array<{
+    FROM sertifikat s
+    WHERE s.kode_verifikasi_hash = ${sha256Hex(normalized)}
+       OR (s.kode_verifikasi_hash IS NULL AND s.kode_verifikasi = ${normalized})`) as unknown as Array<{
     nama_peserta: string
     nama_event: string
   }>

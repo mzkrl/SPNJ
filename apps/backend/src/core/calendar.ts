@@ -390,6 +390,7 @@ async function fetchDayOccupancy(db: DbExecutor, roomId: string, tanggal: string
     FROM jadwal_maintenance
     WHERE fasilitas_id = ${roomId}
       AND status = 'aktif'
+      AND deleted_at IS NULL
       AND tanggal = ${tanggal}`
 
   // -- cal:fasilitas-status

@@ -30,7 +30,9 @@ import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { AppError, notFound } from '../../errors'
 import { apiKeysService } from './service'
-import { DataEnvelope, PagedEnvelope } from '../../lib/response-schemas'
+import { DataEnvelope, ErrorResponse, PagedEnvelope } from '../../lib/response-schemas'
+import { takeWriteSlot } from '../../lib/write-throttle'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service
@@ -205,9 +207,15 @@ export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
         security: [{ cookieAuth: [] }],
       },
       params: IdParam,
-      response: { 200: DataEnvelope(ApiKeyMeta) },
+      response: { 429: ErrorResponse,  200: DataEnvelope(ApiKeyMeta) },
     },
-    async ({ user, activeRole, params }) => {
+    async ({ user, activeRole, params, set, request, status }) => {
+      // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
+      const throttle = takeWriteSlot(user.id, 'api-key-hapus')
+      if (!throttle.allowed) {
+        set.headers['retry-after'] = String(throttle.retryAfterSec)
+        return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penghapusan API key, coba lagi sebentar.'))
+      }
       const revoked = await apiKeysService.revokeApiKey(
         { userId: user.id, activeRole },
         params.id,
