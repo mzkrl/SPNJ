@@ -11,15 +11,25 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~10.48 WIB
+## Keadaan saat ini — 28 Nov 2026 ~10.55 WIB
 
-- HEAD `a90dce2`, 154 commit; CI HIJAU PENUH tujuh kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1 — perbaikan gitleaks `GITHUB_TOKEN` terverifikasi pertama kali), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1): kedua job sukses di ketujuhnya, harness 1371 pass / 0 fail, 66 file. 3 commit fixer putaran 22 (`0d731b8` + `f73330b` + `a90dce2`) di-push ~10.40 WIB, remote sinkron HEAD `a90dce2`.
+- HEAD `8e11838`, 155 commit; CI HIJAU PENUH delapan kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1 — perbaikan gitleaks `GITHUB_TOKEN` terverifikasi pertama kali), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1), run 46104681027 (HEAD `8e11838`, hijau attempt 1): kedua job sukses di kedelapannya, harness 1371 pass / 0 fail, 66 file. 1 commit fixer putaran 23 (`8e11838`) di-push ~10.49 WIB, remote sinkron HEAD `8e11838`.
 - OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `c2fd233` — deploy backend `eb4ed47+` selesai ~10.35 WIB, GET `/api/v1/status` kini disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–22).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–23).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~10.49 WIB — HEAD `8e11838` (155 commit)
+
+- Backend: NOL temuan (putaran 23); harness 1371 pass / 0 fail (66 file).
+- Security: NOL temuan (323 tes keamanan 0 fail).
+- Frontend: NOL temuan.
+- Data/docs: 2 RENDAH (kronologi putaran 22 belum ada di dokumen mana pun + "Keadaan saat ini" tertinggal 3 commit + API.md tabel Event 3 baris kurang "Adm") — diperbaiki `8e11838`.
+- Dokumen (`8e11838`): segmen putaran 22 di 5 dokumen status + "Keadaan saat ini" → a90dce2/154/CI 7x + API.md 3 baris Event "Pan, Adm, SA" (guard `PANITIA_READ_ROLES`, `routes.ts:167`); zip di-rebuild (21 file, 561.437 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 8x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1 + 46104681027 attempt 1).
+- 1 commit fixer putaran 23 (`8e11838`) di-push ~10.49 WIB, remote sinkron HEAD `8e11838`.
 
 ### 28 Nov 2026 ~10.40 WIB — HEAD `a90dce2` (154 commit)
 

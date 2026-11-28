@@ -573,6 +573,7 @@ Event kampus: panitia membuat event, mahasiswa mendaftar, presensi memakai QR (a
 | GET | `/api/v1/events/:id/registrasi` | Pan, Adm, SA | Daftar pendaftar event itu (mahasiswa tidak bisa melihat daftar pendaftar event). |
 | POST | `/api/v1/events/:id/presensi` | Mhs, Pan, SA | Presensi — mahasiswa check-in sendiri (QR/kode) atau panitia yang menandai. |
 | GET | `/api/v1/events/:id/qr-token` | Pan, Adm, SA | QR + kode manual 6 karakter untuk check-in (ditampilkan di halaman detail panitia). |
+| POST | `/api/v1/events/:id/qr-token` | Pan, SA | Buat token QR event (200 bila sudah ada, 201 bila baru). Hanya panitia pembuat (+ super_admin). |
 | POST | `/api/v1/events/:id/qr-token/rotate` | Pan, SA | Rotate token QR: token lama kedaluwarsa, token baru dibuat (`201`). Hanya panitia pembuat (+ super_admin). |
 | POST | `/api/v1/events/:id/qr-token/revoke` | Pan, SA | Cabut token QR aktif (`200`); GET sesudahnya → `404`. Hanya panitia pembuat (+ super_admin). |
 | POST | `/api/v1/events/:id/sertifikat/terbitkan` | Pan, SA | Terbitkan sertifikat PDF untuk peserta yang hadir. |
