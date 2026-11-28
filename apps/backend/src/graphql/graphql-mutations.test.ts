@@ -815,6 +815,43 @@ describe('GraphQL v2 — access-logs + core', () => {
     expect(b.tandaiSemuaNotifikasiDibaca).toBeUndefined()
   })
 
+  test('idempotensi handler: mutasi SAMA + alias berbeda + kunci sama -> keduanya jalan, respons berkunci alias sendiri', async () => {
+    // Regresi putaran 30 security (TERBUKTI live): collectMutationFields
+    // dulu hanya mengumpulkan sel.name.value — dokumen B dengan alias
+    // berbeda tapi field sama berbagi resourceId dengan A, dan replay
+    // mengembalikan respons berkunci alias A (data.b1 undefined).
+    const key = `gql-mut-alias-${uniq()}`
+    const a = await gqlData(
+      cookies.mhs,
+      `mutation { a1: tandaiSemuaNotifikasiDibaca { updated } }`,
+      undefined,
+      { 'idempotency-key': key },
+    )
+    expect(typeof a.a1.updated).toBe('number')
+    // Field SAMA, alias BERBEDA, kunci SAMA -> harus dieksekusi sendiri,
+    // respons berkunci aliasnya sendiri (b1), bukan replay berkunci a1.
+    const b = await gqlData(
+      cookies.mhs,
+      `mutation { b1: tandaiSemuaNotifikasiDibaca { updated } }`,
+      undefined,
+      { 'idempotency-key': key },
+    )
+    expect(b.b1).toBeDefined()
+    expect(typeof b.b1.updated).toBe('number')
+    expect(b.a1).toBeUndefined()
+    // Replay dokumen B yang sama persis (alias sama) -> respons tersimpan
+    // berkunci b1.
+    const b2 = await gqlData(
+      cookies.mhs,
+      `mutation { b1: tandaiSemuaNotifikasiDibaca { updated } }`,
+      undefined,
+      { 'idempotency-key': key },
+    )
+    expect(b2.b1).toBeDefined()
+    expect(typeof b2.b1.updated).toBe('number')
+    expect(b2.a1).toBeUndefined()
+  })
+
   test('idempotensi handler: dokumen multi-field (service-handled pertama) + retry -> tidak ada eksekusi ulang', async () => {
     // Regresi putaran 29 backend: handlerIdempotent dulu hanya ditentukan
     // field PERTAMA — bila field pertama service-handled (createPeminjaman),
