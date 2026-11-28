@@ -11,15 +11,25 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~11.20 WIB
+## Keadaan saat ini — 28 Nov 2026 ~11.27 WIB
 
-- HEAD `ad5d5a7`, 158 commit; CI HIJAU PENUH sebelas kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1), run 46104681027 (HEAD `8e11838`, hijau attempt 1), run 46105440319 (HEAD `a91e55a`, hijau attempt 1), run 46106056844 (HEAD `9c1e3e7`, hijau attempt 1), run 46106684128 (HEAD `ad5d5a7`, hijau attempt 1): kedua job sukses di kesebelasnya, harness 1371 pass / 0 fail, 66 file. 2 commit fixer putaran 25 (`9c1e3e7` + `ad5d5a7`) di-push ~11.07 + ~11.16 WIB, remote sinkron HEAD `ad5d5a7`.
+- HEAD `437bef8`, 160 commit; CI HIJAU PENUH dua belas kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1), run 46104681027 (HEAD `8e11838`, hijau attempt 1), run 46105440319 (HEAD `a91e55a`, hijau attempt 1), run 46106056844 (HEAD `9c1e3e7`, hijau attempt 1), run 46106684128 (HEAD `ad5d5a7`, hijau attempt 1), run 46107158958 (HEAD `437bef8`, hijau attempt 1): kedua job sukses di kedua belasnya, harness 1371 pass / 0 fail, 66 file. 2 commit fixer putaran 26 (`c6a536c` + `437bef8`) di-push ~11.21 WIB, remote sinkron HEAD `437bef8`.
 - OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `c2fd233` — deploy backend `eb4ed47+` selesai ~10.35 WIB, GET `/api/v1/status` kini disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–25).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–26).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~11.21 WIB — HEAD `437bef8` (160 commit)
+
+- Backend: NOL temuan kode + 1 RENDAH test-only (putaran 26) — `health.test.ts:59` probe `/ready` tunggal (kelas yang sama dengan flake round4 putaran 25 — `CHECK_TIMEOUT_MS` 400 ms); diperbaiki `437bef8` (retry probe `/ready` maks 5× jeda 200 ms, pola yang sama seperti `round4-fixes.test.ts`).
+- Security: NOL temuan (323 tes keamanan 0 fail).
+- Frontend: NOL temuan.
+- Data/docs: 2 RENDAH (kronologi putaran 25 belum ada di dokumen mana pun + "Keadaan saat ini" tertinggal 2 commit/1 run) — diperbaiki `c6a536c`.
+- Dokumen (`c6a536c`): segmen putaran 25 di 5 dokumen status + "Keadaan saat ini" → ad5d5a7/158/CI 11x; zip di-rebuild (21 file, 563.211 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 12x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1 + 46104681027 attempt 1 + 46105440319 attempt 1 + 46106056844 attempt 1 + 46106684128 attempt 1 + 46107158958 attempt 1).
+- 2 commit fixer putaran 26 (`c6a536c` + `437bef8`) di-push ~11.21 WIB, remote sinkron HEAD `437bef8`.
 
 ### 28 Nov 2026 ~11.16 WIB — HEAD `ad5d5a7` (158 commit)
 
