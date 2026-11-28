@@ -1,7 +1,7 @@
 # Bank Q&A Final — SuperPNJ, Final CSFEST 2026
 
 > **Aturan menjawab (rumusan §16):** jawab singkat dulu (1–2 kalimat), baru tambah detail bila juri meminta. Jangan mengarang angka. Kalau tidak tahu, katakan "itu di luar scope prototype ini, dan ini yang kami rencanakan" — lebih baik daripada berbohong. Jangan defensif saat pertanyaan jebakan.
-> Sumber: rumusan §16 (18 pertanyaan) — 12 di bawah ini adalah yang paling mungkin muncul di final, diperbarui dengan fakta Sprint 0/1 (1371 tes — 1371 pass / 0 fail, 66 file — Elysia 2 RC, repo private, tim 3 orang, 12 modul, OpenAPI live 133 paths / 162 operasi; per 28 Nov 2026 ~10.35 WIB, HEAD `c2fd233`, CI run 46103172277).
+> Sumber: rumusan §16 (18 pertanyaan) — 12 di bawah ini adalah yang paling mungkin muncul di final, diperbarui dengan fakta Sprint 0/1 (1371 tes — 1371 pass / 0 fail, 66 file — Elysia 2 RC, repo private, tim 3 orang, 12 modul, OpenAPI live 126 paths / 153 operasi; per 28 Nov 2026 ~10.35 WIB, HEAD `c2fd233`, CI run 46103172277).
 
 ## 1. Kenapa tidak fokus satu track saja? Bukankah 12 modul sekaligus terlalu luas?
 
@@ -33,11 +33,11 @@ CRUD-nya memang ada — tapi nilainya ada di aturan di antara CRUD itu: satu kal
 
 ## 8. Kenapa tidak langsung integrasi dengan SIAK asli?
 
-Karena kami tidak punya akses resmi ke sistem produksi, dan tidak seharusnya punya dalam hackathon. Arsitektur kami API-first: model data kami selaras dengan entitas SIAK (mahasiswa, mata kuliah, jadwal, ruangan), dan OpenAPI 3.1 kami (**133 paths / 162 operasi live**) adalah kontrak integrasinya — sehingga Fase 2 adalah impor data + SSO, bukan tulis ulang. Roadmap Fase 1–3 kami tulis sebagai rencana, bukan klaim — posisi kami pelengkap, bukan pengganti SIAK/e-learning/SPIRIT dalam semalam.
+Karena kami tidak punya akses resmi ke sistem produksi, dan tidak seharusnya punya dalam hackathon. Arsitektur kami API-first: model data kami selaras dengan entitas SIAK (mahasiswa, mata kuliah, jadwal, ruangan), dan OpenAPI 3.1 kami (**126 paths / 153 operasi live**) adalah kontrak integrasinya — sehingga Fase 2 adalah impor data + SSO, bukan tulis ulang. Roadmap Fase 1–3 kami tulis sebagai rencana, bukan klaim — posisi kami pelengkap, bukan pengganti SIAK/e-learning/SPIRIT dalam semalam.
 
 ## 9. Tim kalian cuma 3 orang — bagaimana bisa membangun 12 modul dalam 2 hari?
 
-Karena kami tidak membangun 12 aplikasi — kami membangun 1 core (auth, dashboard, kalender terpadu, design system) dan 12 modul di atas data yang sama, dalam 1 repo dengan 151 commit yang kecil dan berpesan jelas (per 28 Nov 2026 ~10.35 WIB, HEAD `c2fd233`). Bukti kerjanya bisa diperiksa: 1371 tes (1371 pass / 0 fail, 66 file; CI run 46103172277, HEAD `c2fd233`), 60 entri Neon (56 tabel + 4 view), OpenAPI live 133 paths / 162 operasi, dan gate typecheck, build, spike test, endpoint test hijau; CI hijau — 1 fail race POST qr-token putaran 12 sudah diperbaiki di putaran 13 (lihat CHANGELOG-API.md). Kecepatan itu datang dari satu core yang dipakai ulang, bukan dari memotong kualitas.
+Karena kami tidak membangun 12 aplikasi — kami membangun 1 core (auth, dashboard, kalender terpadu, design system) dan 12 modul di atas data yang sama, dalam 1 repo dengan 151 commit yang kecil dan berpesan jelas (per 28 Nov 2026 ~10.35 WIB, HEAD `c2fd233`). Bukti kerjanya bisa diperiksa: 1371 tes (1371 pass / 0 fail, 66 file; CI run 46103172277, HEAD `c2fd233`), 60 entri Neon (56 tabel + 4 view), OpenAPI live 126 paths / 153 operasi, dan gate typecheck, build, spike test, endpoint test hijau; CI hijau — 1 fail race POST qr-token putaran 12 sudah diperbaiki di putaran 13 (lihat CHANGELOG-API.md). Kecepatan itu datang dari satu core yang dipakai ulang, bukan dari memotong kualitas.
 
 ## 10. Apa rencana setelah hackathon — dan bagaimana kalau UPATIK/pimpinan menolak?
 

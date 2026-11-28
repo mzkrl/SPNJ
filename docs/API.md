@@ -2,7 +2,7 @@
 
 > **Status dokumen:** 28 Nov 2026, ~08.55 WIB — ditulis dari spesifikasi OpenAPI live + kode backend.
 > **API live:** `https://api.ajsb.tech` — spesifikasi mesin: `https://api.ajsb.tech/openapi/json`
-> **Versi yang didokumentasikan:** v1 REST — **133 path, 162 operasi** (terverifikasi live 28 Nov 2026 ~10.35 WIB) — ditambah **GraphQL API v2 (§13): 69 query + 57 mutasi** di `POST /api/v2/graphql` (di-merge ke master HEAD `e5d84b0`, 28 Nov 2026; sudah di-deploy ke VPS — live `a934293`, terverifikasi 28 Nov 2026 ~13.22 WIB).
+> **Versi yang didokumentasikan:** v1 REST — **126 path, 153 operasi** (terverifikasi live 28 Nov 2026 ~20.46 WIB — hitung ulang dari `/openapi/json` live + kode: alias `/api/v1/academic/*` disembunyikan dari spec, 11 operasi; +2 endpoint baru `GET /api/v1/academic/kelas`, `GET /api/v1/akademia/nilai`) — ditambah **GraphQL API v2 (§13): 69 query + 57 mutasi** di `POST /api/v2/graphql` (di-merge ke master HEAD `e5d84b0`, 28 Nov 2026; sudah di-deploy ke VPS — live `a934293`, terverifikasi 28 Nov 2026 ~13.22 WIB).
 > Dokumen ini adalah panduan cara memakai API. Spesifikasi formal (skema JSON per endpoint) tetap ada di `/openapi/json`.
 > Dokumen strategi integrasi (adapter sistem lama, webhook, Strangler Fig) ada di `openapi-integrasi.md` di paket rumusan.
 
@@ -193,7 +193,7 @@ Menghapus sesi di server. Respons: `{"ok":true}`. Setelah logout, cookie lama me
 
 ### 3.2 Kunci API per-user (untuk program, automatisasi & MCP)
 
-> **Status: LIVE — 28 Nov 2026.** Modul kunci API sudah live dan endpoint-nya muncul di `/openapi/json` (133 path / 162 operasi, terverifikasi ~10.35 WIB): `GET /api/v1/api-keys`, `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id`. Bagian ini mendokumentasikan perilaku live yang sudah diverifikasi.
+> **Status: LIVE — 28 Nov 2026.** Modul kunci API sudah live dan endpoint-nya muncul di `/openapi/json` (126 path / 153 operasi, terverifikasi ~20.46 WIB): `GET /api/v1/api-keys`, `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id`. Bagian ini mendokumentasikan perilaku live yang sudah diverifikasi.
 
 **Apa itu kunci API?** Kunci API adalah kata sandi khusus untuk program — supaya script, bot, atau server MCP Anda bisa memanggil API SuperPNJ tanpa login lewat browser. Satu user boleh punya beberapa kunci (mis. satu untuk bot pengingat tugas, satu untuk server MCP), masing-masing bisa dicabut sendiri-sendiri.
 
@@ -448,10 +448,11 @@ Respons: daftar bentrok (kosong bila tidak ada) — dipakai frontend untuk membe
 
 ### 7.2 Modul A — Akademik
 
-Jadwal kuliah, mata kuliah, tugas kuliah, dan pengumuman akademik. Endpoint tersedia di dua bentuk path yang isinya sama: `/api/v1/academic/...` (kanonik) dan `/api/v1/...` (alias: `/api/v1/jadwal-kuliah`, `/api/v1/jadwal-kuliah/:id`, `/api/v1/kelas/:kelasId`, `/api/v1/mata-kuliah`, `/api/v1/pengumuman`, `/api/v1/tugas`, `/api/v1/tugas/:id`, `/api/v1/tugas/:id/status`). Contoh di bawah memakai bentuk kanonik.
+Jadwal kuliah, mata kuliah, tugas kuliah, dan pengumuman akademik. Endpoint tersedia di dua bentuk path yang isinya sama: `/api/v1/academic/...` (kanonik) dan `/api/v1/...` (alias: `/api/v1/jadwal-kuliah`, `/api/v1/jadwal-kuliah/:id`, `/api/v1/kelas/:kelasId`, `/api/v1/mata-kuliah`, `/api/v1/pengumuman`, `/api/v1/tugas`, `/api/v1/tugas/:id`, `/api/v1/tugas/:id/status`). Contoh di bawah memakai bentuk kanonik. **Catatan 28 Nov 2026 (perbaikan walkthrough, `f907196`):** bentuk kanonik `/api/v1/academic/...` tetap jalan, tapi disembunyikan dari `/openapi/json` — Scalar sempat menduplikasi tiap endpoint Akademik (A01–A11 tampil dua kali). Yang muncul di spec hanya alias `/api/v1/...` (11 operasi) + `GET /api/v1/academic/kelas` di bawah ini — tag Akademik di spec kini 12 operasi (dulu 22).
 
 | Method | Path | Peran | Deskripsi |
 |---|---|---|---|
+| GET | `/api/v1/academic/kelas` | Semua | Daftar kelas — lookup untuk picker filter kelas: `id`, `kode`, `nama`, `prodi`, `angkatan` (paginasi `page`/`per_page`). |
 | GET | `/api/v1/academic/jadwal-kuliah` | Semua | Daftar jadwal kuliah (filter `kelas_id`, `hari`, `dari`, `sampai`). Mahasiswa: kelasnya; dosen: yang diampu. |
 | POST | `/api/v1/academic/jadwal-kuliah` | Adm, SA | Buat jadwal kuliah. |
 | PATCH | `/api/v1/academic/jadwal-kuliah/:id` | Adm, Dsn, SA | Ubah jadwal (dosen boleh mengubah jadwal kelasnya — K-02: dosen boleh mengubah jadwal bila tiba-tiba berhalangan, dengan alasan yang dicatat). |
@@ -567,7 +568,7 @@ Event kampus: panitia membuat event, mahasiswa mendaftar, presensi memakai QR (a
 | GET | `/api/v1/events/` | Semua | Daftar event (filter `status`, `tanggal_dari`, `tanggal_sampai`, `page`, `per_page`). |
 | POST | `/api/v1/events/` | Pan, SA | Buat event. Body: `judul`, `deskripsi`, `poster_url`, `ruangan_id` (atau `lokasi_teks`), `tanggal`, `jam_mulai`, `jam_selesai`, `kuota` (1–10000). |
 | GET | `/api/v1/events/:id` | Semua | Detail satu event. |
-| PATCH | `/api/v1/events/:id` | Pan, SA | Ubah event. |
+| PATCH | `/api/v1/events/:id` | Pan, SA | Ubah event. `status` menerima `draft` \| `berlangsung` \| `selesai` \| `dibatalkan` — `berlangsung` adalah tombol "Mulai acara" (skema E04 sempat hanya mengizinkan `draft` \| `dibatalkan`, sehingga "Mulai acara" gagal `must be equal to constant` — diperbaiki `403c08d`, walkthrough 28 Nov D1). **Saat event mulai (`berlangsung`), token QR dibentuk otomatis** (best-effort pasca-commit) — panitia tidak perlu memanggil POST qr-token dulu; GET qr-token mengembalikan token aktif terbaru. |
 | POST | `/api/v1/events/:id/publish` | Pan, SA | `draft` → `publikasi`. |
 | POST | `/api/v1/events/:id/registrasi` | Mhs | Daftar ke event. Kuota penuh → `waiting_list`. |
 | DELETE | `/api/v1/events/:id/registrasi` | Mhs | Batalkan pendaftaran saya. |
@@ -647,9 +648,10 @@ Data akademik resmi: presensi kuliah, nilai + IPK/transkrip, evaluasi dosen (EDO
 | GET | `/api/v1/akademia/presensi` | Dsn, Adm, SA | Rekap presensi satu sesi kuliah. |
 | GET | `/api/v1/akademia/presensi/saya` | Mhs | Riwayat presensi saya + ringkasan. |
 | GET | `/api/v1/akademia/nilai/saya` | Mhs | Daftar nilai saya + IPK. |
+| GET | `/api/v1/akademia/nilai` | Semua login | Daftar nilai sesuai peran pemanggil (baru 28 Nov 2026, perbaikan walkthrough `f907196` — halaman ini sempat KOSONG untuk semua role non-mahasiswa): mahasiswa → nilainya + IPK; dosen → nilai kelas yang diampu; admin → nilai jurusan; peran lain → 200 + list kosong. Meta: `lingkup`, `ipk`, `total_sks`. |
 | GET | `/api/v1/akademia/transkrip` | Mhs | Transkrip: nilai per semester + IPK per semester + IPK kumulatif. |
-| POST | `/api/v1/akademia/nilai` | Dsn, Adm, SA | Input / ubah nilai mahasiswa (satu endpoint untuk input dan koreksi; perubahan tercatat di audit log). |
-| GET | `/api/v1/akademia/nilai/kelas` | Dsn, Adm, SA | Rekap nilai satu mata kuliah. |
+| POST | `/api/v1/akademia/nilai` | Dsn, Adm, SA | Input / ubah nilai mahasiswa (satu endpoint untuk input dan koreksi; perubahan tercatat di audit log). **Sejak `f907196`, `mahasiswa_id` dan `mata_kuliah_id` menerima NAMA atau UUID** — nama di-resolve server-side (cocok persis, tak peduli kapital; tidak ketemu/ambigu → 400 dengan pesan membantu + contoh, bukan `must match format "uuid"`). |
+| GET | `/api/v1/akademia/nilai/kelas` | Dsn, Adm, SA | Rekap nilai satu mata kuliah. `mata_kuliah_id` juga terima nama atau UUID (sama seperti POST di atas). |
 | POST | `/api/v1/akademia/edom` | Mhs | Isi EDOM (satu kali per dosen per semester — pengisian kedua → `409 DUPLICATE`). |
 | GET | `/api/v1/akademia/edom/saya` | Mhs | EDOM yang sudah saya isi. |
 | GET | `/api/v1/akademia/edom/dosen/:dosen_id` | Dsn, Adm, SA | EDOM: **hanya agregat** (rata-rata per aspek + jumlah responden) — jawaban mentah mahasiswa tidak pernah keluar lewat API. |
@@ -676,7 +678,7 @@ Repository karya ilmiah: upload PDF, kurasi, unduh.
 
 | Method | Path | Peran | Deskripsi |
 |---|---|---|---|
-| GET | `/api/v1/repository/karya` | Mhs, Dsn, Adm, SA | Katalog karya ilmiah (filter `status`, `kategori`, `q`). |
+| GET | `/api/v1/repository/karya` | Mhs, Dsn, Adm, SA | Katalog karya ilmiah (filter `status`, `kategori`, `q`). `?milik_saya=true` — hanya karya penulis_id = pemanggil ("Karya saya" di UI memakai ini sejak perbaikan walkthrough `c9c07b1` — sebelumnya menampilkan karya penulis lain). |
 | POST | `/api/v1/repository/karya` | Mhs, Dsn | Upload karya (multipart: file PDF ≤ 2 MB + metadata). |
 | GET | `/api/v1/repository/karya/saya` | Mhs, Dsn, Adm, SA | Karya milik saya + status kurasi. |
 | GET | `/api/v1/repository/karya/:id` | Mhs, Dsn, Adm, SA | Detail satu karya. |
@@ -777,11 +779,15 @@ curl -s https://api.ajsb.tech/api/v1/verify/certificate/K7M4P9
 | GET | `/api/v1/admin/metrics` | SA | Metrik in-memory (6 metrik — lihat observabilitas di `observabilitas-telemetri.md`). |
 | POST | `/api/v1/telemetry/client-error` | Semua login | Laporkan error dari frontend. Butuh login (cookie sesi atau Bearer). Rate limit 10/menit/IP. |
 
-Semua endpoint di atas muncul di `/openapi/json` live per deployment saat ini (133 paths / 162 operasi, HEAD `ec39de9`), **kecuali** `GET /api/v1/status` — disembunyikan dari spec sejak `eb4ed47` (`hide: true`): endpointnya tetap ada dan perilakunya benar (butuh `X-Status-Key`, 404 tanpa header), tapi tidak muncul di `/openapi/json`. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
+Semua endpoint di atas muncul di `/openapi/json` live per deployment saat ini (126 paths / 153 operasi, HEAD `185bef9`, terverifikasi live 28 Nov 2026 ~20.46 WIB), **kecuali** `GET /api/v1/status` — disembunyikan dari spec sejak `eb4ed47` (`hide: true`): endpointnya tetap ada dan perilakunya benar (butuh `X-Status-Key`, 404 tanpa header), tapi tidak muncul di `/openapi/json`. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
+
+**Halaman Admin (baru 28 Nov 2026, perbaikan walkthrough `5b333a9`):** aplikasi kini punya halaman `/admin` (super_admin saja, cookie sesi — role lain mendapat pesan "Halaman ini hanya untuk Super Admin") yang menampilkan metrik + log akses di atas secara read-only. Sebelumnya metrik/log akses hanya ada sebagai endpoint API di dokumentasi Scalar.
+
+**Dokumentasi interaktif — Scalar UI di `/openapi` (perubahan 28 Nov 2026, `185bef9`):** `persistAuth: false` — panel Authentication Scalar tidak lagi terisi nilai cookie sesi dari localStorage. Prefill sebelumnya adalah perilaku localStorage Scalar sendiri (`scalar-reference-auth`; default bundle `persistAuth ?? true`), **bukan kebocoran server** — server tidak pernah menyuntikkan nilai kredensial (spec tanpa `example`/`default`, cookie `__Host-sid` HttpOnly sehingga JS tidak bisa membacanya). Bundle Scalar di-pin versi `1.85.0` (bukan `latest`, supaya CDN menyajikan bundle yang sama dengan cache immutable), dan `embedSpec: true` menyematkan spec JSON di HTML `/openapi` sehingga Scalar tidak perlu satu fetch `/openapi/json` lagi sebelum render. Blank putih sebelum render didominasi unduh + parse bundle JS ±4,6 MB dari CDN — pin versi mengurangi, bukan menghilangkan, blank itu.
 
 ## 8. Modul yang sudah live sejak 28 Nov 2026 (dulu 'segera hadir')
 
-Modul-modul di bawah ini **sudah live** dan terverifikasi di `/openapi/json` (133 path / 162 operasi, 28 Nov 2026 ~10.35 WIB). Tabel endpoint-nya akurat terhadap spesifikasi live; pada revisi berikutnya bagian ini digabungkan ke §7.
+Modul-modul di bawah ini **sudah live** dan terverifikasi di `/openapi/json` (126 path / 153 operasi, 28 Nov 2026 ~20.46 WIB). Tabel endpoint-nya akurat terhadap spesifikasi live; pada revisi berikutnya bagian ini digabungkan ke §7.
 
 ### 8.1 Kunci API per-user — `POST/GET/DELETE /api/v1/api-keys`
 
@@ -792,6 +798,8 @@ Live sejak 28 Nov 2026 — didokumentasikan lengkap di **§3.2** (desain, format
 | POST | `/api/v1/api-keys` | Semua login (sesi cookie saja) | Buat kunci. Body `{nama}` (1–100 karakter). `201`: metadata + `key` lengkap (sekali saja). Maks 5 aktif; >10/jam → `429` + `retry-after: 3600`. |
 | GET | `/api/v1/api-keys` | Semua login (sesi cookie saja) | Daftar kunci saya (metadata saja). |
 | DELETE | `/api/v1/api-keys/:id` | Semua login (sesi cookie saja) | Cabut kunci (langsung tidak berlaku). |
+
+> **Catatan 28 Nov 2026 (perbaikan walkthrough, `837f8b5`):** tombol "Cabut" di UI sempat MATI di 5/5 role yang mencoba — penyebabnya `window.confirm(...)` yang auto-dismiss di browser headless sehingga cabut batal tanpa dialog/error. Kini memakai dialog konfirmasi in-app. Endpoint backend-nya sendiri selalu jalan (5 kunci test walkthrough dicabut via API 19.15 WIB, semua mengembalikan `revoked_at`).
 
 ### 8.2 Modul B7 — Surat Keterangan
 
@@ -818,6 +826,8 @@ Katalog beasiswa, pengajuan, dan keputusan oleh admin jurusan. **Live sejak 28 N
 | GET | `/api/v1/beasiswa/pengajuan/me` | Mhs | Pengajuan beasiswa saya. |
 | GET | `/api/v1/beasiswa/pengajuan` | Adm, SA | Daftar semua pengajuan. |
 | PATCH | `/api/v1/beasiswa/pengajuan/:id/putuskan` | Adm, SA | Setujui / tolak pengajuan. |
+
+> **Data pelamar (baru 28 Nov 2026, perbaikan walkthrough `c9c07b1` — D17):** setiap baris `GET /api/v1/beasiswa/pengajuan` membawa `pemohon_nim`, `pemohon_prodi`, `ipk` + `total_sks` (dihitung live dari nilai), dan `berkas: null` — **jujur: belum ada upload berkas**, tabel pengajuan tidak punya kolom berkas dan pengajuan tidak menerima file, jadi staf belum bisa memeriksa berkas sebelum memutuskan.
 
 ### 8.4 Modul Dokumen — Katalog Dokumen (G9/G14/G21/G22)
 
@@ -891,7 +901,7 @@ curl -s -X POST https://api.ajsb.tech/api/v1/laporan/ \
 
 MCP (Model Context Protocol) adalah cara supaya asisten AI bisa memanggil API Anda lewat "tools". Pola yang disarankan:
 
-1. **Satu tool per endpoint yang sering dipakai** (mis. `superpnj_dashboard`, `superpnj_cari_buku`, `superpnj_buat_laporan`, `superpnj_daftar_event`). Jangan mengekspos semua 162 operasi — pilih yang aman dan berguna.
+1. **Satu tool per endpoint yang sering dipakai** (mis. `superpnj_dashboard`, `superpnj_cari_buku`, `superpnj_buat_laporan`, `superpnj_daftar_event`). Jangan mengekspos semua 153 operasi — pilih yang aman dan berguna.
 2. **Kunci API disimpan di server MCP** (environment variable), bukan di klien. Klien MCP tidak pernah melihat kunci.
 3. **Peran kunci = peran pemiliknya.** Bila server MCP memakai kunci milik mahasiswa, semua tool-nya hanya bisa melakukan hal-hal mahasiswa — otomatis, tanpa kode tambahan.
 4. **Tool yang mengubah data** (buat laporan, ajukan peminjaman) harus meminta konfirmasi pengguna sebelum dieksekusi, dan memakai `Idempotency-Key` supaya tidak ganda bila dipanggil dua kali.
@@ -946,6 +956,7 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 | Tanggal | Perubahan |
 |---|---|
+| 28 Nov 2026 | **Perbaikan walkthrough 28 Nov (wave 1 + wave 2, HEAD `185bef9`, 194 commit):** defect organic walkthrough 8 role diperbaiki — "Mulai acara" (PATCH event terima `berlangsung` + token QR otomatis, `403c08d`); cabut kunci API pakai dialog in-app (`837f8b5`); tombol Setujui/Tolak pengelola + Batal pemilik di detail peminjaman (`279ae5e`); demo ormawa jadi Ketua HMTI + dedup dokumen + 14 karya seed berberkas PDF, migrasi 019 (`dfaa14e`); nilai terima nama + `GET /api/v1/akademia/nilai` per peran + `GET /api/v1/academic/kelas` untuk picker (`f907196`, `5b333a9`); rute verifikasi sertifikat + alias e-learning (`6bee28d`); role-gating form + validasi deskripsi basi + slot lewat + hapus dokumen in-app (`7c0d302`); notifikasi satu sumber + nama peminjam/pelapor ter-resolve + riwayat status kanonik (`c9c07b1`, `f9bf81f`); repository `?milik_saya=true` (`c9c07b1`); halaman Admin `/admin` super_admin (`5b333a9`); Scalar `persistAuth: false` + pin 1.85.0 + `embedSpec: true` + `isRusak` kata utuh (`185bef9`). **Spec: 133/162 → 126 path / 153 operasi** (alias `/api/v1/academic/*` disembunyikan dari OpenAPI, 11 operasi; +2 endpoint baru; per-tag: Akademik 12, Academia 15). Harness 1536/0 (backend 1353/0 + frontend 183/0, 79 file), typecheck 0/0, CI hijau 12x sejak perbaikan spike (run 46150965803). Walkthrough ulang 8 role dijadwalkan setelah deploy (belum dilakukan). |
 | 28 Nov 2026 | **GraphQL API v2 (§13):** endpoint `POST /api/v2/graphql` — 69 query + 57 mutasi di semua modul, auth + RBAC sama seperti REST (cookie `__Host-sid` / Bearer `spnj_…`), throttle tulis + replay `Idempotency-Key` untuk mutasi. Di-merge ke master (HEAD `e5d84b0`, harness 1421/0, CI hijau) — **sudah di-deploy ke VPS** (live `a934293`, terverifikasi ~13.22 WIB). REST v1 tidak berubah (tetap 133 path / 162 operasi). |
 | 28 Nov 2026 | **Sinkronisasi putaran 14:** spesifikasi live **134 path / 163 operasi** (terverifikasi langsung dari `/openapi/json`, ~08.55 WIB); modul §8 (Kunci API, Surat, Beasiswa, Dokumen) sudah live; 5 endpoint yang belum terdokumentasi ditambahkan (§7.3, §7.6, §7.12); spesifikasi live kini mendeklarasikan `securitySchemes`. Perbaikan CORS: preflight kini mengizinkan `Idempotency-Key` (`cff0024`) — POST peminjaman (B05) + registrasi event (E06) yang sempat gagal di browser kini jalan. |
 | 28 Nov 2026 | **Dokumen API ini dibuat** — pertama kalinya ada dokumentasi API lengkap (sebelumnya hanya spesifikasi OpenAPI mentah + dokumen strategi integrasi). |
@@ -964,7 +975,7 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pasti padahal belum:
 
-1. **Modul §8 (dulu 'segera hadir')** — semuanya sudah live dan terverifikasi dari `/openapi/json` (133 path / 162 operasi, 28 Nov 2026 ~10.35 WIB). Yang masih berupa tautan (bukan endpoint) ada di §8.6.
+1. **Modul §8 (dulu 'segera hadir')** — semuanya sudah live dan terverifikasi dari `/openapi/json` (126 path / 153 operasi, 28 Nov 2026 ~20.46 WIB). Yang masih berupa tautan (bukan endpoint) ada di §8.6.
 2. **Contoh request untuk endpoint yang hanya bisa dipanggil dengan peran tertentu** (mis. `POST /events/` sebagai panitia) — body-nya diambil dari skema OpenAPI, tetapi tidak semuanya diuji live dengan akun peran tersebut (hanya contoh mahasiswa + beberapa contoh admin yang diuji live). Bila contoh tidak jalan, cek skema di `/openapi/json` — itu sumber kebenaran terakhir.
 3. **Peran untuk `POST /peminjaman`** (mahasiswa + super_admin) — disimpulkan dari `reservation.create` di matriks RBAC + komentar kode (peminjam = diri sendiri). Penjaga route-nya tidak berhasil dibaca secara eksplisit saat penulisan dokumen ini.
 4. **`GET /organisasi` dan `GET /organisasi/:id`** — di kode tidak ada penjaga peran eksplisit (hanya login); penyaringan dilakukan di service. Bila service ternyata mengembalikan organisasi untuk pengelola fasilitas juga, itu perilaku service, bukan penjaga route.
@@ -974,7 +985,7 @@ Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pas
 
 ## 13. GraphQL API v2
 
-> **Status: di-merge ke master (HEAD `e5d84b0`, 28 Nov 2026) — harness 1421/0, typecheck 0/0, `check:boundaries` LOLOS, CI hijau. SUDAH di-deploy ke VPS (live `a934293`, terverifikasi 28 Nov 2026 ~13.22 WIB: `me` → Demo Mahasiswa, `events` → Workshop Public Speaking, tanpa auth → 401, GET → 404).** REST v1 **tidak berubah** dan tetap hidup berdampingan: v2 hanya menambah satu endpoint, tidak mengganti satu pun perilaku v1 (angka REST tetap **133 path / 162 operasi**).
+> **Status: di-merge ke master (HEAD `e5d84b0`, 28 Nov 2026) — harness 1421/0, typecheck 0/0, `check:boundaries` LOLOS, CI hijau. SUDAH di-deploy ke VPS (live `a934293`, terverifikasi 28 Nov 2026 ~13.22 WIB: `me` → Demo Mahasiswa, `events` → Workshop Public Speaking, tanpa auth → 401, GET → 404).** REST v1 **tidak berubah** dan tetap hidup berdampingan: v2 hanya menambah satu endpoint, tidak mengganti satu pun perilaku v1 (angka REST kini **126 path / 153 operasi** — berubah dari 133/162 oleh perbaikan walkthrough 28 Nov 2026, lihat §11).
 
 Satu endpoint untuk semua modul — klien meminta tepat field yang dibutuhkan, tanpa banyak round-trip REST. Skema lengkap ada di kode (`apps/backend/src/graphql/schema.ts`, SDL via `buildSchema`, library `graphql` murni — tanpa server GraphQL tambahan) dan bisa diintrospeksi lewat POST (`{ __schema { ... } }`).
 
@@ -1094,4 +1105,4 @@ mutation {
 
 ---
 
-*Dokumen ini ditulis dari spesifikasi OpenAPI live (133 path / 162 operasi, 28 Nov 2026 ~10.35 WIB) + kode backend di `apps/backend/src/` + dokumen strategi `openapi-integrasi.md`. Bila ada perbedaan antara dokumen ini dan `/openapi/json`, yang berlaku adalah `/openapi/json` + perilaku live.*
+*Dokumen ini ditulis dari spesifikasi OpenAPI live (126 path / 153 operasi, 28 Nov 2026 ~20.46 WIB) + kode backend di `apps/backend/src/` + dokumen strategi `openapi-integrasi.md`. Bila ada perbedaan antara dokumen ini dan `/openapi/json`, yang berlaku adalah `/openapi/json` + perilaku live.*

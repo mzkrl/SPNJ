@@ -11,15 +11,34 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~13.29 WIB
+## Keadaan saat ini — 28 Nov 2026 ~20.55 WIB
 
-- HEAD `a934293`, 178 commit; CI HIJAU — rangkaian 14x dari putaran 28 terputus oleh failure spike GraphQL run 46109833607 (HEAD `40ad767`, sudah diperbaiki `989ed37`); hijau berturut-turut sejak perbaikan 9x — run 46110361462 (HEAD `989ed37`), run 46111810325 (HEAD `4d2efc0`), run 46112196920 (HEAD `e5d84b0`), run 46112755670 (HEAD `0cf401f`), run 46113775014 (HEAD `7d0708f`), run 46113883351 (HEAD `0059634`), run 46114943291 (HEAD `fea8469`), run 46115692121 (HEAD `198b74b`), run 46116024704 (HEAD `a934293`): kedua job sukses di kesembilannya, harness 1430 pass / 0 fail, 68 file. 5 commit fixer putaran 29 + putaran 30 (`fea8469` + `dd7f94f` + `923f5e6` + `198b74b` + `a934293`) di-push, remote sinkron HEAD `a934293`. Backend di-deploy ulang ke VPS ~13.22 WIB (git pull `a934293`, tanpa migrasi baru, PM2 restart; /ready 200, spec live 133/162 tanpa graphql, Dok B `b1` jalan sendiri dengan kunci sama + replay Dok B berkunci `b1` — live terverifikasi), live kini `a934293`.
-- OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `a934293` — deploy backend selesai ~13.22 WIB, GET `/api/v1/status` dan route GraphQL disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–31 + Fase 3 + Fase 4).
+- HEAD `185bef9`, 194 commit; CI HIJAU — hijau berturut-turut sejak perbaikan spike 12x (46110361462 + 46111810325 + 46112196920 + 46112755670 + 46113775014 + 46113883351 + 46114943291 + 46115692121 + 46116024704 + 46117390762 + 46149637994 + 46150965803): kedua job sukses di keduabelasnya; run terakhir 46150965803 (HEAD `185bef9`) SUCCESS. 15 commit perbaikan walkthrough wave 1 + wave 2 (`6bee28d`–`185bef9`) di-push, remote sinkron HEAD `185bef9`. Backend live terverifikasi `185bef9` (spec live 126/153 cocok dengan kode HEAD, terverifikasi ~20.46 WIB).
+- OpenAPI live **126 paths / 153 operasi, 0 operasi tanpa summary**
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json` ~20.46 WIB + hitung ulang dari kode HEAD `185bef9`; alias route `/api/v1/academic/*` disembunyikan dari spec sejak `f907196` — 11 operasi — dan route GraphQL disembunyikan dari spec sejak `0cf401f`; GET `/api/v1/status` disembunyikan sejak `eb4ed47`).
+- Migrasi terakhir: **019** (demo ormawa jadi Ketua HMTI, dedup dokumen, berkas PDF 14 karya seed; tanpa tabel baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~20.55 WIB — HEAD `185bef9` (194 commit) — Perbaikan walkthrough 28 Nov (wave 1 + wave 2)
+
+- Perintah Ichika "perbaiki semua" defect organic walkthrough 28 Nov 2026 (8 role, `organic-walkthrough-28-nov.md`): 15 commit — wave 1 `6bee28d`–`f54397d` (11 commit, CI 46149637994 hijau) + wave 2 `225bb89`–`185bef9` (4 commit, CI 46150965803 hijau).
+- QR / "Mulai acara" (`403c08d`): skema PATCH E04 kini mengizinkan `draft|berlangsung|selesai|dibatalkan` (sebelumnya hanya `draft|dibatalkan` → "Mulai acara" gagal `must be equal to constant`); "Mulai acara" membentuk token QR otomatis (best-effort pasca-commit); GET qr-token mengembalikan token aktif terbaru tanpa filter jendela.
+- Cabut kunci API (`837f8b5`): dialog konfirmasi in-app ganti `window.confirm` (penyebab tombol mati di 5/5 role — dialog native auto-dismiss di browser headless); 5 kunci test walkthrough sudah dicabut via API 19.15 WIB (endpoint DELETE jalan).
+- Aksi peminjaman (`279ae5e`): pengelola fasilitas kini punya tombol Setujui/Tolak + pemilik punya Batal di detail peminjaman (seksi "Aksi" sempat kosong total).
+- Ormawa HMTI + dokumen + repository (`dfaa14e`, migrasi 019): demo ormawa jadi Ketua HMTI (detail organisasi/proker/anggota kini bisa dibuka); dokumen "Peraturan Akademik PNJ" didedup; 14 karya seed kini berberkas PDF.
+- Nilai + picker (`f907196`, `5b333a9`): POST nilai + rekap terima nama mahasiswa/matkul (resolve server-side; UUID tetap diterima); `GET /api/v1/akademia/nilai` baru — daftar nilai per peran + meta `lingkup`/`ipk`/`total_sks` (halaman sempat kosong untuk semua role non-mahasiswa); `GET /api/v1/academic/kelas` baru — lookup picker kelas (id, kode, nama, prodi, angkatan); filter kelas/ruangan free-text → dropdown; jenis kalender kini dibawa tiap item.
+- Routing (`6bee28d`): `/event/verifikasi` + `/event/sertifikat/verifikasi` tidak lagi ditangkap route detail event; alias e-learning.
+- Gating + validasi (`7c0d302`): form pengaduan/peminjaman/usulan/surat untuk role tak-berhak kini di-gate di UI (bukan ditolak saat submit); validasi palsu "Deskripsi terlalu singkat" dihapus; slot lewat di-disable; hapus dokumen in-app.
+- Notifikasi + nama + riwayat (`c9c07b1`, `f9bf81f`): notifikasi satu sumber (lonceng vs halaman sinkron); nama peminjam/pelapor ter-resolve ("Nama tidak tersedia" hilang); riwayat status kanonik ("Status tidak diketahui" + ISO mentah hilang); scope dashboard = list.
+- Repository + beasiswa (`c9c07b1`): katalog repository + `?milik_saya=true` ("Karya saya" kini benar-benar milik saya); daftar pengajuan beasiswa membawa data pelamar (`pemohon_nim`/`pemohon_prodi`, `ipk`/`total_sks` live) + `berkas: null` (jujur: belum ada upload berkas).
+- Halaman Admin (`5b333a9`): `/admin` baru — super_admin saja (cookie sesi), read-only, menampilkan metrik + log akses.
+- Scalar + isRusak (`185bef9`): Scalar `persistAuth: false` (panel auth tidak lagi terisi cookie dari localStorage — prefill itu perilaku localStorage Scalar, bukan kebocoran server), pin versi 1.85.0, `embedSpec: true`; `isRusak` kini kata utuh (`\b…\b`) — "tidak ada kerusakan" tidak lagi mengunci fasilitas ke maintenance.
+- Spec: **133/162 → 126/153** (alias `/api/v1/academic/*` disembunyikan, 11 operasi; + `GET /api/v1/academic/kelas` + `GET /api/v1/akademia/nilai`); per-tag: Akademik 12 (dulu 22), Academia 15 (dulu 14), sisanya sama — terverifikasi dari kode + live.
+- Dokumen (commit ini): segmen perbaikan walkthrough di 5 dokumen status + "Keadaan saat ini" → 185bef9/194/CI 12x + API.md endpoint baru (§7.2, §7.6, §7.8, §7.9, §7.12, §8.1, §8.3, §11) + openapi-integrasi.md angka live + demo-final 133/162 → 126/153; zip di-rebuild (21 file, 573.669 byte).
+- Test: harness 1536 pass / 0 fail (backend 1353/0 + frontend 183/0, 79 file), typecheck 0/0, CI hijau 12x sejak perbaikan spike.
+- Walkthrough ulang 8 role dijadwalkan setelah deploy — belum dilakukan; tidak ada klaim hasil ulang di dokumen ini.
 
 ### 28 Nov 2026 ~13.29 WIB — HEAD `a934293` (178 commit) — putaran 31: NOL temuan di keempat sumbu — PROGRAM MALAM SELESAI
 
