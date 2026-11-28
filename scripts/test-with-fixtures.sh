@@ -21,6 +21,35 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# MUTUAL EXCLUSION (putaran 16, SEDANG-1): harness TIDAK BOLEH jalan dua
+# kali bersamaan. Reset fixture (scripts/test-fixtures.ts) me-TRUNCATE
+# semua tabel data + rotasi sesi membunuh cookie fixture run lain — dua
+# run bersamaan saling menghancurkan: scanner putaran 16 mendapat 260
+# fail 401 palsu dari nol perubahan kode. Satu run dalam satu waktu; run
+# kedua MENUNGGU sampai SUPERPNJ_TEST_LOCK_TIMEOUT detik (default 600),
+# lalu GAGAL dengan pesan jelas (bukan fail palsu). Lock dipegang FD 9
+# sampai script selesai — termasuk `exec bun test` di akhir (FD 9
+# diwariskan melewati exec, jadi lock tetap berlaku selama test jalan).
+# File lock di $HOME/.cache (persisten, bukan /tmp yang bisa hilang di VM
+# ini); flock wajib ada — tanpa flock, gagal keras daripada jalan tanpa
+# lock (fail-closed). Di CI (satu job) lock langsung didapat: no-op.
+if ! command -v flock >/dev/null 2>&1; then
+  echo "test-with-fixtures: 'flock' tidak ditemukan (util-linux) — harness BERHENTI." >&2
+  echo "  Tanpa flock, dua run bersamaan saling menghancurkan (260 fail 401 palsu)." >&2
+  exit 1
+fi
+_lock_file="${XDG_CACHE_HOME:-$HOME/.cache}/superpnj-test.lock"
+mkdir -p "$(dirname "$_lock_file")"
+exec 9>"$_lock_file"
+_lock_timeout="${SUPERPNJ_TEST_LOCK_TIMEOUT:-600}"
+if ! flock -w "$_lock_timeout" 9; then
+  echo "test-with-fixtures: harness lain sedang berjalan (lock $_lock_file)." >&2
+  echo "  Lock tidak didapat dalam ${_lock_timeout} detik — Harness BERHENTI." >&2
+  echo "  Tunggu run itu selesai lalu jalankan lagi; JANGAN jalankan dua harness bersamaan." >&2
+  exit 1
+fi
+unset _lock_file _lock_timeout
+
 export SUPERPNJ_TEST_PGPORT="${SUPERPNJ_TEST_PGPORT:-5432}"
 export DATABASE_URL="${DATABASE_URL:-postgres://superpnj_test:superpnj_test@127.0.0.1:${SUPERPNJ_TEST_PGPORT}/superpnj_test}"
 # URL owner test-DB (untuk TRUNCATE reset): diturunkan dari .env — ambil
