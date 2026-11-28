@@ -59,7 +59,7 @@ export default function PengajuanSaya() {
         <div>
           <h1 className="text-2xl font-bold">Pengajuan Saya</h1>
           <p className="mt-1 text-slate-600">
-            Semua beasiswa yang sudah kamu ajukan, beserta kabar terbarunya dari admin.
+            Semua beasiswa yang sudah kamu ajukan, beserta kabar terbarunya dari Admin Jurusan.
           </p>
         </div>
         <Link to={BEASISWA_PATHS.daftar} className="text-sm underline">

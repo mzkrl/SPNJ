@@ -89,7 +89,7 @@ export default function SuratPage() {
       <h1 className="text-2xl font-bold">Surat Keterangan</h1>
       <p className="mt-1 text-slate-600">
         Ajukan surat keterangan tanpa datang ke kampus. Alur: {SURAT_ALUR}
-        {' '}— admin bisa menolak di tiap tahap. Surat yang sudah selesai bisa diunduh sebagai PDF.
+        {' '}— Admin Jurusan bisa menolak di tiap tahap. Surat yang sudah selesai bisa diunduh sebagai PDF.
       </p>
 
       {isMahasiswa ? (

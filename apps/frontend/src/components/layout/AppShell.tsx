@@ -101,7 +101,7 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.library]: 'Perpustakaan',
   [ROUTES.academia]: 'Nilai & Wisuda',
   '/akademia/presensi': 'Presensi',
-  '/akademia/nilai': 'Nilai & Transkrip',
+  '/akademia/nilai': 'Nilai & Wisuda',
   '/akademia/transkrip': 'Transkrip',
   '/akademia/edom': 'EDOM — Evaluasi Dosen',
   '/akademia/wisuda': 'Wisuda',

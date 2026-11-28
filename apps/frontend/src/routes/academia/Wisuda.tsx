@@ -101,7 +101,7 @@ export default function WisudaPage() {
       <h1 className="text-2xl font-bold">Wisuda</h1>
       <p className="mt-1 text-slate-600">
         Pendaftaran wisuda periode aktif. Alur: diajukan → diverifikasi → disetujui
-        (admin bisa menolak di tiap tahap).
+        (Admin Jurusan bisa menolak di tiap tahap).
       </p>
 
       {isMahasiswa ? (

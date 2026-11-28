@@ -195,7 +195,7 @@ export default function EventDetail() {
 
           {(me?.role_aktif === 'panitia_event' || me?.role_aktif === 'super_admin') ? (
             <p className="mt-4 text-base">
-              <Link to={eventPanitia(event.id)} className="font-medium text-primary-700 hover:underline">Buka dashboard panitia →</Link>
+              <Link to={eventPanitia(event.id)} className="font-medium text-primary-700 hover:underline">Buka beranda panitia →</Link>
             </p>
           ) : null}
         </>

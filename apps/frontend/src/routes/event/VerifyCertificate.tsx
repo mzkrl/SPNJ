@@ -5,7 +5,7 @@
 // 404 yang SAMA untuk kode tidak ada / sudah dicabut: pesan generik
 // "tidak ditemukan atau tidak valid" — layar ini TIDAK membedakan keduanya.
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
@@ -23,18 +23,15 @@ export default function VerifyCertificate() {
   const [error, setError] = useState<unknown>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // SEDANG-1 (putaran 11): penjaga auto-submit sekali (StrictMode memanggil
+  // efek 2x di dev — tanpa ini ?kode= valid bisa terperiksa dua kali).
+  const autoSubmittedRef = useRef(false)
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    const normalized = normalizeKodeVerifikasi(kode)
+  async function verifyKode(normalized: string) {
     setFormError(null)
     setError(null)
     setResult(null)
     setNotFound(false)
-    if (!isKodeVerifikasiFormat(normalized)) {
-      setFormError('Format kode: SUPERPNJ-XXXX-XXXX (4 huruf atau angka, 2 kelompok).')
-      return
-    }
     setBusy(true)
     try {
       const res = await eventApi.verifyCertificate(normalized)
@@ -50,6 +47,29 @@ export default function VerifyCertificate() {
       setBusy(false)
     }
   }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    const normalized = normalizeKodeVerifikasi(kode)
+    if (!isKodeVerifikasiFormat(normalized)) {
+      setFormError('Format kode: SUPERPNJ-XXXX-XXXX (4 huruf atau angka, 2 kelompok).')
+      return
+    }
+    await verifyKode(normalized)
+  }
+
+  // SEDANG-1 (putaran 11): tautan dari "Sertifikat saya" membawa ?kode= —
+  // periksa sekali otomatis agar hasil tampil tanpa klik "Periksa" kedua.
+  // Hanya bila format kode valid; kode tidak valid dibiarkan untuk dikoreksi
+  // manual. Ketikan manual tidak pernah memicu efek ini (hanya ?kode= awal).
+  useEffect(() => {
+    if (autoSubmittedRef.current) return
+    const fromQuery = normalizeKodeVerifikasi(params.get('kode') ?? '')
+    if (!isKodeVerifikasiFormat(fromQuery)) return
+    autoSubmittedRef.current = true
+    void verifyKode(fromQuery)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-8">
@@ -83,7 +103,7 @@ export default function VerifyCertificate() {
         {notFound ? (
           <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-5">
             <h2 className="text-lg font-semibold text-red-800">Kode tidak ditemukan</h2>
-            <p className="mt-1 text-base text-red-700">Kode tidak ditemukan atau sudah dicabut. Periksa kembali ketikan Anda — kode yang salah dan kode yang sudah dicabut menampilkan pesan yang sama.</p>
+            <p className="mt-1 text-base text-red-700">Kode tidak ditemukan atau sudah dicabut. Periksa kembali ketikan Anda.</p>
           </div>
         ) : null}
         {result ? (

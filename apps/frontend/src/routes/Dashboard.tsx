@@ -422,7 +422,7 @@ export default function Dashboard() {
   const hariIniISO = useMemo(() => tanggalISO(sekarang), [sekarang])
 
   useEffect(() => {
-    document.title = 'SuperPNJ — Dashboard'
+    document.title = 'SuperPNJ — Beranda'
   }, [])
 
   useEffect(() => {
@@ -502,8 +502,8 @@ export default function Dashboard() {
 
       {loading ? (
         // Skeleton statis di tempat (§5.1) — tanpa animasi, tanpa spinner halaman penuh.
-        <div role="status" aria-label="Memuat dashboard" aria-busy="true" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <p className="sr-only">Memuat dashboard…</p>
+        <div role="status" aria-label="Memuat beranda" aria-busy="true" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <p className="sr-only">Memuat beranda…</p>
           <SkeletonKartu judul="Kuliah Hari Ini" />
           <SkeletonKartu judul="Tugas Mendesak" />
           <SkeletonKartu judul="Pengumuman" />

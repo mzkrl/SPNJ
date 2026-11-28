@@ -42,7 +42,7 @@ export default function OrganizerDashboard() {
           0,
           'INTERNAL_ERROR',
           'req_unknown',
-          'Tautan dashboard panitia tidak lengkap — id event tidak ada. Buka dashboard dari halaman detail event.',
+          'Tautan beranda panitia tidak lengkap — id event tidak ada. Buka beranda dari halaman detail event.',
         ),
       )
       setLoading(false)
@@ -94,13 +94,13 @@ export default function OrganizerDashboard() {
     <main className="mx-auto max-w-5xl px-6 py-8">
       <Link to={ROUTES.event} className="text-base text-primary-700 hover:underline">← Kembali ke daftar event</Link>
       {loading ? (
-        <p className="mt-6 text-base text-slate-600" aria-live="polite">Memuat dashboard panitia…</p>
+        <p className="mt-6 text-base text-slate-600" aria-live="polite">Memuat beranda panitia…</p>
       ) : error ? (
         <div className="mt-6"><ApiErrorBox error={error} /></div>
       ) : event ? (
         <>
           <div className="mt-4">
-            <PageHeader title={`Dashboard panitia — ${event.judul}`} desc={`${formatTanggal(event.tanggal)} · ${formatJam(event.jam_mulai, event.jam_selesai)}`}>
+            <PageHeader title={`Beranda panitia — ${event.judul}`} desc={`${formatTanggal(event.tanggal)} · ${formatJam(event.jam_mulai, event.jam_selesai)}`}>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <StatusBadge status={event.status} />
                 <Link to={`/event/${event.id}`} className="text-base font-medium text-primary-700 hover:underline">Lihat sebagai peserta →</Link>
@@ -113,7 +113,7 @@ export default function OrganizerDashboard() {
 
           {!isOrganizer ? (
             <p role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-base text-amber-900">
-              Dashboard ini untuk Panitia Event pengelola event ini. Anda melihatnya dalam mode baca.
+              Beranda ini untuk Panitia Event pengelola event ini. Anda melihatnya dalam mode baca.
             </p>
           ) : null}
           {actionMsg ? (
