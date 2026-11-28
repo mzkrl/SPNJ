@@ -11,15 +11,24 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~13.18 WIB
+## Keadaan saat ini — 28 Nov 2026 ~13.29 WIB
 
-- HEAD `198b74b`, 177 commit; CI HIJAU — rangkaian 14x dari putaran 28 terputus oleh failure spike GraphQL run 46109833607 (HEAD `40ad767`, sudah diperbaiki `989ed37`); hijau berturut-turut sejak perbaikan 8x — run 46110361462 (HEAD `989ed37`), run 46111810325 (HEAD `4d2efc0`), run 46112196920 (HEAD `e5d84b0`), run 46112755670 (HEAD `0cf401f`), run 46113775014 (HEAD `7d0708f`), run 46113883351 (HEAD `0059634`), run 46114943291 (HEAD `fea8469`), run 46115692121 (HEAD `198b74b`): kedua job sukses di kedelapannya, harness 1430 pass / 0 fail, 68 file. 4 commit fixer putaran 29 + putaran 30 (`fea8469` + `dd7f94f` + `923f5e6` + `198b74b`) di-push, remote sinkron HEAD `198b74b`. Backend di-deploy ulang ke VPS ~13.07 WIB (git pull `fea8469`, tanpa migrasi baru, PM2 restart; /ready 200, spec live 133/162 tanpa graphql, FRAG B jalan sendiri dengan kunci sama + replay FRAG A tetap replay — live terverifikasi), live kini `fea8469` (alias fix `198b74b` belum di-deploy).
+- HEAD `a934293`, 178 commit; CI HIJAU — rangkaian 14x dari putaran 28 terputus oleh failure spike GraphQL run 46109833607 (HEAD `40ad767`, sudah diperbaiki `989ed37`); hijau berturut-turut sejak perbaikan 9x — run 46110361462 (HEAD `989ed37`), run 46111810325 (HEAD `4d2efc0`), run 46112196920 (HEAD `e5d84b0`), run 46112755670 (HEAD `0cf401f`), run 46113775014 (HEAD `7d0708f`), run 46113883351 (HEAD `0059634`), run 46114943291 (HEAD `fea8469`), run 46115692121 (HEAD `198b74b`), run 46116024704 (HEAD `a934293`): kedua job sukses di kesembilannya, harness 1430 pass / 0 fail, 68 file. 5 commit fixer putaran 29 + putaran 30 (`fea8469` + `dd7f94f` + `923f5e6` + `198b74b` + `a934293`) di-push, remote sinkron HEAD `a934293`. Backend di-deploy ulang ke VPS ~13.22 WIB (git pull `a934293`, tanpa migrasi baru, PM2 restart; /ready 200, spec live 133/162 tanpa graphql, Dok B `b1` jalan sendiri dengan kunci sama + replay Dok B berkunci `b1` — live terverifikasi), live kini `a934293`.
 - OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `fea8469` — deploy backend selesai ~13.07 WIB, GET `/api/v1/status` dan route GraphQL disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–27 + Fase 3 + Fase 4 + putaran 29 + putaran 30).
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `a934293` — deploy backend selesai ~13.22 WIB, GET `/api/v1/status` dan route GraphQL disembunyikan dari spec).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–31 + Fase 3 + Fase 4).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~13.29 WIB — HEAD `a934293` (178 commit) — putaran 31: NOL temuan di keempat sumbu — PROGRAM MALAM SELESAI
+
+- Putaran 31 (verifikasi pasca-fixer putaran 30): backend NOL (harness 1430/0; fix alias `198b74b` terverifikasi lengkap di kode, tes, dan live — alias inline, alias di fragment bersarang, multi-operation ber-alias; tidak ada celah replay tersisa dalam kelas yang diperiksa), frontend NOL (typecheck 0/0, tes 149/0, build OK), security NOL (377 tes keamanan 0 fail; RBAC 126 field lengkap; CORS/status/spec/introspeksi live bersih; secret scan bersih), data/docs NOL (53 tes GraphQL benar; segmen fixer putaran 29 lengkap di kelima dokumen; zip 571.225 byte diff-clean; REST 133/162 + per-tag cocok dengan live; §13 cocok dengan SDL).
+- Catatan: scanner backend putaran 31 pertama selesai tanpa laporan akhir — diulang dari nol (laporan kedua NOL).
+- CI: run 46116024704 (HEAD `a934293`) SUCCESS — hijau berturut-turut sejak perbaikan spike 9x (46110361462 + 46111810325 + 46112196920 + 46112755670 + 46113775014 + 46113883351 + 46114943291 + 46115692121 + 46116024704).
+- Deploy: tidak ada commit baru di putaran 31, tidak ada deploy baru — backend live tetap `a934293` (deploy ~13.22 WIB, lihat segmen putaran 30).
+- Dokumen (commit ini): segmen putaran 30 (lengkap: temuan scan + fixer + deploy + CI 9x) + segmen putaran 31 di 5 dokumen status + "Keadaan saat ini" → a934293/178/CI 9x + label deployment → `a934293`; zip di-rebuild (21 file, 572.458 byte).
+- **PROGRAM MALAM SELESAI 28 Nov 2026 ~13.29 WIB** — fitur selesai (Fase 1 + GraphQL v2 + dokumentasi API) + review rekursif bersih (putaran 31 NOL di keempat sumbu, per perintah Ichika 00:51/01:00: selesai hanya bila fitur selesai DAN review rekursif tidak menemukan lagi bug/vuln). Keadaan akhir: HEAD `a934293`/178 commit, harness 1430/0 (53 tes GraphQL), frontend 149/0, CI hijau 9x sejak perbaikan spike, spec live 133/162, zip 572.458 byte.
 
 ### 28 Nov 2026 ~11.29 WIB — HEAD `ec39de9` (162 commit) — putaran 27
 
@@ -31,11 +40,13 @@
 - Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 13x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1 + 46104681027 attempt 1 + 46105440319 attempt 1 + 46106056844 attempt 1 + 46106684128 attempt 1 + 46107158958 attempt 1 + 46107728026 attempt 1).
 - 2 commit fixer putaran 27 (`ae46921` + `ec39de9`) di-push ~11.29 WIB, remote sinkron HEAD `ec39de9`.
 
-### 28 Nov 2026 ~13.16 WIB — HEAD `198b74b` (177 commit) — putaran 30: fixer backend (alias)
+### 28 Nov 2026 ~13.16 WIB — HEAD `198b74b` (177 commit) — putaran 30: fixer backend (alias) + docs
 
+- Putaran 30 (verifikasi pasca-fixer putaran 29): backend NOL (harness 1429/0; fix fragment/multi-field `fea8469` terverifikasi di kode, tes, dan live), frontend NOL (typecheck 0/0, tes 149/0, build OK), security 1 RENDAH (mutasi sama + alias berbeda tertukar — TERBUKTI live scanner security putaran 30: Dok B `b1` mengembalikan respons Dok A berkunci `a1`, `data.b1` undefined; komentar kode klaim "alias berbeda = respons berbeda" tapi implementasi belum memenuhi), data/docs 1 RENDAH (API.md §13.6 "49 tes GraphQL" seharusnya 52 — 53 setelah tes alias mendarat).
 - Backend `198b74b`: identitas resourceId replay idempotensi GraphQL kini memuat alias (`alias:nama` bila alias ada; tanpa alias tetap `nama`) — menutup 1 RENDAH putaran 30: mutasi sama dengan alias berbeda berbagi resourceId sehingga replay mengembalikan respons berkunci alias dokumen pertama (TERBUKTI live scanner security putaran 30: `data.b1` undefined); pengecekan `SERVICE_IDEMPOTENT_FIELDS` memakai nama polos supaya field service-handled ber-alias tetap tidak double-store; +1 tes alias → harness 1430 pass / 0 fail (68 file).
-- CI: run 46115692121 (HEAD `198b74b`) SUCCESS — hijau berturut-turut sejak perbaikan spike 8x.
-- Deploy: belum di-deploy ke VPS (live masih `fea8469`).
+- Dokumen `a934293`: segmen fixer putaran 29 di 5 dokumen status + segmen alias putaran 30 + API.md §13.6 "49 tes GraphQL" → 53 tes (8 spike + 45 mutasi) + "Keadaan saat ini" → 198b74b/177/CI 8x + label deployment → `fea8469`; zip di-rebuild (21 file, 571.225 byte). Insiden fixed-point: nudge label sama-panjang tidak memecah siklus deflate (571.215↔571.221, lalu 571.213↔571.220); em-dash "—" → hyphen "-" di 2 entri putaran 29 00-INDEX (-4 byte) memecahnya — titik tetap akhir 571.225 byte.
+- CI: run 46115692121 (HEAD `198b74b`) SUCCESS — hijau berturut-turut sejak perbaikan spike 8x; run 46116024704 (HEAD `a934293`) SUCCESS — hijau 9x.
+- Deploy: backend di-deploy ulang ke VPS ~13.22 WIB (git pull `a934293`, tanpa migrasi baru, PM2 restart; /ready 200, spec live 133/162 tanpa graphql, Dok B `b1` jalan sendiri dengan kunci sama + replay Dok B berkunci `b1` — live terverifikasi parent), live kini `a934293`.
 
 ### 28 Nov 2026 ~13.07 WIB — HEAD `fea8469` (176 commit) — putaran 29: fixer (backend + docs)
 
