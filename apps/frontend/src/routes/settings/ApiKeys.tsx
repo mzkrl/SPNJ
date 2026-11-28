@@ -62,6 +62,29 @@ export async function cabutKunci(
   }
 }
 
+/**
+ * Banner "Kunci baru dibuat" hanya boleh menampilkan secret kunci yang
+ * MASIH AKTIF. AKAR DEFECT verifikasi ulang walkthrough 28 Nov 2026:
+ * `cabut()` tidak pernah membersihkan `createdKey`, jadi setelah kunci
+ * dicabut banner tetap menampilkan nilai penuh secret yang sudah mati —
+ * dan guard turunan ini (bukan state mentah) yang dipakai render/salin,
+ * supaya secret yang dicabut tidak bisa tampil lagi lewat jalur apa pun
+ * (cabut dari tab/sesi lain, refresh daftar, kembalinya halaman dari
+ * bfcache). Secret TIDAK PERNAH disimpan di localStorage/sessionStorage
+ * (grep: file ini tidak memakainya) — yang bertahan adalah state
+ * `createdKey` di memori selama komponen hidup.
+ * Kunci yang belum ada di daftar (baru dibuat, daftar belum refresh)
+ * tetap tampil — hanya yang tercatat `revoked_at` yang disembunyikan.
+ */
+export function bannerKunciMasihBerlaku(
+  created: ApiKeyCreated | null,
+  keys: ApiKeyMeta[],
+): ApiKeyCreated | null {
+  if (!created) return null
+  const dicabut = keys.some((k) => k.id === created.id && k.revoked_at)
+  return dicabut ? null : created
+}
+
 export default function ApiKeys() {
   const [keys, setKeys] = useState<ApiKeyMeta[]>([])
   const [loading, setLoading] = useState(true)
@@ -81,6 +104,10 @@ export default function ApiKeys() {
     try {
       const { items } = await api.getList<ApiKeyMeta>('/api/v1/api-keys')
       setKeys(items)
+      // Secret kunci yang sudah dicabut keluar dari state — banner tidak
+      // bisa menampilkannya lagi, apa pun jalur cabutnya (lihat
+      // bannerKunciMasihBerlaku di atas).
+      setCreatedKey((prev) => bannerKunciMasihBerlaku(prev, items))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memuat kunci API')
     } finally {
@@ -116,9 +143,9 @@ export default function ApiKeys() {
   }
 
   async function salin() {
-    if (!createdKey) return
+    if (!kunciBaru) return
     try {
-      await navigator.clipboard.writeText(createdKey.key)
+      await navigator.clipboard.writeText(kunciBaru.key)
       setCopied(true)
     } catch {
       setError('Gagal menyalin otomatis — salin manual dari kotak di atas.')
@@ -137,6 +164,12 @@ export default function ApiKeys() {
     setRevokingId(key.id)
     const gagal = await cabutKunci(key.id, (path) => api.del(path), muat)
     if (gagal) setError(gagal)
+    else {
+      // Secret kunci yang baru dicabut keluar dari state SEKARANG juga —
+      // jangan tunggu refresh daftar selesai (lihat
+      // bannerKunciMasihBerlaku).
+      setCreatedKey((prev) => (prev?.id === key.id ? null : prev))
+    }
     setRevokingId(null)
     setPendingKey(null)
     // Kembalikan fokus ke tombol yang membuka dialog.
@@ -151,6 +184,10 @@ export default function ApiKeys() {
   }
 
   const aktif = keys.filter((k) => !k.revoked_at)
+  // Banner HANYA menampilkan secret kunci yang masih aktif — secret
+  // kunci yang dicabut tidak pernah dirender (lihat
+  // bannerKunciMasihBerlaku). `createdKey` mentah tidak dipakai di JSX.
+  const kunciBaru = bannerKunciMasihBerlaku(createdKey, keys)
 
   return (
     <div className="max-w-2xl">
@@ -169,7 +206,7 @@ export default function ApiKeys() {
         </p>
       ) : null}
 
-      {createdKey ? (
+      {kunciBaru ? (
         <section className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4">
           <h3 className="font-semibold">Kunci baru dibuat — salin sekarang</h3>
           <p className="mt-1 text-slate-700">
@@ -179,7 +216,7 @@ export default function ApiKeys() {
             tangkapan layar yang dibagikan.
           </p>
           <p className="mt-3 break-all rounded-lg bg-white px-3 py-2 font-mono text-base">
-            {createdKey.key}
+            {kunciBaru.key}
           </p>
           <div className="mt-3 flex gap-2">
             <button

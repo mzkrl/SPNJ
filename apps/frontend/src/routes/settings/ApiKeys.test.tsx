@@ -24,7 +24,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { renderToString } from 'react-dom/server'
 import { createElement } from 'react'
-import ApiKeys, { cabutKunci } from './ApiKeys'
+import ApiKeys, { bannerKunciMasihBerlaku, cabutKunci } from './ApiKeys'
 import ConfirmDialog from './ConfirmDialog'
 import { api } from '@/api/client'
 
@@ -150,6 +150,81 @@ describe('cabutKunci — alur konfirmasi → DELETE → refresh', () => {
     // Pesan ApiError dari client untuk jaringan mati (client.ts:198).
     expect(hasil).toBe('Tidak bisa terhubung. Periksa koneksi internet Anda lalu coba lagi.')
     expect(muatCalls).toBe(0)
+  })
+})
+
+describe('bannerKunciMasihBerlaku — banner hilang setelah kunci dicabut (verifikasi ulang walkthrough 28 Nov 2026 #12)', () => {
+  const metaAktif = {
+    id: 'k-baru',
+    nama: 'Kunci uji banner',
+    key_prefix: 'spnj_test123',
+    expires_at: null,
+    last_used_at: null,
+    revoked_at: null,
+    created_at: '2026-11-28T21:00:00.000Z',
+  }
+  const dibuat = { ...metaAktif, key: 'spnj_test123-SECRET-RAHASIA' }
+  const aktif = metaAktif
+  const dicabut = { ...metaAktif, revoked_at: '2026-11-28T21:05:00.000Z' }
+  const lainAktif = {
+    id: 'k-lain',
+    nama: 'Kunci lain',
+    key_prefix: 'spnj_lain456',
+    expires_at: null,
+    last_used_at: null,
+    revoked_at: null,
+    created_at: '2026-11-28T20:00:00.000Z',
+  }
+
+  test('kunci masih aktif -> banner tampil (secret dikembalikan)', () => {
+    expect(bannerKunciMasihBerlaku(dibuat, [aktif])).toBe(dibuat)
+  })
+
+  test('kunci belum ada di daftar (baru dibuat, daftar belum refresh) -> banner tampil', () => {
+    expect(bannerKunciMasihBerlaku(dibuat, [lainAktif])).toBe(dibuat)
+    expect(bannerKunciMasihBerlaku(dibuat, [])).toBe(dibuat)
+  })
+
+  test('kunci TERCATAT dicabut di daftar -> banner HILANG (null), secret tidak boleh tampil lagi', () => {
+    expect(bannerKunciMasihBerlaku(dibuat, [dicabut])).toBeNull()
+    expect(bannerKunciMasihBerlaku(dibuat, [lainAktif, dicabut])).toBeNull()
+  })
+
+  test('kunci lain dicabut tidak menyembunyikan banner kunci ini', () => {
+    expect(bannerKunciMasihBerlaku(dibuat, [{ ...lainAktif, revoked_at: '2026-11-28T21:05:00.000Z' }])).toBe(
+      dibuat,
+    )
+  })
+
+  test('tanpa kunci baru -> null', () => {
+    expect(bannerKunciMasihBerlaku(null, [aktif])).toBeNull()
+  })
+})
+
+describe('guard regresi — banner kunci dicabut (verifikasi ulang walkthrough 28 Nov 2026 #12)', () => {
+  test('JSX banner memakai kunciBaru (hasil guard), BUKAN createdKey mentah', async () => {
+    const isi = await Bun.file(`${import.meta.dir}/ApiKeys.tsx`).text()
+    expect(isi).toContain('const kunciBaru = bannerKunciMasihBerlaku(createdKey, keys)')
+    expect(isi).toContain('{kunciBaru ? (')
+    expect(isi).toContain('{kunciBaru.key}')
+    expect(isi).not.toContain('{createdKey ? (')
+    expect(isi).not.toContain('{createdKey.key}')
+  })
+
+  test('cabut + muat ulang daftar membersihkan createdKey bila kuncinya dicabut', async () => {
+    const isi = await Bun.file(`${import.meta.dir}/ApiKeys.tsx`).text()
+    expect(isi).toContain('setCreatedKey((prev) => (prev?.id === key.id ? null : prev))')
+    expect(isi).toContain('setCreatedKey((prev) => bannerKunciMasihBerlaku(prev, items))')
+  })
+
+  test('secret TIDAK PERNAH disimpan ke localStorage/sessionStorage (hanya state memori)', async () => {
+    const mentah = await Bun.file(`${import.meta.dir}/ApiKeys.tsx`).text()
+    // Komentar boleh menyebut nama API-nya; yang dilarang adalah pemakaian.
+    const isi = mentah
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|\s)\/\/.*$/gm, '$1')
+    expect(isi).not.toContain('localStorage')
+    expect(isi).not.toContain('sessionStorage')
   })
 })
 
