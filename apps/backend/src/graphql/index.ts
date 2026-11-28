@@ -22,7 +22,7 @@ export const graphqlModule = new Elysia({ name: 'graphql' })
     const requestId = getRequestId(request) ?? 'req_unknown'
     const { status, json } = await handleGraphQL({
       body,
-      ctx: { user, activeRole, requestId },
+      ctx: { user, activeRole, requestId, idempotencyKey: request.headers.get('idempotency-key') },
     })
     set.status = status
     return json

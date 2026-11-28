@@ -13,14 +13,21 @@
 //   HTTP 200 (perilaku GraphQL standar).
 // Setiap respons membawa `request_id` top-level, sama seperti REST.
 
-import { graphql, parse, validate, specifiedRules, type GraphQLError } from 'graphql'
+import { graphql, getOperationAST, parse, validate, specifiedRules, type GraphQLError } from 'graphql'
 import { AppError } from '../errors'
 import { env } from '../env'
+import { idempotencyGet, idempotencyPutBestEffort } from '../core/idempotency'
+import { takeWriteSlot } from '../lib/write-throttle'
 import { schema } from './schema'
 import { rootValue } from './resolvers'
 import type { GqlContext } from './context'
 
 const MAX_QUERY_LENGTH = 10_000
+
+/** Mutasi yang service-nya SUDAH menangani Idempotency-Key sendiri
+ *  (klaim di dalam tx) — handler TIDAK boleh double-store untuk ketiganya;
+ *  kunci diteruskan ke service lewat ctx.idempotencyKey. */
+const SERVICE_IDEMPOTENT_FIELDS = new Set(['createPeminjaman', 'createReport', 'registerForEvent'])
 
 export interface GqlRequestBody {
   query?: unknown
@@ -127,6 +134,40 @@ export async function handleGraphQL({ body, ctx }: GqlHandlerInput): Promise<{
     }
   }
 
+  // --- Mutasi: replay idempotensi + throttle tulis (sebelum eksekusi) ---
+  const operation = getOperationAST(document, (operationName as string | undefined) ?? undefined)
+  const isMutation = operation?.operation === 'mutation'
+  // Nama field mutasi pertama — penentu apakah idempotensi ditangani
+  // service (createPeminjaman/createReport/registerForEvent) atau handler.
+  const mutationField =
+    isMutation && operation?.selectionSet.selections[0]?.kind === 'Field'
+      ? operation.selectionSet.selections[0].name.value
+      : null
+  const idempotencyKey = ctx.idempotencyKey?.trim() ? ctx.idempotencyKey.trim() : null
+  const resourceId = (operationName as string | undefined) ?? 'mutation'
+  const handlerIdempotent = isMutation && idempotencyKey !== null && !SERVICE_IDEMPOTENT_FIELDS.has(mutationField ?? '')
+
+  if (handlerIdempotent && idempotencyKey) {
+    const stored = await idempotencyGet('graphql', ctx.user.id, resourceId, idempotencyKey)
+    if (stored) {
+      const body = stored.body as Record<string, unknown>
+      return { status: stored.status, json: { ...body, request_id: requestId } }
+    }
+  }
+
+  if (isMutation) {
+    const throttle = takeWriteSlot(ctx.user.id, 'graphql')
+    if (!throttle.allowed) {
+      return {
+        status: 429,
+        json: {
+          errors: [{ message: 'Terlalu banyak mutasi, coba lagi sebentar.', extensions: { code: 'RATE_LIMITED', requestId } }],
+          request_id: requestId,
+        },
+      }
+    }
+  }
+
   const result = await graphql({
     schema,
     source: query,
@@ -144,5 +185,16 @@ export async function handleGraphQL({ body, ctx }: GqlHandlerInput): Promise<{
   const status = result.errors
     ? (httpStatusForErrors(result.errors, result.data) ?? 200)
     : 200
+
+  // Simpan replay handler-level HANYA untuk mutasi sukses yang idempotensi-
+  // nya belum ditangani service (TTL 24 jam; best-effort — gagal PUT tidak
+  // boleh mengubah respons sukses menjadi 500).
+  if (handlerIdempotent && idempotencyKey && (!result.errors || result.errors.length === 0)) {
+    await idempotencyPutBestEffort('graphql', ctx.user.id, resourceId, idempotencyKey, {
+      status,
+      body: json,
+    })
+  }
+
   return { status, json }
 }

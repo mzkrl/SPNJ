@@ -110,6 +110,9 @@ export type WriteScope =
   | 'notifikasi-read-all'
   | 'auth-logout'
   | 'auth-switch-role'
+  // GraphQL v2 (Fase 3): SATU scope untuk semua mutasi GraphQL — batas
+  // 100/menit/user, sama seperti scope REST lain.
+  | 'graphql'
 
 /** Batas tulis per user per scope per menit (lihat komentar desain di atas). */
 export const WRITE_THROTTLE_LIMIT_PER_MINUTE = 100

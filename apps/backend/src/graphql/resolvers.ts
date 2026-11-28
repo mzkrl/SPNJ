@@ -4,13 +4,23 @@
 // (Bukan { Query: {...}, Mutation: {...} } — default field resolver
 // graphql-js mencari field LANGSUNG di rootValue; objek bersarang membuat
 // semua field null + "Cannot return null for non-nullable field".)
-// Resolver MEMANGGIL service yang sudah ada (bukan logika bisnis baru) dan
-// menegakkan peran yang sama dengan endpoint REST padanannya.
-// Versi spike: ping + me. Ekspansi per modul menyusul dari inventaris
-// service (mapper Fase 3) — tiap field baru ditambah di sini + SDL-nya di
-// schema.ts, dengan tes di graphql.test.ts.
+// Query dan Mutation berbagi satu namespace datar. Resolver MEMANGGIL
+// service yang sudah ada (bukan logika bisnis baru) dan menegakkan peran
+// yang sama dengan endpoint REST padanannya; tiap kelompok modul tinggal
+// di file resolvers-*.ts-nya sendiri.
 
 import type { GqlContext } from './context'
+import { academicResolvers } from './resolvers-academic'
+import { academiaResolvers } from './resolvers-academia'
+import { complaintResolvers } from './resolvers-complaint'
+import { coreResolvers } from './resolvers-core'
+import { elearningResolvers } from './resolvers-elearning'
+import { eventResolvers } from './resolvers-event'
+import { facilityResolvers } from './resolvers-facility'
+import { libraryResolvers } from './resolvers-library'
+import { miscResolvers } from './resolvers-misc'
+import { organizationResolvers } from './resolvers-organization'
+import { repositoryResolvers } from './resolvers-repository'
 
 export const rootValue = {
   ping: () => 'pong',
@@ -19,4 +29,15 @@ export const rootValue = {
     nama: ctx.user.nama,
     activeRole: ctx.activeRole,
   }),
+  ...academicResolvers,
+  ...facilityResolvers,
+  ...complaintResolvers,
+  ...organizationResolvers,
+  ...eventResolvers,
+  ...libraryResolvers,
+  ...academiaResolvers,
+  ...repositoryResolvers,
+  ...elearningResolvers,
+  ...miscResolvers,
+  ...coreResolvers,
 }

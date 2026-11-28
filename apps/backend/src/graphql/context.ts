@@ -11,6 +11,10 @@ export interface GqlContext {
   user: { id: string; nama: string }
   activeRole: Role
   requestId: string
+  /** Header Idempotency-Key mentah (bila ada) — diteruskan ke service yang
+   *  sudah menangani idempotensi sendiri (createPeminjaman, createReport,
+   *  registerForEvent); handler TIDAK double-store untuk ketiganya. */
+  idempotencyKey?: string | null
 }
 
 /** Guard peran di dalam resolver — melempar AppError FORBIDDEN (403). */
