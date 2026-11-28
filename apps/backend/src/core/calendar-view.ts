@@ -25,10 +25,15 @@
 // - pengelola_fasilitas / super_admin: semua (pengelola memang mengurus semua fasilitas).
 // - pengurus_ormawa / panitia_event: event + maintenance publik + peminjaman
 //   sendiri (bila juga mahasiswa); tanpa kelas.
-// - pengumuman sasaran 'jurusan' TIDAK bisa dicocokkan ke prodi (tidak ada
-//   tabel jurusan; sasaran_id jurusan tidak merujuk ke mana pun) — dashboard /
-//   pencarian hanya memakai sasaran 'kampus' + 'kelas'. Dicatat sebagai
-//   keterbatasan skema, bukan ditebak.
+// - pengumuman sasaran 'jurusan' ditampilkan ke SEMUA login (paritas A09:
+//   `listPengumuman` memakai `sasaran_type IN ('kampus', 'jurusan')` tanpa
+//   pencocokan sasaran_id — sasaran_id jurusan di seed hanya UUID kelas
+//   pertama jurusan itu ("identitas jurusan"), BUKAN kelas pemanggil, jadi
+//   tidak bisa dicocokkan ke lingkup kelas. Dashboard/pencarian menampilkan
+//   himpunan yang sama dengan halaman Jurusan — tanpa eksposur baru.
+//   (Walkthrough 28 Nov 2026 #17: sebelum ini C06 hanya memakai 'kampus' +
+//   'kelas', padahal SEMUA pengumuman seed adalah 'jurusan' — dashboard
+//   selalu "Belum ada pengumuman".)
 // - pekan 'ganjil'/'genap' pada jadwal_kuliah TIDAK dihitung (semua pekan
 //   dianggap mingguan) — materialisasi per pekan adalah pekerjaan modul A.
 
@@ -502,12 +507,13 @@ export async function getDashboard(exec: SqlExec, scope: CalendarScope, now = ne
     )
   }
 
-  // 3 — pengumuman terbaru (sasaran kampus + kelas dalam lingkup).
+  // 3 — pengumuman terbaru (sasaran kampus + jurusan + kelas dalam lingkup;
+  // 'jurusan' tanpa pencocokan sasaran_id, paritas A09 — lihat header file).
   const qPengumuman = exec(
     `SELECT id, judul, isi, sasaran_type::text AS sasaran_type, prioritas::text AS prioritas, created_at
      FROM pengumuman
      WHERE deleted_at IS NULL
-       AND (sasaran_type = 'kampus' OR (sasaran_type = 'kelas' AND sasaran_id = ANY($1::uuid[])))
+       AND (sasaran_type = 'kampus' OR sasaran_type = 'jurusan' OR (sasaran_type = 'kelas' AND sasaran_id = ANY($1::uuid[])))
      ORDER BY created_at DESC LIMIT 5`,
     [scope.kelasIds],
   )
@@ -542,14 +548,18 @@ export async function getDashboard(exec: SqlExec, scope: CalendarScope, now = ne
     )
   }
 
-  // 5 — event minggu ini (publikasi/berlangsung).
+  // 5 — event minggu ini (publikasi/berlangsung) + hitungan pendaftar dari
+  // v_event_kuota (sama seperti listEvents E01: terdaftar + hadir memakan
+  // kuota; frontend Dashboard menampilkan "terdaftar / kuota").
   const qEvent = exec(
-    `SELECT id, judul, tanggal, jam_mulai::text AS jam_mulai, jam_selesai::text AS jam_selesai,
-            kuota, status::text AS status
-     FROM event
-     WHERE tanggal BETWEEN $1::date AND $2::date
-       AND status IN ('publikasi', 'berlangsung') AND deleted_at IS NULL
-     ORDER BY tanggal, jam_mulai LIMIT 5`,
+    `SELECT e.id, e.judul, e.tanggal, e.jam_mulai::text AS jam_mulai, e.jam_selesai::text AS jam_selesai,
+            e.kuota, e.status::text AS status,
+            COALESCE(v.terdaftar, 0)::int AS terdaftar, COALESCE(v.hadir, 0)::int AS hadir
+     FROM event e
+     LEFT JOIN v_event_kuota v ON v.event_id = e.id
+     WHERE e.tanggal BETWEEN $1::date AND $2::date
+       AND e.status IN ('publikasi', 'berlangsung') AND e.deleted_at IS NULL
+     ORDER BY e.tanggal, e.jam_mulai LIMIT 5`,
     [today, mingguDepan],
   )
 
@@ -658,7 +668,7 @@ export async function searchGlobal(exec: SqlExec, scope: CalendarScope, q: strin
     `SELECT id, judul, prioritas::text AS prioritas, created_at
      FROM pengumuman
      WHERE deleted_at IS NULL
-       AND (sasaran_type = 'kampus' OR (sasaran_type = 'kelas' AND sasaran_id = ANY($1::uuid[])))
+       AND (sasaran_type = 'kampus' OR sasaran_type = 'jurusan' OR (sasaran_type = 'kelas' AND sasaran_id = ANY($1::uuid[])))
        AND (judul ILIKE $2 OR isi ILIKE $2)
      ORDER BY created_at DESC LIMIT 5`,
     [scope.kelasIds, like],

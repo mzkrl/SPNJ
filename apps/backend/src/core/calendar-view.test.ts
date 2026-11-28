@@ -167,6 +167,35 @@ describe('C06 — dashboard: satu query per sumber, gabung di service', () => {
     const tugasCall = calls.find((c) => c.text.includes('FROM tugas t'))!
     expect(tugasCall.values[0]).toBe('dsn-1')
   })
+
+  test('walkthrough 28 Nov #17: pengumuman jurusan tampil + event bawa terdaftar/hadir', async () => {
+    // Sebelum perbaikan: query pengumuman hanya 'kampus' + 'kelas', padahal
+    // SEMUA pengumuman seed adalah 'jurusan' — dashboard selalu "Belum ada
+    // pengumuman". Query event tidak memilih terdaftar — kartu event tidak
+    // pernah menampilkan "terdaftar / kuota" (frontend sudah membacanya).
+    const { exec, calls } = createFakeExec([
+      { match: 'FROM jadwal_kuliah j', rows: [] },
+      { match: 'FROM tugas t', rows: [] },
+      {
+        match: 'FROM pengumuman',
+        rows: [{ id: 'png-j', judul: 'Perkuliahan TI Dimulai 30 November', isi: '...', sasaran_type: 'jurusan', prioritas: 'penting', created_at: new Date('2026-11-27T09:30:00Z') }],
+      },
+      { match: 'FROM peminjaman p', rows: [] },
+      {
+        match: 'FROM event',
+        rows: [{ id: 'ev-1', judul: 'Workshop Public Speaking', tanggal: new Date('2026-11-28T00:00:00Z'), jam_mulai: '09:00:00', jam_selesai: '11:00:00', kuota: 50, status: 'publikasi', terdaftar: 12, hadir: 3 }],
+      },
+      { match: 'FROM notifikasi', rows: [] },
+    ])
+    const d = await getDashboard(exec, mhsScope, new Date('2026-11-26T03:00:00Z'))
+    const pengumumanCall = calls.find((c) => c.text.includes('FROM pengumuman'))!
+    expect(pengumumanCall.text).toContain("sasaran_type = 'jurusan'")
+    expect(d.pengumuman_terbaru[0].sasaran_type).toBe('jurusan')
+    const eventCall = calls.find((c) => c.text.includes('FROM event'))!
+    expect(eventCall.text).toContain('v_event_kuota')
+    expect(d.event_minggu_ini[0].terdaftar).toBe(12)
+    expect(d.event_minggu_ini[0].hadir).toBe(3)
+  })
 })
 
 describe('C08 — cek bentrok (pre-check room_reservations)', () => {
@@ -240,6 +269,10 @@ describe('C12 — pencarian global dalam lingkup peran', () => {
     // Lingkup: jadwal hanya kelas dalam scope.
     const jadwalCall = calls.find((c) => c.text.includes('FROM jadwal_kuliah j'))!
     expect(jadwalCall.values[1]).toEqual(['kelas-ti3a'])
+    // Walkthrough 28 Nov #17: pencarian pengumuman juga mencakup 'jurusan'
+    // (paritas A09 — sebelumnya hanya 'kampus' + 'kelas').
+    const pengumumanCall = calls.find((c) => c.text.includes('FROM pengumuman'))!
+    expect(pengumumanCall.text).toContain("sasaran_type = 'jurusan'")
   })
 
   test('q terlalu pendek -> 400', async () => {
@@ -352,6 +385,36 @@ describe('C06–C08 + C12 — regression DB live (audit OpenAPI, 26 Nov 2026)', 
     expect(res.status).toBe(200)
     const body = (await res.json()) as { data: { tanggal: string } }
     expect(typeof body.data?.tanggal).toBe('string')
+  })
+
+  test('GET /api/v1/dashboard (DB test) -> pengumuman jurusan tampil + event bawa terdaftar/hadir', async () => {
+    // Walkthrough 28 Nov 2026 #17 (sisa, backend): seed hanya punya 8
+    // pengumuman 'jurusan' (27 Nov 2026) — sebelum perbaikan, C06 tidak
+    // pernah mengembalikannya sehingga dashboard selalu "Belum ada
+    // pengumuman". A10 paling banyak menambah ~3 pengumuman kampus yang
+    // lebih baru, jadi top-5 tetap memuat jurusan.
+    const { app } = await import('../app')
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/dashboard', { headers: cookie() }),
+    )
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as {
+      data: {
+        pengumuman_terbaru: Array<{ sasaran_type: string }>
+        event_minggu_ini: Array<{ judul: string; kuota: unknown; terdaftar: unknown; hadir: unknown }>
+      }
+    }
+    expect(body.data.pengumuman_terbaru.length).toBeGreaterThan(0)
+    expect(body.data.pengumuman_terbaru.some((p) => p.sasaran_type === 'jurusan')).toBe(true)
+    // Tiap event minggu ini membawa hitungan pendaftar numerik (JOIN
+    // v_event_kuota) untuk kartu "terdaftar / kuota" di Dashboard.
+    // (Tidak menegaskan Workshop hadir: jendela event mengikuti tanggal
+    // hari ini, jadi daftar bisa kosong di luar 28 Nov–4 Des 2026.)
+    for (const e of body.data.event_minggu_ini) {
+      expect(typeof e.terdaftar).toBe('number')
+      expect(typeof e.hadir).toBe('number')
+      expect(typeof e.kuota).toBe('number')
+    }
   })
 
   test('GET /api/v1/calendar/conflicts + /api/v1/search (DB test) -> 200', async () => {
