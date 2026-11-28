@@ -3,28 +3,35 @@
 //  - Tracking: timeline vertikal (design-system §3.3) dari `riwayat`
 //    (laporan_update): tiap baris status baru + penulis + pesan + waktu.
 //    Langkah yang belum terjadi tampil abu-abu "(menunggu)".
-//  - Triase (hanya peran admin_jurusan / pengelola_fasilitas — server tetap
-//    menegakkan RBAC; UI hanya menyembunyikan):
+//  - Triase (server tetap menegakkan RBAC; UI hanya menyembunyikan):
 //    * C104 ubah status — maju saja (NEXT_STATUS); `pesan` WAJIB karena
 //      setiap perubahan status wajib disertai satu laporan_update (P0-05).
 //      `ditolak` wajib alasan; `ditindaklanjuti` wajib petugas_id + ETA
 //      dianjurkan (C-04). `selesai`/`ditolak` terminal — tidak ada aksi lagi.
+//      Hanya admin_jurusan + super_admin (guard C104 backend) —
+//      pengelola_fasilitas tidak ditampilkan form ini karena PATCH-nya
+//      selalu 403. Petugas dipilih dari picker (GET /laporan/petugas),
+//      bukan nama bebas: C104 wajib UUID staf.
 //    * C105 tulis update tanpa ubah status (C-06) — pesan + ETA/foto opsional.
+//      Untuk admin_jurusan + pengelola_fasilitas + super_admin (guard C105).
+//  - Peran tanpa akses baca (mis. panitia_event) tidak mendapat ErrorBox
+//    merah mentah: 403 detail diganti pesan peran yang jelas (putaran 2 #15).
 //  - Foto sesudah (C-05) diunggah lewat form C104/C105 sebagai lampiran
 //    (field lampiran_url) — memakai proxy yang sama seperti foto laporan.
 //  - "Konfirmasi selesai" pelapor (C-02 langkah 3) TIDAK ada endpointnya di
 //    OpenAPI — sengaja tidak dibuat (lihat README.md).
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/lib/auth'
-import { addLaporanUpdate, changeLaporanStatus, getLaporan, uploadPhoto, UploadUnavailableError } from './api'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
+import { addLaporanUpdate, changeLaporanStatus, getLaporan, listPetugas, uploadPhoto, UploadUnavailableError } from './api'
 import { ErrorBox } from './ErrorBox'
 import { validatePhotoFile } from './photo'
 import { StatusBadge } from './StatusBadge'
 import {
-  formatTanggal, KATEGORI_LABEL, NEXT_STATUS, STATUS_LABEL, TIMELINE_STEPS,
-  type LaporanDetail, type LaporanStatus,
+  bolehMengubahStatusLaporan, bolehMelihatDaftarLaporan, bolehMenulisUpdateLaporan, formatTanggal, KATEGORI_LABEL, NEXT_STATUS, STATUS_LABEL, TIMELINE_STEPS,
+  type LaporanDetail, type LaporanStatus, type Petugas,
 } from './types'
 import { ROUTES } from '@/lib/routes'
 
@@ -38,8 +45,14 @@ function isHttpUrl(v: string | null | undefined): v is string {
 export function ComplaintDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { hasRole } = useAuth()
-  const canTriage = hasRole('admin_jurusan') || hasRole('pengelola_fasilitas')
+  const { me } = useAuth()
+  const role = me?.role_aktif
+  // Putaran 2 #3: super_admin ikut triase (C104 guard backend sudah
+  // mengizinkannya; sebelumnya UI menyembunyikan form untuk super_admin).
+  // Form ubah status dan form kabar terbaru dipisah mengikuti guard backend:
+  // C104 hanya admin_jurusan + super_admin, C105 tambah pengelola.
+  const canChangeStatus = bolehMengubahStatusLaporan(role)
+  const canAddUpdate = bolehMenulisUpdateLaporan(role)
 
   const [detail, setDetail] = useState<LaporanDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -60,6 +73,32 @@ export function ComplaintDetail() {
   const [updateError, setUpdateError] = useState<unknown>(null)
   const [updateBusy, setUpdateBusy] = useState(false)
   const [updateDone, setUpdateDone] = useState(false)
+
+  // Daftar petugas untuk picker assign (C104) — dimuat sekali untuk peran
+  // yang boleh ubah status; nama bebas tidak pernah lolos validasi UUID.
+  const [petugasList, setPetugasList] = useState<Petugas[]>([])
+  const [petugasLoading, setPetugasLoading] = useState(false)
+  const [petugasError, setPetugasError] = useState(false)
+
+  useEffect(() => {
+    if (!canChangeStatus) return
+    let batal = false
+    setPetugasLoading(true)
+    setPetugasError(false)
+    listPetugas()
+      .then((list) => {
+        if (!batal) setPetugasList(list)
+      })
+      .catch(() => {
+        if (!batal) setPetugasError(true)
+      })
+      .finally(() => {
+        if (!batal) setPetugasLoading(false)
+      })
+    return () => {
+      batal = true
+    }
+  }, [canChangeStatus])
 
   const load = useCallback(async () => {
     if (!id) return
@@ -179,6 +218,34 @@ export function ComplaintDetail() {
   }
 
   if (error || !detail) {
+    // Putaran 2 #15: 403 = peran aktif tidak boleh membaca laporan (mis.
+    // panitia_event) — tampilkan pesan peran yang jelas, bukan ErrorBox
+    // merah mentah ("Peran ini tidak boleh melihat detail laporan").
+    // 404/500 tetap lewat ErrorBox (laporan tidak ada / gangguan server).
+    if (error instanceof ApiError && error.status === 403) {
+      const bisaLihatDaftar = bolehMelihatDaftarLaporan(role)
+      return (
+        <main className="mx-auto max-w-3xl px-4 py-6">
+          <h1 className="text-2xl font-semibold">Detail Laporan</h1>
+          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <p className="text-base font-medium">Detail laporan tidak tersedia untuk peran Anda.</p>
+            <p className="mt-2 text-base text-slate-600">
+              Kamu masuk sebagai {role ? ROLE_LABELS[role] : 'Tidak diketahui'} — laporan pengaduan hanya bisa dibuka oleh Mahasiswa,
+              Dosen, Admin Jurusan, Pengelola Fasilitas, Pengurus Ormawa, dan Admin Utama. Laporan pengaduan hanya bisa dibuat oleh
+              mahasiswa dan ditangani Admin Jurusan beserta petugas terkait.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              {bisaLihatDaftar && (
+                <Button onClick={() => navigate(ROUTES.pengaduan)}>Lihat daftar laporan</Button>
+              )}
+              <Button variant="outline" onClick={() => navigate(ROUTES.dashboard)}>
+                Kembali ke Dashboard
+              </Button>
+            </div>
+          </div>
+        </main>
+      )
+    }
     return (
       <main className="mx-auto max-w-3xl px-4 py-6">
         <Button variant="outline" onClick={() => navigate(ROUTES.pengaduan)}>
@@ -312,7 +379,7 @@ export function ComplaintDetail() {
         )}
       </section>
 
-      {canTriage && !isTerminal && (
+      {canChangeStatus && !isTerminal && (
         <section aria-label="Penilaian awal petugas" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold">Penilaian Awal Petugas</h2>
           <form onSubmit={handleStatusSubmit} noValidate className="mt-4">
@@ -342,17 +409,31 @@ export function ComplaintDetail() {
                   <label htmlFor="petugas-id" className="block text-base font-medium">
                     Petugas yang ditugaskan *
                   </label>
-                  <input
+                  <select
                     id="petugas-id"
-                    type="text"
                     value={petugasId}
                     onChange={(e) => setPetugasId(e.target.value)}
-                    placeholder="mis. Andi (pengelola Lab 3)"
+                    disabled={petugasLoading}
                     className={inputCls}
-                  />
-                  <p className="mt-1 text-sm text-slate-500">
-                    Tulis nama petugas yang menangani laporan ini.
-                  </p>
+                  >
+                    <option value="">{petugasLoading ? 'Memuat daftar petugas…' : 'Pilih petugas…'}</option>
+                    {petugasList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama}
+                        {p.jabatan ? ` — ${p.jabatan}` : ''}
+                        {p.unit ? ` (${p.unit})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {petugasError ? (
+                    <p className="mt-1 text-sm font-medium text-red-700">
+                      Daftar petugas tidak bisa dimuat — muat ulang halaman dan coba lagi.
+                    </p>
+                  ) : !petugasLoading && petugasList.length === 0 ? (
+                    <p className="mt-1 text-sm text-slate-500">Belum ada petugas terdaftar — hubungi admin untuk menambahkan petugas.</p>
+                  ) : (
+                    <p className="mt-1 text-sm text-slate-500">Pilih petugas yang menangani laporan ini.</p>
+                  )}
                 </div>
                 <div className="mt-4">
                   <label htmlFor="eta" className="block text-base font-medium">
@@ -432,7 +513,7 @@ export function ComplaintDetail() {
         </section>
       )}
 
-      {canTriage && !isTerminal && (
+      {canAddUpdate && !isTerminal && (
         <section aria-label="Tulis kabar terbaru" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold">Tulis kabar terbaru (tanpa ubah status)</h2>
           <p className="mt-1 text-base text-slate-600">Untuk kabar terbaru — mis. “Suku cadang AC sudah dipesan, diperkirakan selesai 2 hari lagi”.</p>

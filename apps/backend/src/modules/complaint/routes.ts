@@ -33,12 +33,18 @@
 //    (mis. `laporan/<uuid>.jpg`) — MinIO hanya localhost, bukan URL publik.
 // 3. Peran mengikuti OpenAPI §2.4 (bukan `PERMS` di core/auth.ts):
 //    C102 mahasiswa saja (PERMS `complaint.create` juga mengizinkan dosen);
-//    C104 admin_jurusan saja (PERMS `complaint.triage` menunjuk
-//    pengelola_fasilitas + super_admin); C105 admin_jurusan/pengelola.
+//    C104 admin_jurusan + super_admin (PERMS `complaint.triage` menunjuk
+//    pengelola_fasilitas + super_admin — pengelola TIDAK ikut di guard,
+//    lihat butir 4); C105 admin_jurusan/pengelola + super_admin (putaran 2).
 //    RBAC FIX 28 Nov 2026: `super_admin` DITAMBAHKAN ke semua endpoint
 //    BACA (C101/C103/C106/lampiran) + dosen + pengelola (ter-scope fasilitas)
 //    + pengurus ormawa (miliknya) — matriks §3 `complaint.read`.
-//    Endpoint TULIS (C102/C104/C105) tetap seperti di atas (di luar scope fix).
+//    Putaran 2 walkthrough 28 Nov 2026 (#3): C104 sudah mengizinkan
+//    super_admin (guard C106 yang sama), dan C105 kini juga mengizinkan
+//    super_admin — tanpa itu super_admin bisa ubah status tapi tidak bisa
+//    tulis kabar terbaru. C104 tetap TIDAK mengizinkan pengelola_fasilitas
+//    (guard C106: admin_jurusan + super_admin saja) — UI detail
+//    menyesuaikan: form ubah status hanya untuk kedua peran itu.
 //    Rekonsiliasi PERMS adalah urusan pemilik core/auth.ts, bukan modul ini.
 // 4. UC-25 menyebut Pengelola Fasilitas boleh mengubah status laporan yang
 //    fasilitasnya ia kelola (ditindaklanjuti → selesai) — OpenAPI C104 hanya
@@ -135,6 +141,19 @@ export interface LaporanAnalytics {
   rata_rata_waktu_penyelesaian_jam: number | null
 }
 
+/**
+ * Petugas yang bisa ditugaskan di C104 (assign) — baris `staf` + nama dari
+ * `users`. Dipakai picker "Petugas yang ditugaskan" di detail laporan:
+ * C104 wajib `petugas_id` UUID staf, jadi input nama bebas tidak pernah
+ * bisa lolos validasi — picker ini yang mengisi UUID-nya.
+ */
+export interface Petugas {
+  id: string
+  nama: string
+  unit: string | null
+  jabatan: string | null
+}
+
 // ---------------------------------------------------------------------------
 // Kontrak service (DIASUMSIKAN — service.ts belum ada)
 // ---------------------------------------------------------------------------
@@ -208,6 +227,16 @@ export interface ComplaintService {
     activeRole: Role
   }): Promise<LaporanAnalytics>
 
+  /**
+   * Daftar petugas (staf) untuk picker assign C104 — hanya peran yang
+   * boleh mengubah status (admin_jurusan + super_admin, sama seperti
+   * C104). Bukan direktori umum: peran lain -> 403 di routes.
+   */
+  listPetugas(args: {
+    userId: string
+    activeRole: Role
+  }): Promise<Petugas[]>
+
   /** Unduh lampiran (foto) laporan — hanya pelapor + petugas yang menangani
    *  (D-5); admin_jurusan/dosen/lainnya -> 404. Return key MinIO + mime. */
   getLampiran(args: {
@@ -275,6 +304,14 @@ const LaporanDetailOut = t.Object({
   petugas_nama: t.Optional(NullableString),
   pelapor_nama: t.Optional(NullableString),
   riwayat: t.Array(LaporanUpdateOut),
+})
+
+/** Baris picker petugas (GET /api/v1/laporan/petugas). */
+const PetugasOut = t.Object({
+  id: t.String({ format: 'uuid' }),
+  nama: t.String(),
+  unit: NullableString,
+  jabatan: NullableString,
 })
 
 /** page/per_page sebagai string query — diparse + di-clamp di handler (§1.5). */
@@ -638,6 +675,33 @@ export function createComplaintRoutes(service: ComplaintService) {
             }),
       )
 
+      // --- Daftar petugas untuk picker assign C104 — Admin Jurusan +
+      // Super Admin (sama seperti C104: hanya peran ini yang boleh ubah
+      // status). Didaftarkan SEBELUM '/:id' supaya '/petugas' tidak
+      // tertangkap param. Walkthrough 28 Nov 2026 putaran 2 #3: tanpa
+      // endpoint ini, form assign hanya punya input nama bebas padahal
+      // C104 wajib petugas_id UUID staf — assign tidak pernah bisa jalan
+      // dari UI. Bukan direktori umum: staf di sini hanya yang bisa
+      // ditugaskan menangani laporan.
+      .guard({ schema: 'merge' }, (app) =>
+        app
+          .onBeforeHandle(({ activeRole, status, request }) => {
+            if (activeRole !== 'admin_jurusan' && activeRole !== 'super_admin') {
+              return status(403, forbiddenResponse(request, 'Hanya Admin Jurusan dan Super Admin yang boleh melihat daftar petugas'))
+            }
+          })
+          .get(
+            '/petugas',
+            {
+              detail: { tags: ['Pengaduan'], summary: 'Daftar petugas untuk penugasan laporan' },
+              response: { 200: DataEnvelope(t.Array(PetugasOut)) },
+            },
+            async ({ user, activeRole }) => {
+              const petugas = await service.listPetugas({ userId: user.id, activeRole })
+              return { data: petugas }
+            }),
+      )
+
       // --- C103: detail + riwayat — baca (matriks §3 `complaint.read`,
       // sama seperti C101). Scope per peran ditegakkan service (pelapor /
       // petugas yang menangani / laporan terkait fasilitas) -> 404 IDOR.
@@ -680,10 +744,14 @@ export function createComplaintRoutes(service: ComplaintService) {
       // --- C105: tambah update — Admin Jurusan / petugas (UC-25) ---
       // Mahasiswa DILEWATKAN guard ke service (bukan ditahan di sini):
       // pelapor -> 403, mahasiswa lain -> 404 IDOR (test C105).
+      // Walkthrough 28 Nov 2026 putaran 2 #3: super_admin DITAMBAHKAN —
+      // tanpa ini super_admin yang sudah bisa ubah status (C104) tetap
+      // 403 saat "Tulis kabar terbaru", dan foto sesudah (C-05) yang
+      // dilampirkan via C105 sesudah status `selesai` ikut gagal.
       .guard({ schema: 'merge' }, (app) =>
         app
           .onBeforeHandle(({ activeRole, status, request }) => {
-            const allowed: Role[] = ['admin_jurusan', 'pengelola_fasilitas', 'mahasiswa']
+            const allowed: Role[] = ['admin_jurusan', 'pengelola_fasilitas', 'mahasiswa', 'super_admin']
             if (!allowed.includes(activeRole)) {
               return status(403, forbiddenResponse(request, 'Hanya Admin Jurusan atau petugas yang boleh menambah update'))
             }

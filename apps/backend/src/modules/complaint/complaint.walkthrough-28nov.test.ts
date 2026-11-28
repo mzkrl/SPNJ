@@ -38,6 +38,7 @@ const MHS_USER_ID = '22222222-2222-4222-8222-222222222222'
 const DOSEN_USER_ID = '33333333-3333-4333-8333-333333333333'
 const ADMIN_USER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const SUPERADMIN_USER_ID = '11111111-1111-4111-8111-111111111111'
+const PANITIA_USER_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
 // Mahasiswa fixture KHUSUS file ini (UUID baru, tidak dipakai file lain).
 const MHS_WALK_USER_ID = 'f9f9f9f9-f9f9-49f9-89f9-f9f9f9f9f9f9'
@@ -223,5 +224,144 @@ describe('Walkthrough 28 Nov #3 — Lacak Status: entri awal diajukan tidak hila
     expect(item2).toBeDefined()
     expect(item2?.pelapor_nama).toBe('Mahasiswa Walkthrough')
     expect(item2?.petugas_nama).toBe('Demo Staf Petugas')
+  })
+})
+
+describe('Walkthrough 28 Nov putaran 2 #3 — aksi admin super_admin di detail pengaduan', () => {
+  // Anti-duplikasi isi C102 (60 detik, in-memory): tiap laporan baru WAJIB
+  // deskripsi unik, kalau tidak create ke-2+ dalam 60 detik kena 409 DUPLICATE.
+  let nomorLaporan = 0
+  async function laporanDiajukanBaru(): Promise<string> {
+    nomorLaporan += 1
+    const mhs = await sessionCookie(MHS_WALK_USER_ID, 'mahasiswa')
+    const created = await call('POST', BASE, {
+      headers: mhs,
+      json: {
+        kategori: 'kebersihan',
+        lokasi: 'Kantin Pusat',
+        deskripsi: `Putaran 2 #3 — laporan untuk aksi super_admin (#${nomorLaporan}).`,
+      },
+    })
+    expect([200, 201]).toContain(created.status)
+    const id = created.body.data.id as string
+    dibuat.push(id)
+    return id
+  }
+
+  test('super_admin PATCH diajukan -> diverifikasi (C104) -> 200', async () => {
+    const id = await laporanDiajukanBaru()
+    const sa = await sessionCookie(SUPERADMIN_USER_ID, 'super_admin')
+    const { status, body } = await call('PATCH', STATUS(id), {
+      headers: sa,
+      json: { status: 'diverifikasi', pesan: 'Diterima super admin, diverifikasi.' },
+    })
+    expect(status).toBe(200)
+    expect(body.data.status).toBe('diverifikasi')
+    expect(body.data.pelapor_nama).toBe('Mahasiswa Walkthrough')
+  })
+
+  test('super_admin rantai penuh: verifikasi -> tugaskan (assign) -> selesai', async () => {
+    const id = await laporanDiajukanBaru()
+    const sa = await sessionCookie(SUPERADMIN_USER_ID, 'super_admin')
+    const r1 = await call('PATCH', STATUS(id), {
+      headers: sa,
+      json: { status: 'diverifikasi', pesan: 'Verifikasi super admin.' },
+    })
+    expect(r1.status).toBe(200)
+    const r2 = await call('PATCH', STATUS(id), {
+      headers: sa,
+      json: { status: 'ditindaklanjuti', pesan: 'Ditugaskan ke petugas.', petugas_id: SEED_PETUGAS_ID },
+    })
+    expect(r2.status).toBe(200)
+    expect(r2.body.data.status).toBe('ditindaklanjuti')
+    expect(r2.body.data.petugas_id).toBe(SEED_PETUGAS_ID)
+    expect(r2.body.data.petugas_nama).toBe('Demo Staf Petugas')
+    const r3 = await call('PATCH', STATUS(id), {
+      headers: sa,
+      json: { status: 'selesai', pesan: 'Selesai diperbaiki.' },
+    })
+    expect(r3.status).toBe(200)
+    expect(r3.body.data.status).toBe('selesai')
+    const detail = await call('GET', LAPORAN(id), { headers: sa })
+    expect(detail.status).toBe(200)
+    expect((detail.body.data.riwayat as Array<{ status_baru: string }>).map((u) => u.status_baru)).toEqual([
+      'diajukan',
+      'diverifikasi',
+      'ditindaklanjuti',
+      'selesai',
+    ])
+  })
+
+  test('super_admin POST update tanpa ubah status (C105) -> 201', async () => {
+    const id = await laporanDiajukanBaru()
+    const sa = await sessionCookie(SUPERADMIN_USER_ID, 'super_admin')
+    const { status, body } = await call('POST', `${BASE}/${id}/updates`, {
+      headers: sa,
+      json: { pesan: 'Kabar terbaru dari super admin.' },
+    })
+    expect(status).toBe(201)
+    expect(body.data.pesan).toBe('Kabar terbaru dari super admin.')
+    expect(body.data.status_baru).toBe('diajukan')
+  })
+
+  test('super_admin PATCH tolak beralasan -> 200 (terminal)', async () => {
+    const id = await laporanDiajukanBaru()
+    const sa = await sessionCookie(SUPERADMIN_USER_ID, 'super_admin')
+    const { status, body } = await call('PATCH', STATUS(id), {
+      headers: sa,
+      json: { status: 'ditolak', pesan: 'Ditolak super admin.', alasan_penolakan: 'Di luar kewenangan kampus.' },
+    })
+    expect(status).toBe(200)
+    expect(body.data.status).toBe('ditolak')
+  })
+})
+
+describe('Walkthrough 28 Nov putaran 2 #15 — panitia tidak boleh melihat daftar/detail laporan', () => {
+  test('panitia GET daftar (C101) -> 403', async () => {
+    const h = await sessionCookie(PANITIA_USER_ID, 'panitia_event')
+    const { status, body } = await call('GET', BASE, { headers: h })
+    expect(status).toBe(403)
+    expect(body?.error?.code).toBe('FORBIDDEN')
+  })
+
+  test('panitia GET detail (C103) -> 403', async () => {
+    const h = await sessionCookie(PANITIA_USER_ID, 'panitia_event')
+    const { status, body } = await call('GET', LAPORAN(SEED_LAPORAN_ID), { headers: h })
+    expect(status).toBe(403)
+    expect(body?.error?.code).toBe('FORBIDDEN')
+  })
+
+  test('panitia POST laporan (C102) -> 403 (tidak bisa membuat)', async () => {
+    const h = await sessionCookie(PANITIA_USER_ID, 'panitia_event')
+    const { status, body } = await call('POST', BASE, {
+      headers: h,
+      json: { kategori: 'lainnya', lokasi: 'Gedung A', deskripsi: 'Panitia mencoba membuat laporan.' },
+    })
+    expect(status).toBe(403)
+    expect(body?.error?.code).toBe('FORBIDDEN')
+  })
+})
+
+describe('Walkthrough 28 Nov putaran 2 #3 — GET /petugas (picker assign C104)', () => {
+  test('super_admin -> 200, memuat Demo Staf Petugas seed', async () => {
+    const h = await sessionCookie(SUPERADMIN_USER_ID, 'super_admin')
+    const { status, body } = await call('GET', `${BASE}/petugas`, { headers: h })
+    expect(status).toBe(200)
+    const item = (body.data as Array<Record<string, unknown>>).find((p) => p.id === SEED_PETUGAS_ID)
+    expect(item).toBeDefined()
+    expect(item?.nama).toBe('Demo Staf Petugas')
+  })
+
+  test('admin_jurusan -> 200', async () => {
+    const h = await sessionCookie(ADMIN_USER_ID, 'admin_jurusan')
+    const { status } = await call('GET', `${BASE}/petugas`, { headers: h })
+    expect(status).toBe(200)
+  })
+
+  test('mahasiswa -> 403; panitia -> 403 (bukan direktori umum)', async () => {
+    const mhs = await sessionCookie(MHS_WALK_USER_ID, 'mahasiswa')
+    expect((await call('GET', `${BASE}/petugas`, { headers: mhs })).status).toBe(403)
+    const pan = await sessionCookie(PANITIA_USER_ID, 'panitia_event')
+    expect((await call('GET', `${BASE}/petugas`, { headers: pan })).status).toBe(403)
   })
 })

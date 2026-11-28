@@ -41,6 +41,7 @@ import type {
   LaporanKategori,
   LaporanStatus,
   LaporanUpdate,
+  Petugas,
 } from './routes'
 
 /** Transisi maju yang diizinkan — fondasi §1.3.4 (bukan tabel Core). */
@@ -690,6 +691,25 @@ export const complaintService: ComplaintService = {
     // Nama penulis update (walkthrough #3: 'oleh Pengguna' bila kosong).
     const namaPenulis = await userNameOf(args.userId)
     return toLaporanUpdate({ ...created, penulis_nama: namaPenulis })
+  },
+
+  /**
+   * Daftar petugas (staf) untuk picker assign C104 — putaran 2 walkthrough
+   * 28 Nov 2026 #3. RBAC ditegakkan di routes (admin_jurusan + super_admin
+   * saja); service hanya membaca. Urut nama supaya picker stabil.
+   */
+  async listPetugas(): Promise<Petugas[]> {
+    const sql = getSql()
+    const rows = (await sql`
+      SELECT s.id, u.nama, s.unit, s.jabatan
+      FROM staf s JOIN users u ON u.id = s.user_id
+      ORDER BY u.nama ASC`) as Array<{
+      id: string
+      nama: string
+      unit: string | null
+      jabatan: string | null
+    }>
+    return rows.map((r) => ({ id: r.id, nama: r.nama, unit: r.unit, jabatan: r.jabatan }))
   },
 
   async getAnalytics() {

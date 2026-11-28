@@ -15,7 +15,7 @@ import { ROUTES, pengaduanDetail } from '@/lib/routes'
 import { UploadUnavailableError, createLaporan, uploadPhoto } from './api'
 import { ErrorBox } from './ErrorBox'
 import { MAX_PHOTO_BYTES, validatePhotoFile } from './photo'
-import { KATEGORI_LABEL, LAPORAN_KATEGORI, type Laporan, type LaporanKategori } from './types'
+import { KATEGORI_LABEL, LAPORAN_KATEGORI, bolehMelihatDaftarLaporan, type Laporan, type LaporanKategori } from './types'
 
 const inputCls =
   'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
@@ -179,9 +179,14 @@ export function ComplaintForm({
             mahasiswa. Laporan yang sudah masuk ditangani Admin Jurusan dan petugas terkait.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to={ROUTES.pengaduan}>
-              <Button>Lihat daftar laporan</Button>
-            </Link>
+            {/* Putaran 2 #15: tautan daftar hanya untuk peran yang boleh
+                melihat daftar — panitia tidak diarahkan ke halaman yang
+                juga tertutup untuknya. */}
+            {me && bolehMelihatDaftarLaporan(me.role_aktif) && (
+              <Link to={ROUTES.pengaduan}>
+                <Button>Lihat daftar laporan</Button>
+              </Link>
+            )}
             <Link to={ROUTES.dashboard}>
               <Button variant="outline">Kembali ke Dashboard</Button>
             </Link>

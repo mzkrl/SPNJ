@@ -402,6 +402,11 @@ describe('default-deny — app nyata (sprint0)', () => {
       'GET /api/v1/laporan/',
       'POST /api/v1/laporan/',
       'GET /api/v1/laporan/analitik',
+      // Putaran 2 walkthrough 28 Nov 2026 #3: picker assign C104 —
+      // onBeforeHandle routes.ts (admin_jurusan + super_admin saja);
+      // penegakan DIBUKTIKAN complaint.walkthrough-28nov.test.ts
+      // (super_admin/admin 200, mahasiswa/panitia 403).
+      'GET /api/v1/laporan/petugas',
       'PATCH /api/v1/laporan/:id/status',
       'GET /api/v1/laporan/:id',
       'POST /api/v1/laporan/:id/updates',
@@ -426,6 +431,12 @@ describe('default-deny — app nyata (sprint0)', () => {
       'POST /api/v1/proker/:id/tugas',
       'POST /api/v1/proker/:id/proposal/ajukan',
       'POST /api/v1/proker/:id/dokumentasi',
+      // Putaran perbaikan 2 (28 Nov 2026): tab Dokumentasi detail organisasi
+      // — guard onBeforeHandle MEMBER_ROLES routes.ts + scope service
+      // requireCanViewDokumentasiOrganisasi; penegakan DIBUKTIKAN
+      // organization.test.ts (D15: 200 pengurus/anggota/dosen/admin, 403
+      // mahasiswa luar + fasilitas, 404 pengurus org lain).
+      'GET /api/v1/organisasi/:id/dokumentasi',
       'PATCH /api/v1/tugas-proker/:id',
       'POST /api/v1/proker/:id/proposal/keputusan',
       // Modul F–I (27 Nov 2026): otorisasi peran + scope di SERVICE (sama

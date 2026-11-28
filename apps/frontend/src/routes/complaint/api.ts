@@ -21,7 +21,7 @@
 // backend Sprint 1 dan perbarui README.md di folder ini.
 
 import { ApiError, api } from '@/api/client'
-import type { AddUpdateInput, Laporan, LaporanCreateInput, LaporanDetail, LaporanFilters, StatusChangeInput } from './types'
+import type { AddUpdateInput, Laporan, LaporanCreateInput, LaporanDetail, LaporanFilters, Petugas, StatusChangeInput } from './types'
 
 export class UploadUnavailableError extends Error {
   constructor() {
@@ -84,6 +84,17 @@ export async function changeLaporanStatus(id: string, input: StatusChangeInput):
     ...(input.alasan_penolakan ? { alasan_penolakan: input.alasan_penolakan } : {}),
   })
   return body.data
+}
+
+/**
+ * Daftar petugas untuk picker assign (C104) — GET /api/v1/laporan/petugas.
+ * Hanya admin_jurusan + super_admin (guard backend sama seperti C104);
+ * peran lain mendapat 403 dari server. Tanpa endpoint ini, form assign
+ * hanya punya input nama bebas padahal C104 wajib petugas_id UUID staf.
+ */
+export async function listPetugas(): Promise<Petugas[]> {
+  const body = await api.get<Envelope<Petugas[]>>('/api/v1/laporan/petugas')
+  return body.data ?? []
 }
 
 /** C105 — tambah update penanganan tanpa mengubah status (C-06). */

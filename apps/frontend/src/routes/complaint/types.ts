@@ -9,6 +9,8 @@
 // Sampai shared diperbaiki (di luar area Modul C), enum laporan didefinisikan
 // di sini, mirror database-schema.sql — nilai persis, tanpa string bebas.
 
+import type { Role } from '@superpnj/shared'
+
 export const LAPORAN_KATEGORI = ['kerusakan_fasilitas', 'kebersihan', 'pelayanan_administrasi', 'lainnya'] as const
 export type LaporanKategori = (typeof LAPORAN_KATEGORI)[number]
 
@@ -22,6 +24,56 @@ export const NEXT_STATUS: Record<LaporanStatus, LaporanStatus[]> = {
   ditindaklanjuti: ['selesai'],
   selesai: [],
   ditolak: [],
+}
+
+/**
+ * Peran yang boleh melihat daftar laporan (C101, matriks §3 `complaint.read`)
+ * — SATU sumber kebenaran untuk gate UI list/detail/form. Panitia_event
+ * TIDAK ada di sini (backend 403): halaman list untuk peran itu menampilkan
+ * pesan peran, bukan error merah mentah (walkthrough 28 Nov 2026 putaran 2
+ * #15). Ubah daftar ini hanya bersamaan dengan guard C101 backend.
+ */
+export const LAPORAN_LIST_ROLES: readonly Role[] = [
+  'mahasiswa',
+  'dosen',
+  'admin_jurusan',
+  'pengelola_fasilitas',
+  'pengurus_ormawa',
+  'super_admin',
+]
+
+export function bolehMelihatDaftarLaporan(role: Role | null | undefined): boolean {
+  return role !== null && role !== undefined && (LAPORAN_LIST_ROLES as readonly string[]).includes(role)
+}
+
+/** Hanya mahasiswa yang boleh membuat laporan (C102). */
+export function bolehMembuatLaporan(role: Role | null | undefined): boolean {
+  return role === 'mahasiswa'
+}
+
+/**
+ * Ubah status (C104) — HANYA admin_jurusan + super_admin (guard C106 yang
+ * sama). Pengelola_fasilitas TIDAK ikut: PATCH status-nya selalu 403 di
+ * backend, jadi form ubah status tidak ditampilkan untuk peran itu.
+ */
+export function bolehMengubahStatusLaporan(role: Role | null | undefined): boolean {
+  return role === 'admin_jurusan' || role === 'super_admin'
+}
+
+/**
+ * Tulis kabar terbaru tanpa ubah status (C105) — admin_jurusan +
+ * pengelola_fasilitas + super_admin (guard C105).
+ */
+export function bolehMenulisUpdateLaporan(role: Role | null | undefined): boolean {
+  return role === 'admin_jurusan' || role === 'pengelola_fasilitas' || role === 'super_admin'
+}
+
+/** Baris picker petugas — GET /api/v1/laporan/petugas. */
+export interface Petugas {
+  id: string
+  nama: string
+  unit: string | null
+  jabatan: string | null
 }
 
 export const KATEGORI_LABEL: Record<LaporanKategori, string> = {

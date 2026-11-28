@@ -6,25 +6,41 @@
 //    ke laporan yang ditugaskan/terkait fasilitas kelolaannya).
 // TIDAK ada daftar publik di MVP (panduan §3.5 keputusan 1) — komponen ini
 // selalu menampilkan laporan yang memang boleh dilihat peran aktif.
+// Peran TANPA akses baca (mis. panitia_event — backend C101 403) TIDAK
+// memanggil API sama sekali: tampil pesan peran yang jelas, tanpa filter,
+// tanpa tombol "Buat Laporan", tanpa ErrorBox merah mentah (walkthrough
+// 28 Nov 2026 putaran 2 #15). Tombol "Buat Laporan" hanya untuk mahasiswa
+// (C102) — peran lain tidak ditawari jalan masuk yang pasti ditolak.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { listLaporan } from './api'
 import { ErrorBox } from './ErrorBox'
 import { StatusBadge } from './StatusBadge'
-import { formatTanggal, KATEGORI_LABEL, LAPORAN_KATEGORI, LAPORAN_STATUS, STATUS_LABEL, type Laporan, type LaporanFilters } from './types'
+import { bolehMelihatDaftarLaporan, bolehMembuatLaporan, formatTanggal, KATEGORI_LABEL, LAPORAN_KATEGORI, LAPORAN_STATUS, STATUS_LABEL, type Laporan, type LaporanFilters } from './types'
 import { ROUTES, pengaduanDetail } from '@/lib/routes'
 
 const selectCls =
   'rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
 
 export function ComplaintList({ title, subtitle }: { title: string; subtitle: string }) {
+  const { me } = useAuth()
+  const role = me?.role_aktif
+  // Peran tanpa akses baca tidak pernah memanggil C101 (403 sudah pasti).
+  const tidakBolehLihat = me !== null && !bolehMelihatDaftarLaporan(role)
   const [filters, setFilters] = useState<LaporanFilters>({ kategori: '', status: '', lokasi: '' })
   const [items, setItems] = useState<Laporan[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
 
   const load = useCallback(async () => {
+    // Auth belum selesai (me null) — tunggu, jangan fetch buta yang 403.
+    if (!me) return
+    if (!bolehMelihatDaftarLaporan(me.role_aktif)) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -34,11 +50,33 @@ export function ComplaintList({ title, subtitle }: { title: string; subtitle: st
     } finally {
       setLoading(false)
     }
-  }, [filters])
+  }, [filters, me])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  // Putaran 2 #15 — pesan peran, bukan error merah mentah.
+  if (tidakBolehLihat && me) {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-6">
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-base font-medium">Daftar laporan tidak tersedia untuk peran Anda.</p>
+          <p className="mt-2 text-base text-slate-600">
+            Kamu masuk sebagai {ROLE_LABELS[me.role_aktif]} — daftar laporan hanya bisa dilihat oleh Mahasiswa, Dosen, Admin Jurusan,
+            Pengelola Fasilitas, Pengurus Ormawa, dan Admin Utama. Laporan pengaduan hanya bisa dibuat oleh mahasiswa dan ditangani Admin
+            Jurusan beserta petugas terkait.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button asChild>
+              <Link to={ROUTES.dashboard}>Kembali ke Dashboard</Link>
+            </Button>
+          </div>
+        </div>
+      </main>
+    )
+  }
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6">
@@ -47,9 +85,11 @@ export function ComplaintList({ title, subtitle }: { title: string; subtitle: st
           <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="mt-1 text-base text-slate-600">{subtitle}</p>
         </div>
-        <Button asChild>
-          <Link to={ROUTES.pengaduanBaru}>Buat Laporan</Link>
-        </Button>
+        {bolehMembuatLaporan(role) && (
+          <Button asChild>
+            <Link to={ROUTES.pengaduanBaru}>Buat Laporan</Link>
+          </Button>
+        )}
       </div>
 
       <div className="mt-5 flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Filter laporan">

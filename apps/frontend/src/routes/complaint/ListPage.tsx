@@ -9,13 +9,14 @@ import { ComplaintList } from './ComplaintList'
 export function ListPage() {
   const { me } = useAuth()
   const role = me?.role_aktif
-  const title =
-    role === 'admin_jurusan' ? 'Antrean Laporan' : role === 'pengelola_fasilitas' ? 'Laporan Terkait Fasilitas Saya' : 'Laporan Saya'
-  const subtitle =
-    role === 'admin_jurusan'
-      ? 'Semua laporan yang butuh tindakan di jurusanmu — verifikasi, tugaskan, atau tolak dengan alasan.'
-      : role === 'pengelola_fasilitas'
-        ? 'Laporan yang ditugaskan kepadamu atau terkait fasilitas kelolaanmu.'
-        : 'Laporan yang kamu buat — lacak status dan riwayat penanganannya di sini.'
+  // Super_admin melihat SEMUA laporan seperti admin_jurusan — judulnya
+  // "Antrean Laporan", bukan "Laporan Saya" (putaran 2 #3).
+  const isAntrean = role === 'admin_jurusan' || role === 'super_admin'
+  const title = isAntrean ? 'Antrean Laporan' : role === 'pengelola_fasilitas' ? 'Laporan Terkait Fasilitas Saya' : 'Laporan Saya'
+  const subtitle = isAntrean
+    ? 'Semua laporan yang butuh tindakan di jurusanmu — verifikasi, tugaskan, atau tolak dengan alasan.'
+    : role === 'pengelola_fasilitas'
+      ? 'Laporan yang ditugaskan kepadamu atau terkait fasilitas kelolaanmu.'
+      : 'Laporan yang kamu buat — lacak status dan riwayat penanganannya di sini.'
   return <ComplaintList title={title} subtitle={subtitle} />
 }

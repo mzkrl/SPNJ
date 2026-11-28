@@ -59,9 +59,11 @@ const ComplaintRoutes = lazy(() => import('@/routes/complaint/routes'))
    `types.ts`. Perbaiki shared (di luar area ini) lalu hapus duplikasi.
 4. **C105 tanpa skema request di OpenAPI** — body `{ pesan, eta?, lampiran_url? }`
    adalah asumsi dari field `LaporanUpdate` + deskripsi katalog.
-5. **Tidak ada endpoint direktori petugas** di katalog API — field petugas
-   C-04 berupa input ID (UUID) teks, bukan dropdown. Bila backend menambah
-   `GET /api/v1/staf` (atau sejenis), ganti dengan Select.
+5. **Direktori petugas untuk assign (C-04) — TERSELESAIKAN putaran 2
+   walkthrough 28 Nov 2026 (#3):** backend menambah
+   `GET /api/v1/laporan/petugas` (admin_jurusan + super_admin saja) dan
+   form assign kini memakai Select berisi UUID staf — input nama bebas
+   sebelumnya tidak pernah lolos validasi UUID C104.
 6. **Foto sesudah (C-05):** skema C104 OpenAPI tidak punya field lampiran —
    foto diunggah lalu dilampirkan lewat C105 kedua setelah status berubah.
    Bila server menolak C105 pada laporan terminal, foto tidak terlampir
@@ -93,6 +95,17 @@ const ComplaintRoutes = lazy(() => import('@/routes/complaint/routes'))
     v7 tanpa TanStack Query** (lihat `App.tsx`, `Health.tsx`, `package.json`).
     Mengikuti panduan + konvensi repo yang ada (pola `useEffect`/`useState`
     seperti `Health.tsx`, `Button` shadcn, Suspense/lazy di `App.tsx`).
+12. **Triase super_admin + gate panitia (putaran 2 walkthrough 28 Nov 2026,
+    #3 + #15):** form ubah status (C104) kini tampil untuk admin_jurusan +
+    super_admin; form kabar terbaru (C105) untuk admin_jurusan +
+    pengelola_fasilitas + super_admin (C105 backend kini mengizinkan
+    super_admin). Helper peran di `types.ts` (`bolehMelihatDaftarLaporan` /
+    `bolehMembuatLaporan` / `bolehMengubahStatusLaporan` /
+    `bolehMenulisUpdateLaporan`) adalah satu sumber kebenaran UI — ubah
+    hanya bersamaan dengan guard backend. Peran tanpa akses baca (panitia)
+    tidak memanggil C101/C103 sama sekali: list + detail menampilkan pesan
+    peran, bukan error merah mentah; tombol "Buat Laporan" hanya untuk
+    mahasiswa.
 
 ## Komponen `components/ui/` yang KURANG (di luar area — hanya `button.tsx` yang ada)
 
