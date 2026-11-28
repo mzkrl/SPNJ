@@ -9,6 +9,18 @@ export function formatJam(jam: string): string {
   return jam.replace(':', '.')
 }
 
+/** Label Indonesia untuk pekan_enum ('setiap_minggu' | 'ganjil' | 'genap').
+ *  Walkthrough 28 Nov 2026 (D6/D10): detail jadwal menampilkan enum mentah
+ *  "setiap_minggu". Nilai tak dikenal dikembalikan apa adanya (jangan
+ *  sembunyikan data); kosong -> "—". */
+export function labelPekan(pekan: string | null | undefined): string {
+  if (!pekan) return '—'
+  if (pekan === 'setiap_minggu') return 'Setiap minggu'
+  if (pekan === 'ganjil') return 'Minggu ganjil'
+  if (pekan === 'genap') return 'Minggu genap'
+  return pekan
+}
+
 export function formatJamRange(jamMulai: string, jamSelesai: string): string {
   return `${formatJam(jamMulai)}–${formatJam(jamSelesai)}`
 }

@@ -1,14 +1,18 @@
 // Modul G — Academia: nilai + IPK + transkrip.
 // Mahasiswa: tabel nilai, IPK, dan transkrip per semester.
-// Dosen/admin: input/ubah nilai + rekap nilai satu mata kuliah.
+// Dosen/admin: daftar nilai sesuai lingkup + input/ubah nilai + rekap nilai
+// satu mata kuliah. Peran lain (ormawa/pengelola/panitia): empty state yang
+// jelas, bukan halaman kosong (walkthrough 28 Nov 2026 #5).
 
 import { useCallback, useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { inputNilai, listNilaiKelas, myNilai, myTranskrip } from './api'
-import type { Nilai, NilaiHuruf, Transkrip } from './types'
+import { ROUTES } from '@/lib/routes'
+import { inputNilai, listMataKuliah, listNilaiKelas, listNilaiPeran, myNilai, myTranskrip } from './api'
+import type { MataKuliahLookup, Nilai, NilaiHuruf, NilaiLingkup, NilaiPeran, Transkrip } from './types'
+import { LINGKUP_NILAI_LABEL } from './types'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -17,6 +21,58 @@ function errMessage(e: unknown): string {
 }
 
 const NILAI_HURUF_OPTIONS: NilaiHuruf[] = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'E']
+
+/** Select mata kuliah (value = id) bila daftar tersedia; bila daftar gagal
+ *  dimuat / kosong, jatuh kembali ke input teks — backend me-resolve nama
+ *  atau kode ke id dan mengembalikan 400 Bahasa Indonesia + daftar kandidat
+ *  bila tidak ketemu/ambigu (walkthrough 28 Nov 2026 dosen D6 / admin D3). */
+function MataKuliahField({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  options: MataKuliahLookup[]
+}) {
+  if (options.length === 0) {
+    return (
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        {label}
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          required
+          placeholder="mis. Algoritma & Pemrograman"
+          className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
+        />
+      </label>
+    )
+  }
+  return (
+    <label className="flex flex-col gap-1 text-sm font-medium">
+      {label}
+      <select
+        id={id}
+        value={options.some((m) => m.id === value) ? value : ''}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
+      >
+        <option value="">Pilih mata kuliah…</option>
+        {options.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.nama} ({m.kode})
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 export default function NilaiPage() {
   const { me } = useAuth()
@@ -41,6 +97,14 @@ export default function NilaiPage() {
   const [transkrip, setTranskrip] = useState<Transkrip | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  // Daftar nilai sesuai peran (non-mahasiswa) — GET /api/v1/akademia/nilai.
+  const [peranNilai, setPeranNilai] = useState<NilaiPeran | null>(null)
+  const [peranLoading, setPeranLoading] = useState(true)
+  const [peranError, setPeranError] = useState('')
+
+  // Daftar mata kuliah untuk picker (dosen/admin) — GET /api/v1/mata-kuliah.
+  const [matkulOptions, setMatkulOptions] = useState<MataKuliahLookup[]>([])
 
   const [inputMhsId, setInputMhsId] = useState('')
   const [inputMkId, setInputMkId] = useState('')
@@ -73,10 +137,50 @@ export default function NilaiPage() {
     }
   }, [])
 
+  const loadPeran = useCallback(async () => {
+    setPeranLoading(true)
+    setPeranError('')
+    try {
+      const r = await listNilaiPeran({ per_page: 100 })
+      setPeranNilai({
+        items: r.items,
+        total: r.total,
+        lingkup: r.lingkup as NilaiLingkup,
+        ipk: r.ipk,
+        total_sks: r.total_sks,
+      })
+    } catch (e) {
+      setPeranError(errMessage(e))
+    } finally {
+      setPeranLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     if (isMahasiswa) void loadSaya()
     else setLoading(false)
   }, [isMahasiswa, loadSaya])
+
+  useEffect(() => {
+    if (!isMahasiswa) void loadPeran()
+  }, [isMahasiswa, loadPeran])
+
+  useEffect(() => {
+    if (!isDosenAdmin) return
+    let cancelled = false
+    void listMataKuliah()
+      .then((list) => {
+        if (!cancelled) setMatkulOptions(list)
+      })
+      .catch(() => {
+        // Daftar gagal dimuat: form tetap bisa dipakai lewat input teks
+        // (MataKuliahField jatuh kembali ke textbox + resolve server-side).
+        if (!cancelled) setMatkulOptions([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isDosenAdmin])
 
   async function submitInput(e: React.FormEvent) {
     e.preventDefault()
@@ -93,7 +197,11 @@ export default function NilaiPage() {
       })
       setInputMsg('Nilai tersimpan.')
       setInputAngka('')
+      // Daftar di atas ikut segar supaya nilai yang baru diinput terlihat.
+      void loadPeran()
     } catch (err) {
+      // Pesan 400 server ditampilkan apa adanya — sudah Bahasa Indonesia,
+      // termasuk daftar kandidat bila nama ambigu/tidak ketemu.
       setInputErr(errMessage(err))
     }
   }
@@ -121,6 +229,27 @@ export default function NilaiPage() {
     <div className="mx-auto max-w-6xl p-6">
       <h1 className="text-2xl font-bold">{judul}</h1>
       <p className="mt-1 text-slate-600">{subjudul}</p>
+
+      {/* Tautan modul Academia — Presensi/EDOM/Wisuda (walkthrough 28 Nov 2026
+          dosen D12: tidak ada di mana pun untuk dosen). Sidebar juga menautkan
+          ketiganya sesuai peran; baris ini untuk yang membuka halaman ini. */}
+      <p className="mt-3 text-sm">
+        {isDosenAdmin ? (
+          <>
+            <Link to={ROUTES.academiaPresensi} className="font-medium text-blue-700 underline">
+              Presensi
+            </Link>
+            {' · '}
+            <Link to={ROUTES.academiaEdom} className="font-medium text-blue-700 underline">
+              EDOM
+            </Link>
+            {' · '}
+          </>
+        ) : null}
+        <Link to={ROUTES.academiaWisuda} className="font-medium text-blue-700 underline">
+          Wisuda
+        </Link>
+      </p>
 
       {isMahasiswa ? (
         <>
@@ -180,6 +309,21 @@ export default function NilaiPage() {
             )}
           </div>
 
+          {/* Wisuda untuk mahasiswa (walkthrough 28 Nov 2026 mahasiswa 15:
+              tidak ada seksi Wisuda sama sekali padahal label nav-nya ada). */}
+          <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-lg font-semibold">Wisuda</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Pendaftaran wisuda periode aktif, status pendaftaran, dan syarat kelulusan.
+            </p>
+            <Link
+              to={ROUTES.academiaWisuda}
+              className="mt-3 inline-flex h-11 items-center rounded-lg bg-blue-700 px-4 text-base font-medium text-white hover:bg-blue-600"
+            >
+              Lihat pendaftaran wisuda
+            </Link>
+          </section>
+
           {transkrip && transkrip.semester.length > 0 ? (
             <section className="mt-8">
               <h2 className="text-lg font-semibold">Transkrip per semester</h2>
@@ -216,6 +360,71 @@ export default function NilaiPage() {
         </>
       ) : null}
 
+      {/* Daftar nilai sesuai peran — JANGAN blank untuk non-mahasiswa. */}
+      {!isMahasiswa ? (
+        <section className="mt-6" aria-live="polite">
+          <h2 className="text-lg font-semibold">
+            {peranNilai ? LINGKUP_NILAI_LABEL[peranNilai.lingkup] : 'Daftar nilai'}
+          </h2>
+          {peranLoading ? (
+            <p className="mt-2">Memuat nilai…</p>
+          ) : peranError ? (
+            <p className="mt-2 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+              {peranError}{' '}
+              <button type="button" className="underline" onClick={() => void loadPeran()}>
+                Coba lagi
+              </button>
+            </p>
+          ) : peranNilai && peranNilai.lingkup === 'tanpa-lingkup-nilai' ? (
+            <div className="mt-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+              <p className="text-base font-semibold text-slate-900">Nilai tidak tersedia untuk peran ini</p>
+              <p className="mt-1 text-sm text-slate-600">
+                Daftar nilai hanya tersedia untuk mahasiswa (nilainya sendiri), dosen (kelas yang
+                diampu), dan admin jurusan (nilai jurusan).
+              </p>
+            </div>
+          ) : peranNilai && peranNilai.items.length === 0 ? (
+            <p className="mt-2 text-slate-600">
+              {peranNilai.lingkup === 'kelas-diampu'
+                ? 'Belum ada nilai untuk kelas yang Anda ampu.'
+                : 'Belum ada nilai.'}
+            </p>
+          ) : peranNilai ? (
+            <>
+              <p className="mt-1 text-sm text-slate-600">
+                {peranNilai.total} nilai tercatat · {peranNilai.total_sks} SKS
+                {peranNilai.ipk !== null ? ` · IPK ${peranNilai.ipk.toFixed(2)}` : ''}
+              </p>
+              <table className="mt-4 w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left text-sm shadow-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-4 py-3">Mahasiswa</th>
+                    <th className="px-4 py-3">Mata kuliah</th>
+                    <th className="px-4 py-3">Semester</th>
+                    <th className="px-4 py-3">Huruf</th>
+                    <th className="px-4 py-3">Angka</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {peranNilai.items.map((n) => (
+                    <tr key={n.id} className="border-t border-slate-200">
+                      <td className="px-4 py-3">{n.mahasiswa_nama ?? '—'}</td>
+                      <td className="px-4 py-3">
+                        {n.mata_kuliah_nama ?? '—'}
+                        {n.mata_kuliah_kode ? ` (${n.mata_kuliah_kode})` : ''}
+                      </td>
+                      <td className="px-4 py-3">{n.semester}</td>
+                      <td className="px-4 py-3 font-semibold">{n.nilai_huruf}</td>
+                      <td className="px-4 py-3">{n.nilai_angka.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : null}
+        </section>
+      ) : null}
+
       {isDosenAdmin ? (
         <>
           <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -223,6 +432,8 @@ export default function NilaiPage() {
             <p className="mt-1 text-sm text-slate-600">
               Nilai angka boleh dikosongkan — otomatis diturunkan dari huruf
               (A=4,00 · A−=3,75 · B+=3,50 · B=3,00 · B−=2,75 · C+=2,50 · C=2,00 · D=1,00 · E=0,00).
+              Nama mahasiswa boleh ditulis sebagai nama lengkap atau NIM — server
+              mencocokkannya dengan data kampus.
             </p>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitInput}>
               <label className="flex flex-col gap-1 text-sm font-medium">
@@ -235,16 +446,13 @@ export default function NilaiPage() {
                   className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
                 />
               </label>
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                Mata kuliah
-                <input
-                  value={inputMkId}
-                  onChange={(e) => setInputMkId(e.target.value)}
-                  required
-                  placeholder="mis. Algoritma & Pemrograman"
-                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
-                />
-              </label>
+              <MataKuliahField
+                id="input-matkul"
+                label="Mata kuliah"
+                value={inputMkId}
+                onChange={setInputMkId}
+                options={matkulOptions}
+              />
               <label className="flex flex-col gap-1 text-sm font-medium">
                 Semester
                 <input
@@ -293,16 +501,13 @@ export default function NilaiPage() {
           <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-lg font-semibold">Rekap nilai satu mata kuliah</h2>
             <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitRekap}>
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                Mata kuliah
-                <input
-                  value={rekapMkId}
-                  onChange={(e) => setRekapMkId(e.target.value)}
-                  required
-                  placeholder="mis. Algoritma & Pemrograman"
-                  className="h-11 w-72 max-w-full rounded-lg border border-slate-300 bg-white px-3"
-                />
-              </label>
+              <MataKuliahField
+                id="rekap-matkul"
+                label="Mata kuliah"
+                value={rekapMkId}
+                onChange={setRekapMkId}
+                options={matkulOptions}
+              />
               <label className="flex flex-col gap-1 text-sm font-medium">
                 Semester (opsional)
                 <input

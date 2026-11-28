@@ -31,7 +31,7 @@ import {
   readErrorExtras,
 } from './helpers'
 import { cardCls, ErrorBox, fieldErrorCls, inputCls, labelCls, ListSkeleton, pageWrap, StatusBadge } from './shared'
-import type { AlternativeSlot, ConflictCheck, Hari, JadwalKuliah, JadwalStatus } from './types'
+import type { AlternativeSlot, ConflictCheck, Hari, JadwalKuliah, JadwalStatus, RuanganLookup } from './types'
 import { HARI_LIST, isHari } from './types'
 import { JADWAL_STATUS } from '@superpnj/shared'
 import { ROUTES, academicKelas } from '@/lib/routes'
@@ -58,6 +58,31 @@ export default function UbahJadwalPage() {
   const [ruanganId, setRuanganId] = useState('')
   const [status, setStatus] = useState<JadwalStatus>('diganti')
   const [alasan, setAlasan] = useState('')
+
+  // Daftar ruangan untuk picker — GET /api/v1/fasilitas?per_page=100 (B01).
+  // Walkthrough 28 Nov 2026 (D4/D6): textbox "Ruangan baru" terisi UUID mentah
+  // dan help text menyuruh "tulis nama ruangan", padahal backend mau UUID —
+  // flow edit mustahil. Picker mengirim id, menampilkan nama.
+  const [ruanganList, setRuanganList] = useState<RuanganLookup[]>([])
+  const [ruanganLoading, setRuanganLoading] = useState(true)
+  const [ruanganError, setRuanganError] = useState<unknown>(null)
+
+  const loadRuangan = async () => {
+    setRuanganLoading(true)
+    setRuanganError(null)
+    try {
+      setRuanganList(await academicApi.listRuangan())
+    } catch (e) {
+      setRuanganError(e)
+      setRuanganList([])
+    } finally {
+      setRuanganLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadRuangan()
+  }, [])
 
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [checking, setChecking] = useState(false)
@@ -137,7 +162,7 @@ export default function UbahJadwalPage() {
 
   function validate(): boolean {
     const errs: Record<string, string> = {}
-    if (!ruanganId.trim()) errs.ruangan_id = 'Ruangan wajib diisi.'
+    if (!ruanganId.trim()) errs.ruangan_id = 'Pilih ruangan.'
     if (!jamMulai) errs.jam_mulai = 'Jam mulai wajib diisi.'
     if (!jamSelesai) errs.jam_selesai = 'Jam selesai wajib diisi.'
     if (jamMulai && jamSelesai && jamSelesai <= jamMulai) {
@@ -231,8 +256,8 @@ export default function UbahJadwalPage() {
           </p>
           <p className="mt-2 text-base text-slate-900">
             {saved.mata_kuliah_nama ?? jadwal.mata_kuliah_nama ?? 'Mata kuliah'} — {saved.hari},{' '}
-            {formatJamRange(saved.jam_mulai, saved.jam_selesai)} WIB di {saved.ruangan_nama ?? 'Ruangan belum tersedia'}.
-            Mahasiswa kelas {saved.kelas_nama ?? 'Kelas belum tersedia'} diberi tahu lewat notifikasi,
+            {formatJamRange(saved.jam_mulai, saved.jam_selesai)} WIB di {saved.ruangan_nama ?? '—'}.
+            Mahasiswa kelas {saved.kelas_nama ?? '—'} diberi tahu lewat notifikasi,
             beserta alasan perubahannya.
           </p>
           <p className="mt-2 text-base text-slate-700">
@@ -263,9 +288,9 @@ export default function UbahJadwalPage() {
       </Link>
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Ubah jadwal satu pertemuan</h1>
       <p className="mt-1 text-base text-slate-700">
-        {jadwal.mata_kuliah_nama ?? 'Mata kuliah belum tersedia'} · {jadwal.kelas_nama ?? 'Kelas belum tersedia'} ·{' '}
+        {jadwal.mata_kuliah_nama ?? 'Mata kuliah belum tersedia'} · {jadwal.kelas_nama ?? '—'} ·{' '}
         {jadwal.hari}, {formatJamRange(jadwal.jam_mulai, jadwal.jam_selesai)} WIB ·{' '}
-        {jadwal.ruangan_nama ?? 'Ruangan belum tersedia'} · <StatusBadge status={jadwal.status} />
+        {jadwal.ruangan_nama ?? '—'} · <StatusBadge status={jadwal.status} />
       </p>
 
       <form onSubmit={handleSubmit} noValidate className={`${cardCls} mt-4 space-y-4`}>
@@ -338,19 +363,40 @@ export default function UbahJadwalPage() {
           <label htmlFor="ubah-ruangan" className={labelCls}>
             Ruangan baru
           </label>
-          <input
+          <select
             id="ubah-ruangan"
             className={inputCls}
             value={ruanganId}
+            disabled={ruanganLoading}
             onChange={(e) => setRuanganId(e.target.value)}
-            placeholder="mis. Lab TIK 3"
             aria-invalid={Boolean(formErrors.ruangan_id)}
-          />
+          >
+            <option value="">Pilih ruangan…</option>
+            {ruanganList.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.gedung ? `${r.nama} (${r.gedung})` : r.nama}
+              </option>
+            ))}
+            {/* Ruangan saat ini tidak ada di daftar (mis. sudah dihapus):
+                tampilkan NAMANYA, bukan UUID mentah. */}
+            {ruanganId && !ruanganList.some((r) => r.id === ruanganId) ? (
+              <option value={ruanganId}>{jadwal.ruangan_nama ?? 'Ruangan saat ini'}</option>
+            ) : null}
+          </select>
           {formErrors.ruangan_id ? (
             <p className={fieldErrorCls}>{formErrors.ruangan_id}</p>
+          ) : ruanganError ? (
+            <p className="mt-2 text-sm text-red-700" role="alert">
+              Daftar ruangan tidak bisa dimuat ({ruanganError instanceof ApiError ? ruanganError.message : 'Terjadi kesalahan'}). Pilih ruangan belum bisa dilakukan.{' '}
+              <button type="button" className="underline" onClick={() => void loadRuangan()}>
+                Coba lagi
+              </button>
+            </p>
+          ) : ruanganLoading ? (
+            <p className="mt-2 text-sm text-slate-700">Memuat daftar ruangan…</p>
           ) : (
             <p className="mt-2 text-sm text-slate-700">
-              Daftar ruangan belum bisa dipilih di sini — tulis nama ruangan.
+              Pilih ruangan dari daftar — ruangan yang sudah tidak tersedia tidak tampil di sini.
             </p>
           )}
         </div>
@@ -380,7 +426,7 @@ export default function UbahJadwalPage() {
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="text-base font-semibold text-slate-900">Periksa bentrok dulu</p>
           <p className="mt-1 text-base text-slate-700">
-            Jadwal baru ({hari}, {formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'} WIB)
+            Jadwal baru ({formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'} WIB)
             diperiksa terhadap jadwal aktif, peminjaman yang disetujui/dipakai, event,
             dan perawatan di ruangan tersebut.
           </p>

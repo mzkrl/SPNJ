@@ -11,8 +11,10 @@ import type {
   ConflictCheck,
   JadwalKuliah,
   KelasDetail,
+  KelasLookup,
   MataKuliah,
   Paginated,
+  RuanganLookup,
   TugasRingkas,
   UpdateJadwalBody,
 } from './types'
@@ -88,5 +90,19 @@ export const academicApi = {
     return api
       .patch<unknown>(`/api/v1/jadwal-kuliah/${encodeURIComponent(id)}`, body)
       .then(asOne<JadwalKuliah>)
+  },
+
+  /** Lookup kelas untuk picker — GET /api/v1/academic/kelas (semua peran
+   *  login; walkthrough 28 Nov 2026 D3: filter free-text "TI-3A" ditolak
+   *  backend karena bukan UUID). per_page=100: jumlah kelas kampus kecil. */
+  listKelas(): Promise<KelasLookup[]> {
+    return api.get<unknown>('/api/v1/academic/kelas?per_page=100').then(asList<KelasLookup>)
+  },
+
+  /** Lookup ruangan untuk picker — GET /api/v1/fasilitas?per_page=100 (B01).
+   *  Dipakai "Ubah jadwal": sebelumnya textbox terisi UUID mentah
+   *  (walkthrough 28 Nov 2026 D4/D6). */
+  listRuangan(): Promise<RuanganLookup[]> {
+    return api.get<unknown>('/api/v1/fasilitas?per_page=100').then(asList<RuanganLookup>)
   },
 }

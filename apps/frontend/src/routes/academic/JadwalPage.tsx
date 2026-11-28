@@ -14,8 +14,8 @@ import { academicJadwalUbah, academicKelas } from '@/lib/routes'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { academicApi } from './api'
-import { compareJadwal, dateForHari, formatJamRange, formatTanggalId, mondayOf, weekLabel } from './helpers'
-import { cardCls, EmptyState, ErrorBox, inputCls, labelCls, ListSkeleton, pageWrap, StatusBadge } from './shared'
+import { compareJadwal, dateForHari, formatJamRange, formatTanggalId, labelPekan, mondayOf, weekLabel } from './helpers'
+import { cardCls, EmptyState, ErrorBox, KelasSelect, labelCls, ListSkeleton, pageWrap, StatusBadge, useKelasLookup } from './shared'
 import type { Hari, JadwalKuliah, MataKuliah, TugasRingkas } from './types'
 import { HARI_LIST, isHari } from './types'
 
@@ -36,6 +36,11 @@ export default function JadwalPage() {
   const [error, setError] = useState<unknown>(null)
 
   const canEdit = hasRole('dosen') || hasRole('admin_jurusan')
+  const isMahasiswa = hasRole('mahasiswa')
+  const { kelas: kelasOptions, loading: kelasLoading, error: kelasError, reload: reloadKelas } = useKelasLookup()
+  // Nilai select harus cocok dengan salah satu opsi; kelas_id dari URL yang
+  // tidak ada di daftar (mis. tautan lama) ditampilkan sebagai tanpa filter.
+  const kelasSelectValue = kelasOptions.some((k) => k.id === kelasInput) ? kelasInput : ''
   const monday = useMemo(() => {
     const m = mondayOf(new Date())
     m.setDate(m.getDate() + weekOffset * 7)
@@ -120,17 +125,26 @@ export default function JadwalPage() {
             <label htmlFor="filter-kelas" className={labelCls}>
               Kelas
             </label>
-            <input
+            <KelasSelect
               id="filter-kelas"
-              className={inputCls}
-              value={kelasInput}
-              onChange={(e) => setKelasInput(e.target.value)}
-              placeholder="mis. TI-3A"
-              inputMode="text"
+              value={kelasSelectValue}
+              onChange={setKelasInput}
+              kelas={kelasOptions}
+              disabled={kelasLoading}
+              showSemua={!isMahasiswa}
             />
-            <p className="mt-2 text-sm text-slate-700">
-              Tanpa memilih kelas, jadwal semua kelas yang boleh Anda lihat akan tampil.
-            </p>
+            {kelasError ? (
+              <p className="mt-2 text-sm text-red-700" role="alert">
+                Daftar kelas tidak bisa dimuat ({kelasError instanceof ApiError ? kelasError.message : 'Terjadi kesalahan'}). Filter kelas tidak tersedia untuk saat ini.{' '}
+                <button type="button" className="underline" onClick={() => void reloadKelas()}>
+                  Coba lagi
+                </button>
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-slate-700">
+                Tanpa memilih kelas, jadwal semua kelas yang boleh Anda lihat akan tampil.
+              </p>
+            )}
           </div>
           <div className="flex items-end">
             <Button type="button" onClick={applyFilters}>
@@ -185,7 +199,7 @@ export default function JadwalPage() {
         <div className="mt-4">
           <EmptyState
             title="Belum ada jadwal untuk filter ini."
-            hint="Coba hari lain, minggu lain, atau periksa kode kelas yang dimasukkan."
+            hint="Coba hari lain, minggu lain, atau pilih kelas lain."
           />
         </div>
       ) : (
@@ -220,7 +234,7 @@ export default function JadwalPage() {
                             <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)} WIB
                           </span>
                           <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? 'Ruangan tidak tersedia'}
+                            <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? '—'}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
                             <User className="size-4" aria-hidden /> {j.dosen_nama ?? 'Dosen belum ditentukan'}
@@ -263,7 +277,7 @@ export default function JadwalPage() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Ruangan</dt>
-                    <dd className="font-medium text-slate-900">{selected.ruangan_nama ?? 'Ruangan tidak tersedia'}</dd>
+                    <dd className="font-medium text-slate-900">{selected.ruangan_nama ?? '—'}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Dosen</dt>
@@ -271,7 +285,7 @@ export default function JadwalPage() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Kelas</dt>
-                    <dd className="font-medium text-slate-900">{selected.kelas_nama ?? 'Kelas tidak tersedia'}</dd>
+                    <dd className="font-medium text-slate-900">{selected.kelas_nama ?? '—'}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Status</dt>
@@ -282,7 +296,7 @@ export default function JadwalPage() {
                   {selected.pekan ? (
                     <div className="flex justify-between gap-4">
                       <dt className="text-slate-500">Pekan</dt>
-                      <dd className="font-medium text-slate-900">{selected.pekan}</dd>
+                      <dd className="font-medium text-slate-900">{labelPekan(selected.pekan)}</dd>
                     </div>
                   ) : null}
                   {selected.alasan ? (

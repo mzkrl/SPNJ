@@ -59,6 +59,34 @@ export interface NilaiSaya {
   total_sks: number
 }
 
+/** Lingkup daftar GET /api/v1/akademia/nilai (walkthrough 28 Nov 2026 #5):
+ *  mahasiswa -> nilainya sendiri; dosen -> kelas yang ia ampu; admin ->
+ *  jurusan; peran lain -> 'tanpa-lingkup-nilai' (200 + list kosong). */
+export type NilaiLingkup = 'milik-sendiri' | 'kelas-diampu' | 'jurusan' | 'tanpa-lingkup-nilai'
+
+export const LINGKUP_NILAI_LABEL: Record<NilaiLingkup, string> = {
+  'milik-sendiri': 'Nilai saya',
+  'kelas-diampu': 'Nilai kelas yang Anda ampu',
+  jurusan: 'Nilai jurusan',
+  'tanpa-lingkup-nilai': 'Nilai tidak tersedia untuk peran ini',
+}
+
+export interface NilaiPeran {
+  items: Nilai[]
+  total: number
+  lingkup: NilaiLingkup
+  ipk: number | null
+  total_sks: number
+}
+
+/** Satu mata kuliah untuk picker — GET /api/v1/mata-kuliah (A04).
+ *  Dipakai form input nilai + rekap: value = id, label = nama (kode). */
+export interface MataKuliahLookup {
+  id: string
+  kode: string
+  nama: string
+}
+
 export interface TranskripSemester {
   semester: string
   items: Nilai[]

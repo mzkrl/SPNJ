@@ -6,6 +6,7 @@ import type {
   Edom,
   EdomAgregat,
   EdomSubmit,
+  MataKuliahLookup,
   Nilai,
   NilaiInput,
   NilaiSaya,
@@ -57,6 +58,49 @@ export function myPresensi(): Promise<PresensiSaya> {
 
 export function myNilai(): Promise<NilaiSaya> {
   return api.getData<NilaiSaya>('/api/v1/akademia/nilai/saya')
+}
+
+/** Daftar nilai sesuai peran — GET /api/v1/akademia/nilai (walkthrough 28
+ *  Nov 2026 #5: /akademia/nilai KOSONG untuk semua role non-mahasiswa).
+ *  Dipakai api.get (bukan getList) karena meta membawa lingkup/ipk/total_sks
+ *  di luar PageMeta standar. */
+export interface NilaiPeranEnvelope {
+  data: Nilai[]
+  meta: {
+    page: number
+    per_page: number
+    total: number
+    total_pages: number
+    lingkup: string
+    ipk: number | null
+    total_sks: number
+  }
+}
+
+export async function listNilaiPeran(params: {
+  page?: number
+  per_page?: number
+} = {}): Promise<{
+  items: Nilai[]
+  total: number
+  lingkup: string
+  ipk: number | null
+  total_sks: number
+}> {
+  const body = await api.get<NilaiPeranEnvelope>(`/api/v1/akademia/nilai${query(params)}`)
+  return {
+    items: body.data,
+    total: body.meta.total,
+    lingkup: body.meta.lingkup,
+    ipk: body.meta.ipk,
+    total_sks: body.meta.total_sks,
+  }
+}
+
+/** Daftar mata kuliah untuk picker — GET /api/v1/mata-kuliah (A04). */
+export async function listMataKuliah(): Promise<MataKuliahLookup[]> {
+  const { items } = await api.getList<MataKuliahLookup>('/api/v1/mata-kuliah')
+  return items
 }
 
 export async function inputNilai(data: NilaiInput): Promise<Nilai> {

@@ -7,10 +7,12 @@
 // Bila shadcn/ui ditambah (bunx shadcn add badge card input select skeleton),
 // ganti potongan di file ini — layar tidak berubah.
 
+import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleDashed, CircleSlash, RefreshCw } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { tampilKodeLaporan } from '@/lib/format'
-import type { CalendarJenis, JadwalStatus } from './types'
+import { academicApi } from './api'
+import type { CalendarJenis, JadwalStatus, KelasLookup } from './types'
 
 // ---- Gaya bersama (token design-system §2.1–§2.3) ---------------------------
 export const pageWrap = 'mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6'
@@ -109,5 +111,72 @@ export function ListSkeleton({ rows = 3 }: { rows?: number }) {
         </div>
       ))}
     </div>
+  )
+}
+
+// ---- Picker kelas (walkthrough 28 Nov 2026 D3/D6) --------------------------
+// Filter kelas free-text ("TI-3A") ditolak backend `must match format "uuid"`.
+// Picker ini memakai GET /api/v1/academic/kelas (id sebagai value, kode/nama
+// sebagai label). Bila endpoint gagal, pemanggil menampilkan error yang jelas
+// + tombol "Coba lagi" — JANGAN jatuh kembali ke textbox bebas (itu yang
+// menghasilkan error uuid mentah ke user).
+export function useKelasLookup() {
+  const [kelas, setKelas] = useState<KelasLookup[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setKelas(await academicApi.listKelas())
+    } catch (e) {
+      setError(e)
+      setKelas([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+  useEffect(() => {
+    void reload()
+  }, [reload])
+  return { kelas, loading, error, reload }
+}
+
+export function KelasSelect({
+  id,
+  value,
+  onChange,
+  kelas,
+  disabled,
+  showSemua,
+}: {
+  id: string
+  value: string
+  onChange: (id: string) => void
+  kelas: KelasLookup[]
+  disabled?: boolean
+  /** "Semua kelas" (tanpa filter) — hanya untuk staf; mahasiswa melihat
+   *  jadwal kelasnya sendiri bila tanpa filter, jadi opsinya "Pilih kelas…". */
+  showSemua: boolean
+}) {
+  return (
+    <select
+      id={id}
+      className={inputCls}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {showSemua ? (
+        <option value="">Semua kelas</option>
+      ) : (
+        <option value="">Pilih kelas…</option>
+      )}
+      {kelas.map((k) => (
+        <option key={k.id} value={k.id}>
+          {k.nama === k.kode ? k.kode : `${k.kode} — ${k.nama}`}
+        </option>
+      ))}
+    </select>
   )
 }

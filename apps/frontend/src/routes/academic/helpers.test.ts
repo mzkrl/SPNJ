@@ -6,6 +6,7 @@ import {
   formatJamRange,
   formatTanggalId,
   hariForDate,
+  labelPekan,
   mondayOf,
   readErrorExtras,
   toISODate,
@@ -61,5 +62,19 @@ describe('readErrorExtras', () => {
   })
   test('ApiError hari ini (tanpa details/alternatives) -> undefined', () => {
     expect(readErrorExtras(new Error('x'))).toEqual({})
+  })
+})
+
+describe('labelPekan', () => {
+  test('enum pekan -> label Indonesia (walkthrough 28 Nov 2026 D6)', () => {
+    expect(labelPekan('setiap_minggu')).toBe('Setiap minggu')
+    expect(labelPekan('ganjil')).toBe('Minggu ganjil')
+    expect(labelPekan('genap')).toBe('Minggu genap')
+  })
+  test('kosong -> "—", tak dikenal dikembalikan apa adanya', () => {
+    expect(labelPekan(null)).toBe('—')
+    expect(labelPekan(undefined)).toBe('—')
+    expect(labelPekan('')).toBe('—')
+    expect(labelPekan('lain')).toBe('lain')
   })
 })

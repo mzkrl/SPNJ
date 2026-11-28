@@ -25,6 +25,7 @@ import {
   Braces,
   Building2,
   CalendarDays,
+  ClipboardCheck,
   FileText,
   Globe,
   GraduationCap,
@@ -35,7 +36,9 @@ import {
   Menu,
   MonitorPlay,
   School,
+  ShieldCheck,
   Sparkles,
+  Star,
   User,
   Users,
   X,
@@ -69,6 +72,29 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.event, label: 'Event', icon: <Sparkles aria-hidden />, bottomNav: true },
   { to: ROUTES.library, label: 'Perpustakaan', icon: <BookOpen aria-hidden /> },
   { to: ROUTES.academia, label: 'Nilai & Wisuda', icon: <School aria-hidden /> },
+  // Walkthrough 28 Nov 2026 dosen D12: Presensi + EDOM tidak ada di mana pun
+  // untuk dosen (route sudah ada di academiaRoutes, hanya belum ter-link).
+  // Wisuda: mahasiswa + dosen + admin (halaman Wisuda melayani ketiganya).
+  // super_admin ikut sebagai superset admin (konsisten dengan halaman
+  // Presensi/Edom yang melayani super_admin sebagai admin).
+  {
+    to: ROUTES.academiaPresensi,
+    label: 'Presensi',
+    icon: <ClipboardCheck aria-hidden />,
+    roles: ['dosen', 'admin_jurusan', 'super_admin'],
+  },
+  {
+    to: ROUTES.academiaEdom,
+    label: 'EDOM',
+    icon: <Star aria-hidden />,
+    roles: ['dosen', 'admin_jurusan', 'super_admin'],
+  },
+  {
+    to: ROUTES.academiaWisuda,
+    label: 'Wisuda',
+    icon: <GraduationCap aria-hidden />,
+    roles: ['mahasiswa', 'dosen', 'admin_jurusan', 'super_admin'],
+  },
   { to: ROUTES.repository, label: 'Repositori', icon: <Archive aria-hidden /> },
   // E-Learning: hanya peran yang diizinkan backend (mahasiswa, dosen,
   // admin_jurusan, super_admin) — pengelola_fasilitas / pengurus_ormawa /
@@ -84,6 +110,10 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.beasiswa, label: 'Beasiswa', icon: <Award aria-hidden /> },
   { to: ROUTES.dokumen, label: 'Dokumen', icon: <FileText aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
+  // Admin (walkthrough 28 Nov 2026 super admin 19): metrik + access log
+  // hanya untuk Super Admin. Path literal '/admin': ROUTES (lib/routes.ts)
+  // di luar cakupan file fixer ini, jadi belum didaftarkan di sana.
+  { to: '/admin', label: 'Admin', icon: <ShieldCheck aria-hidden />, roles: ['super_admin'] },
   // Profil — di sidebar desktop (di HP sudah ada di bottom nav).
   { to: ROUTES.profile, label: 'Profil', icon: <User aria-hidden /> },
   // Dokumentasi API — tautan eksternal ke Scalar UI OpenAPI live
@@ -128,6 +158,7 @@ const PAGE_TITLES: Record<string, string> = {
   [ROUTES.jurusan]: 'Jurusan',
   [ROUTES.directory]: 'Direktori Layanan',
   [ROUTES.profile]: 'Profil',
+  ['/admin']: 'Admin',
   [ROUTES.status]: 'Status Layanan',
 }
 
@@ -136,6 +167,7 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/verify/')) return 'Verifikasi Sertifikat'
   if (pathname.startsWith('/attend')) return 'Presensi'
   if (pathname.startsWith('/akademia/')) return 'Nilai & Wisuda'
+  if (pathname.startsWith('/admin')) return 'Admin'
   if (pathname.startsWith('/repository/')) return 'Detail Karya'
   if (pathname.startsWith('/elearning/')) return 'E-Learning'
   // Wiring Fase 1 — judul halaman detail modul baru.

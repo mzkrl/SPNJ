@@ -12,15 +12,23 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { academicJadwalById } from '@/lib/routes'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
+import { useAuth } from '@/lib/auth'
 import { academicApi } from './api'
 import { addDays, formatJamRange, formatTanggalId, mondayOf, toISODate, weekDates, weekLabel } from './helpers'
-import { cardCls, EmptyState, ErrorBox, inputCls, labelCls, ListSkeleton, pageWrap, JenisBadge } from './shared'
+import { cardCls, EmptyState, ErrorBox, KelasSelect, labelCls, ListSkeleton, pageWrap, JenisBadge, useKelasLookup } from './shared'
 import type { CalendarItem } from './types'
 
 export default function KalenderPage() {
+  const { hasRole } = useAuth()
   const [params, setParams] = useSearchParams()
   const kelasId = params.get('kelas_id') ?? ''
   const [kelasInput, setKelasInput] = useState(kelasId)
+  const isMahasiswa = hasRole('mahasiswa')
+  const { kelas: kelasOptions, loading: kelasLoading, error: kelasError, reload: reloadKelas } = useKelasLookup()
+  // Nilai select harus cocok dengan salah satu opsi; kelas_id dari URL yang
+  // tidak ada di daftar (mis. tautan lama) ditampilkan sebagai tanpa filter.
+  const kelasSelectValue = kelasOptions.some((k) => k.id === kelasInput) ? kelasInput : ''
   const [weekOffset, setWeekOffset] = useState(0)
   const [items, setItems] = useState<CalendarItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -86,13 +94,22 @@ export default function KalenderPage() {
             <label htmlFor="kalender-kelas" className={labelCls}>
               Kelas (opsional)
             </label>
-            <input
+            <KelasSelect
               id="kalender-kelas"
-              className={inputCls}
-              value={kelasInput}
-              onChange={(e) => setKelasInput(e.target.value)}
-              placeholder="mis. TI-3A — kosongkan untuk semua"
+              value={kelasSelectValue}
+              onChange={setKelasInput}
+              kelas={kelasOptions}
+              disabled={kelasLoading}
+              showSemua={!isMahasiswa}
             />
+            {kelasError ? (
+              <p className="mt-2 text-sm text-red-700" role="alert">
+                Daftar kelas tidak bisa dimuat ({kelasError instanceof ApiError ? kelasError.message : 'Terjadi kesalahan'}). Filter kelas tidak tersedia untuk saat ini.{' '}
+                <button type="button" className="underline" onClick={() => void reloadKelas()}>
+                  Coba lagi
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="flex items-end">
             <Button type="button" onClick={applyKelas}>

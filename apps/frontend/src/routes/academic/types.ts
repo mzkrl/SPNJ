@@ -135,3 +135,24 @@ export interface Paginated<T> {
   data: T[]
   meta?: { page: number; per_page: number; total: number; total_pages: number }
 }
+
+/** Satu kelas untuk picker — GET /api/v1/academic/kelas (walkthrough 28 Nov
+ *  2026 D3/D6: filter kelas free-text ditolak backend `must match format
+ *  "uuid"`). Backend: kode = nama kelas (tabel `kelas` tidak punya kolom
+ *  kode); keduanya tetap ditampilkan bila berbeda. */
+export interface KelasLookup {
+  id: string
+  kode: string
+  nama: string
+  prodi: string
+  angkatan: number
+}
+
+/** Satu ruangan untuk picker — GET /api/v1/fasilitas?per_page=100 (B01).
+ *  Hanya id + nama yang dipakai picker "Ubah jadwal"; gedung opsional untuk
+ *  membedakan ruangan bernama sama. */
+export interface RuanganLookup {
+  id: string
+  nama: string
+  gedung?: string | null
+}

@@ -77,6 +77,11 @@ const OrganizerDashboard = lazy(() => import('@/routes/event/OrganizerDashboard'
 // Direktori Layanan (Core)
 const Directory = lazy(() => import('@/routes/directory/Directory'))
 
+// Halaman Admin (read-only, Super Admin) — walkthrough 28 Nov 2026 super
+// admin 19. Path literal '/admin': ROUTES (lib/routes.ts) di luar cakupan
+// file fixer ini.
+const AdminPage = lazy(() => import('@/routes/admin/AdminPage'))
+
 function LoadingFallback() {
   return (
     <div className="mx-auto max-w-[1120px] px-6 py-10" aria-busy="true" aria-label="Memuat halaman">
@@ -180,6 +185,9 @@ export default function App() {
 
                 {/* Direktori Layanan (Core) */}
                 <Route path={ROUTES.directory} element={<Directory />} />
+
+                {/* Halaman Admin (read-only, Super Admin saja). */}
+                <Route path="/admin" element={<AdminPage />} />
               </Route>
             </Route>
 
