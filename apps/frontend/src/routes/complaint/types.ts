@@ -112,8 +112,8 @@ export interface AddUpdateInput {
 export interface LaporanFilters {
   kategori?: LaporanKategori | ''
   status?: LaporanStatus | ''
-  /** Difilter di sisi klien — C101 di OpenAPI hanya mendokumentasikan
-   *  parameter kategori/status (katalog menyebut lokasi=, belum di skema). */
+  /** Difilter di sisi klien — spec live `GET /api/v1/laporan/` memang punya
+   *  query param `lokasi`, tapi frontend tetap memfilter di klien. */
   lokasi?: string
 }
 
