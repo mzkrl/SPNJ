@@ -2,7 +2,7 @@
 
 > **Status dokumen:** 28 Nov 2026, ~08.55 WIB — ditulis dari spesifikasi OpenAPI live + kode backend.
 > **API live:** `https://api.ajsb.tech` — spesifikasi mesin: `https://api.ajsb.tech/openapi/json`
-> **Versi yang didokumentasikan:** v1 REST — **133 path, 162 operasi** (terverifikasi live 28 Nov 2026 ~10.35 WIB) — ditambah **GraphQL API v2 (§13): 69 query + 57 mutasi** di `POST /api/v2/graphql` (di-merge ke master HEAD `e5d84b0`, 28 Nov 2026; sudah di-deploy ke VPS — live `0059634`, terverifikasi 28 Nov 2026 ~12.53 WIB).
+> **Versi yang didokumentasikan:** v1 REST — **133 path, 162 operasi** (terverifikasi live 28 Nov 2026 ~10.35 WIB) — ditambah **GraphQL API v2 (§13): 69 query + 57 mutasi** di `POST /api/v2/graphql` (di-merge ke master HEAD `e5d84b0`, 28 Nov 2026; sudah di-deploy ke VPS — live `fea8469`, terverifikasi 28 Nov 2026 ~13.07 WIB).
 > Dokumen ini adalah panduan cara memakai API. Spesifikasi formal (skema JSON per endpoint) tetap ada di `/openapi/json`.
 > Dokumen strategi integrasi (adapter sistem lama, webhook, Strangler Fig) ada di `openapi-integrasi.md` di paket rumusan.
 
@@ -946,7 +946,7 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 | Tanggal | Perubahan |
 |---|---|
-| 28 Nov 2026 | **GraphQL API v2 (§13):** endpoint `POST /api/v2/graphql` — 69 query + 57 mutasi di semua modul, auth + RBAC sama seperti REST (cookie `__Host-sid` / Bearer `spnj_…`), throttle tulis + replay `Idempotency-Key` untuk mutasi. Di-merge ke master (HEAD `e5d84b0`, harness 1421/0, CI hijau) — **sudah di-deploy ke VPS** (live `0059634`, terverifikasi ~12.53 WIB). REST v1 tidak berubah (tetap 133 path / 162 operasi). |
+| 28 Nov 2026 | **GraphQL API v2 (§13):** endpoint `POST /api/v2/graphql` — 69 query + 57 mutasi di semua modul, auth + RBAC sama seperti REST (cookie `__Host-sid` / Bearer `spnj_…`), throttle tulis + replay `Idempotency-Key` untuk mutasi. Di-merge ke master (HEAD `e5d84b0`, harness 1421/0, CI hijau) — **sudah di-deploy ke VPS** (live `fea8469`, terverifikasi ~13.07 WIB). REST v1 tidak berubah (tetap 133 path / 162 operasi). |
 | 28 Nov 2026 | **Sinkronisasi putaran 14:** spesifikasi live **134 path / 163 operasi** (terverifikasi langsung dari `/openapi/json`, ~08.55 WIB); modul §8 (Kunci API, Surat, Beasiswa, Dokumen) sudah live; 5 endpoint yang belum terdokumentasi ditambahkan (§7.3, §7.6, §7.12); spesifikasi live kini mendeklarasikan `securitySchemes`. Perbaikan CORS: preflight kini mengizinkan `Idempotency-Key` (`cff0024`) — POST peminjaman (B05) + registrasi event (E06) yang sempat gagal di browser kini jalan. |
 | 28 Nov 2026 | **Dokumen API ini dibuat** — pertama kalinya ada dokumentasi API lengkap (sebelumnya hanya spesifikasi OpenAPI mentah + dokumen strategi integrasi). |
 | 28 Nov 2026 | **Kunci API per-user** (LIVE — §3.2, §8.1): `spnj_…`, Bearer, role-scoped, tampil sekali, maks 5 aktif. Spesifikasi OpenAPI kini mendeklarasikan `securitySchemes` (cookie + bearer). |
@@ -974,7 +974,7 @@ Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pas
 
 ## 13. GraphQL API v2
 
-> **Status: di-merge ke master (HEAD `e5d84b0`, 28 Nov 2026) — harness 1421/0, typecheck 0/0, `check:boundaries` LOLOS, CI hijau. SUDAH di-deploy ke VPS (live `0059634`, terverifikasi 28 Nov 2026 ~12.53 WIB: `me` → Demo Mahasiswa, `events` → Workshop Public Speaking, tanpa auth → 401, GET → 404).** REST v1 **tidak berubah** dan tetap hidup berdampingan: v2 hanya menambah satu endpoint, tidak mengganti satu pun perilaku v1 (angka REST tetap **133 path / 162 operasi**).
+> **Status: di-merge ke master (HEAD `e5d84b0`, 28 Nov 2026) — harness 1421/0, typecheck 0/0, `check:boundaries` LOLOS, CI hijau. SUDAH di-deploy ke VPS (live `fea8469`, terverifikasi 28 Nov 2026 ~13.07 WIB: `me` → Demo Mahasiswa, `events` → Workshop Public Speaking, tanpa auth → 401, GET → 404).** REST v1 **tidak berubah** dan tetap hidup berdampingan: v2 hanya menambah satu endpoint, tidak mengganti satu pun perilaku v1 (angka REST tetap **133 path / 162 operasi**).
 
 Satu endpoint untuk semua modul — klien meminta tepat field yang dibutuhkan, tanpa banyak round-trip REST. Skema lengkap ada di kode (`apps/backend/src/graphql/schema.ts`, SDL via `buildSchema`, library `graphql` murni — tanpa server GraphQL tambahan) dan bisa diintrospeksi lewat POST (`{ __schema { ... } }`).
 
@@ -1090,7 +1090,7 @@ mutation {
 - **Upload file** (`createKarya` dengan file, foto pengaduan) dan **stream unduhan** (PDF surat/sertifikat, CSV rekap, lampiran laporan) — tidak ada padanan GraphQL; pengecualian `karyaUnduhUrl` (mengembalikan presigned URL, bukan stream). Laporan hanya membawa `fotoUrl` (key), tanpa field lampiran.
 - **E-Learning sebagian:** `createKuis`, `createLab`, dan `nilaiPengumpulan` belum ada di v2 (baru `createKursus`, `createMateri`, `jawabKuis`, `kumpulkanLab`).
 - **Jalur throttle 429 mutasi sengaja tidak dites** — menguji 101 mutasi akan menghabiskan kuota write-throttle user tes dan memperlambat harness; logikanya sama dengan scope lain yang sudah teruji.
-- **Tes:** 49 tes GraphQL (8 spike transport/auth + 41 mutasi, di `apps/backend/src/graphql/graphql.test.ts` + `graphql-mutations.test.ts`) — query/mutasi per kelompok modul, RBAC 403, Bearer, replay idempotensi. Tes memakai sesi yang dibuat langsung di DB (bukan login HTTP — limiter login 10/menit/IP dipakai bersama semua file test).
+- **Tes:** 53 tes GraphQL (8 spike transport/auth + 45 mutasi, di `apps/backend/src/graphql/graphql.test.ts` + `graphql-mutations.test.ts`) — query/mutasi per kelompok modul, RBAC 403, Bearer, replay idempotensi. Tes memakai sesi yang dibuat langsung di DB (bukan login HTTP — limiter login 10/menit/IP dipakai bersama semua file test).
 
 ---
 
