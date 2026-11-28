@@ -8,9 +8,13 @@
 //
 // PENYIMPANGAN dari tugas yang diberikan (panduan menang atas tugas/skill):
 // 1. Endpoint notifikasi: tugas menulis `GET /api/v1/notifications/unread-count` (C11).
-//    Di OpenAPI, C11 adalah `POST /notifications/read-all`, dan TIDAK ADA endpoint
-//    unread-count. Yang ada: C09 `GET /notifications?sudah_dibaca=false` (terpaginasi,
-//    `meta.total` = jumlah belum dibaca). Dipakai C09 — jumlah diambil dari meta.total.
+//    Di OpenAPI, C11 adalah `POST /notifications/read-all`, TAPI backend juga
+//    menyediakan `GET /api/v1/notifications/unread-count` (lihat
+//    core/notifications.ts) dan halaman /notifikasi memakainya — jadi Dashboard
+//    memakai endpoint itu JUGA untuk hitungan (fetchUnreadCount, sumber kanonik
+//    yang sama dengan /notifikasi + popover lonceng; walkthrough 28 Nov 2026
+//    putaran 2 item 8). Daftar kartu tetap dari C09
+//    `GET /notifications?sudah_dibaca=false` (terbaru, maks. 5).
 // 2. Skill frontend-development memakai MUI v7 + TanStack Query + TanStack Router.
 //    Proyek ini memakai Tailwind + shadcn/ui + react-router-dom + wrapper `api` (§4.3
 //    panduan) dan TanStack Query TIDAK terinstal. Dipakai stack proyek (panduan menang).
@@ -27,8 +31,10 @@ import { Link } from 'react-router-dom'
 import { api, ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { tampilKodeLaporan } from '@/lib/format'
-import { useAuth } from '@/lib/auth'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ROUTES } from '@/lib/routes'
+import { fetchUnreadCount } from '@/routes/Notifications'
+import type { Role } from '@superpnj/shared'
 
 // ---------------------------------------------------------------------------
 // Tipe — cermin skema OpenAPI (Dashboard, CalendarItem, Notifikasi, Tugas,
@@ -245,6 +251,39 @@ export function labelJenisPengajuan(jenis: string): string {
   return LABEL_JENIS_PENGAJUAN[jenis] ?? 'Jenis tidak diketahui'
 }
 
+/**
+ * Hanya mahasiswa yang boleh membuat laporan pengaduan — ditegakkan backend
+ * (403 "Hanya mahasiswa yang boleh membuat laporan", modul C) dan digate di
+ * ComplaintForm. Dipakai kartu "Status Pengajuan Saya" supaya peran lain
+ * tidak disiratkan bisa membuat laporan (walkthrough 28 Nov 2026: dashboard
+ * panitia menyiratkan panitia bisa membuat laporan, padahal /complaint
+ * menolak peran itu).
+ */
+export function bolehBuatLaporan(role?: Role | null): boolean {
+  return role === 'mahasiswa'
+}
+
+/**
+ * Peran yang kartunya menampilkan ANTREAN pengajuan (bukan milik sendiri):
+ * pengelola melihat yang menunggu, super_admin juga, admin_jurusan melihat
+ * peminjaman prodinya (C06 `pengajuan_saya`). Peran lain di luar mahasiswa
+ * tidak mendapat baris apa pun dari C06.
+ */
+export function melihatAntreanPengajuan(role?: Role | null): boolean {
+  return role === 'pengelola_fasilitas' || role === 'super_admin' || role === 'admin_jurusan'
+}
+
+/** Teks kosong kartu "Status Pengajuan Saya" menurut peran — jangan biarkan
+ *  peran yang tidak bisa mengajukan membaca ajakan seolah-olah bisa. */
+export function pesanKosongPengajuan(role?: Role | null): string {
+  if (role === 'mahasiswa') return 'Belum ada pengajuan. Peminjaman fasilitasmu akan tampil di sini.'
+  if (melihatAntreanPengajuan(role)) return 'Belum ada pengajuan yang menunggu.'
+  if (role) {
+    return `Peran Anda (${ROLE_LABELS[role]}) tidak membuat pengajuan peminjaman atau laporan pengaduan. Hanya mahasiswa yang bisa membuat laporan pengaduan.`
+  }
+  return 'Belum ada pengajuan.'
+}
+
 const LABEL_STATUS: Record<string, string> = {
   menunggu: 'Menunggu',
   diajukan: 'Diajukan',
@@ -406,12 +445,22 @@ export function normalisasiDashboard(d: DashboardData): DashboardData {
 export async function fetchDashboardData(signal: AbortSignal): Promise<DashboardLoadResult> {
   const hariIni = tanggalISO(new Date())
   const mingguDepan = tambahHariISO(hariIni, 6)
-  const [rDashboard, rKalender, rNotifikasi] = await Promise.allSettled([
+  const [rDashboard, rKalender, rNotifikasi, rUnread] = await Promise.allSettled([
     api.get<DashboardEnvelope>('/api/v1/dashboard'),
     api.get<CalendarEnvelope>(`/api/v1/calendar?dari=${hariIni}&sampai=${mingguDepan}`),
-    // C09 (bukan "unread-count" — endpoint itu tidak ada di OpenAPI; C11 adalah
-    // POST read-all). meta.total = jumlah notifikasi belum dibaca.
+    // C09 — daftar belum dibaca untuk kartu (terbaru, maks. 5).
     api.get<NotifikasiEnvelope>('/api/v1/notifications?sudah_dibaca=false&per_page=5&sort=-created_at'),
+    // Hitungan belum dibaca — dari endpoint yang SAMA dengan /notifikasi +
+    // popover lonceng (fetchUnreadCount), BUKAN dari meta.total C09:
+    // walkthrough 28 Nov 2026 putaran 2 item 8: dashboard sempat bilang
+    // "2 Belum Dibaca" sementara /notifikasi 0, lalu hitungan hilang sendiri
+    // (fetch mount saja + gagal diam-diam jadi 0). Fallback ke meta.total
+    // hanya bila unread-count gagal — lebih baik angka basi sesaat daripada
+    // lencana yang hilang tanpa jejak.
+    fetchUnreadCount().then(
+      (unread) => ({ unread }),
+      () => ({ unread: null as number | null }),
+    ),
   ])
   void signal
   const ambil = <T,>(r: PromiseSettledResult<T>): { data: T | null; error: ApiError | null } =>
@@ -421,11 +470,12 @@ export async function fetchDashboardData(signal: AbortSignal): Promise<Dashboard
   const d = ambil(rDashboard)
   const k = ambil(rKalender)
   const n = ambil(rNotifikasi)
+  const u = ambil(rUnread)
   return {
     dashboard: d.data?.data ? normalisasiDashboard(d.data.data) : null,
     kalender: k.data?.data ?? [],
     notifikasi: n.data?.data ?? [],
-    belumDibaca: n.data?.meta?.total ?? n.data?.data.length ?? 0,
+    belumDibaca: u.data?.unread ?? n.data?.meta?.total ?? n.data?.data.length ?? 0,
     errorDashboard: d.error,
     errorKalender: k.error,
     errorNotifikasi: n.error,
@@ -557,6 +607,20 @@ export default function Dashboard() {
   }, [muatUlang])
 
   const muatLagi = useCallback(() => setMuatUlang((n) => n + 1), [])
+
+  // Hitungan notifikasi tidak boleh basi: fetch ulang saat tab kembali
+  // terlihat (mis. notifikasi ditandai dibaca di tab lain, atau sekadar
+  // kembali ke Beranda setelah /notifikasi) — walkthrough 28 Nov 2026
+  // putaran 2 item 8: dashboard menampilkan hitungan mount pertama yang
+  // sudah tidak berlaku. Navigasi antar-route sudah me-remount + fetch ulang;
+  // ini menutup celah tab yang sama tapi lama tidak aktif.
+  useEffect(() => {
+    const onVisible = () => {
+      if (!document.hidden) muatLagi()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [muatLagi])
 
   const gabungan = useMemo(
     () => gabungDashboard(hasil?.dashboard ?? {}, hasil?.kalender ?? [], hariIniISO),
@@ -713,10 +777,23 @@ export default function Dashboard() {
             )}
           </Kartu>
 
-          {/* 4. Status Pengajuan Saya — saat ini hanya peminjaman (query pengajuan_saya belum mengembalikan jenis/label). */}
-          <Kartu judul="Status Pengajuan Saya" tautan={{ href: ROUTES.peminjaman, label: 'Lihat Semua Pengajuan' }}>
+          {/* 4. Status Pengajuan Saya — saat ini hanya peminjaman (query pengajuan_saya belum mengembalikan jenis/label).
+              Peran yang tidak boleh membuat laporan (semua kecuali mahasiswa)
+              TIDAK diberi tautan/ajakan seolah-olah bisa mengajukan: tautan
+              "Lihat Semua Pengajuan" disembunyikan bila kartu kosong dan peran
+              itu tidak punya antrean pengajuan, dan teks kosong menjelaskan
+              peran (walkthrough 28 Nov 2026 panitia: dashboard menyiratkan
+              panitia bisa membuat laporan, padahal /complaint menolak peran itu). */}
+          <Kartu
+            judul="Status Pengajuan Saya"
+            tautan={
+              pengajuan.length > 0 || bolehBuatLaporan(me?.role_aktif) || melihatAntreanPengajuan(me?.role_aktif)
+                ? { href: ROUTES.peminjaman, label: 'Lihat Semua Pengajuan' }
+                : undefined
+            }
+          >
             {pengajuan.length === 0 ? (
-              <Kosong teks="Belum ada pengajuan. Peminjaman fasilitasmu akan tampil di sini." />
+              <Kosong teks={pesanKosongPengajuan(me?.role_aktif)} />
             ) : (
               <ul className="space-y-3">
                 {pengajuan.map((p) => {

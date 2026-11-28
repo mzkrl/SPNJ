@@ -6,6 +6,19 @@
 // GET /api/v1/notifications/unread-count (lencana), PATCH /:id/read (C10),
 // POST /read-all (C11). Semua dibatasi server ke notifikasi milik user
 // yang login (ownership user_id = user.id di handler).
+//
+// SUMBER KANONIK (walkthrough 28 Nov 2026 putaran 2, item 8): halaman ini,
+// popover lonceng (AppShell.tsx) dan kartu + lencana Dashboard HARUS membaca
+// dari endpoint/query yang SAMA di bawah — `fetchNotifikasiRingkasan` +
+// `fetchUnreadCount`. Root cause perbedaan yang terlihat di walkthrough:
+// popover TIDAK PERNAH fetch (teks statis, tanpa lencana/list), sementara
+// Dashboard mengambil hitungan dari `meta.total` C09 saat mount saja dan
+// diam-diam jadi 0 bila fetch gagal — jadi dashboard bisa menampilkan
+// hitungan basi (mis. "2 Belum Dibaca") sementara /notifikasi sudah 0, lalu
+// "hilang sendiri" begitu dashboard me-remount dan fetch ulang. Backend
+// sendiri konsisten: C09 dan unread-count membaca tabel `notifikasi` yang
+// sama dengan filter yang sama (user_id pemanggil + sudah_dibaca = FALSE);
+// yang tidak sinkron adalah cara frontend mengambilnya.
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
@@ -26,11 +39,39 @@ export interface NotifikasiItem {
 export type NotifikasiFilter = 'semua' | 'belum' | 'sudah'
 
 /** Query C09 dari filter + halaman (fungsi murni — diuji di Notifications.test.ts). */
-export function buildNotificationsQuery(filter: NotifikasiFilter, page: number): string {
-  const params = new URLSearchParams({ page: String(page), per_page: '20' })
+export function buildNotificationsQuery(filter: NotifikasiFilter, page: number, perPage = 20): string {
+  const params = new URLSearchParams({ page: String(page), per_page: String(perPage) })
   if (filter === 'belum') params.set('sudah_dibaca', 'false')
   if (filter === 'sudah') params.set('sudah_dibaca', 'true')
   return `/api/v1/notifications?${params.toString()}`
+}
+
+/** Jumlah belum dibaca — SATU endpoint yang dipakai halaman ini, popover
+ *  lonceng, dan Dashboard (jangan hitung dari `meta.total` C09 — lihat
+ *  komentar sumber kanonik di atas). */
+export async function fetchUnreadCount(): Promise<number> {
+  const count = await api.getData<{ unread_count: number }>('/api/v1/notifications/unread-count')
+  return count.unread_count ?? 0
+}
+
+export interface NotifikasiRingkasan {
+  /** 5 terbaru (sudah + belum dibaca), terbaru dulu — isi popover lonceng. */
+  items: NotifikasiItem[]
+  /** Jumlah belum dibaca — dari endpoint yang sama dengan halaman ini. */
+  unread: number
+}
+
+/**
+ * Ringkasan untuk popover lonceng (AppShell.tsx): list + unread count dari
+ * SUMBER YANG SAMA dengan halaman /notifikasi (C09 + unread-count, satu
+ * Promise.all — bukan endpoint/query lain).
+ */
+export async function fetchNotifikasiRingkasan(): Promise<NotifikasiRingkasan> {
+  const [list, unread] = await Promise.all([
+    api.getList<NotifikasiItem>(buildNotificationsQuery('semua', 1, 5)),
+    fetchUnreadCount(),
+  ])
+  return { items: list.items, unread }
 }
 
 /** Format waktu tampil (WIB) — fungsi murni. */
@@ -48,7 +89,7 @@ export function formatWaktuNotifikasi(iso: string | null | undefined): string {
   }).format(d)
 }
 
-const TIPE_LABEL: Record<string, string> = {
+export const TIPE_LABEL: Record<string, string> = {
   sistem: 'Sistem',
   tugas: 'Tugas',
   pengumuman: 'Pengumuman',
@@ -79,13 +120,13 @@ export default function Notifications() {
     setLoading(true)
     setError(null)
     try {
-      const [list, count] = await Promise.all([
+      const [list, unread] = await Promise.all([
         api.getList<NotifikasiItem>(buildNotificationsQuery(filter, page)),
-        api.getData<{ unread_count: number }>('/api/v1/notifications/unread-count'),
+        fetchUnreadCount(),
       ])
       setItems(list.items)
       setTotalPages(list.meta?.total_pages ?? 1)
-      setUnread(count.unread_count ?? 0)
+      setUnread(unread)
     } catch (err) {
       setError(err)
     } finally {

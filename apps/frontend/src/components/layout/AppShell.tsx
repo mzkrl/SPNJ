@@ -15,7 +15,7 @@
 //   /forbidden (CORE-06). Bila matriks RBAC per layar berubah, ubah di sini.
 // - Yang TIDAK ada di App Shell: banner iklan, carousel, widget cuaca/berita.
 
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Archive,
@@ -47,6 +47,12 @@ import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ApiError, API_URL } from '@/api/client'
 import type { Role } from '@superpnj/shared'
 import { ROUTES } from '@/lib/routes'
+import {
+  fetchNotifikasiRingkasan,
+  formatWaktuNotifikasi,
+  TIPE_LABEL,
+  type NotifikasiRingkasan,
+} from '@/routes/Notifications'
 
 interface NavItem {
   to: string
@@ -321,23 +327,123 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
 function NotificationBell() {
   const [open, setOpen] = useState(false)
+  const [ringkasan, setRingkasan] = useState<NotifikasiRingkasan | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const location = useLocation()
+
+  const muat = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      // SUMBER KANONIK (walkthrough 28 Nov 2026 putaran 2, item 8):
+      // C09 + unread-count — endpoint/query yang SAMA dengan halaman
+      // /notifikasi (lihat fetchNotifikasiRingkasan di Notifications.tsx).
+      // Sebelumnya popover ini TIDAK PERNAH fetch: hanya teks deskripsi +
+      // tautan, tanpa lencana/list sama sekali.
+      setRingkasan(await fetchNotifikasiRingkasan())
+    } catch (err) {
+      setError(err)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // Lonceng hidup di AppShell (tidak pernah unmount saat navigasi), jadi
+  // hitungan dari mount pertama bisa basi: fetch ulang tiap kali rute
+  // berubah (mis. kembali dari /notifikasi setelah "Tandai Semua Dibaca"),
+  // tiap kali tab kembali terlihat, dan tiap kali popover dibuka — supaya
+  // lonceng, Dashboard, dan /notifikasi tidak pernah berbeda untuk user
+  // yang sama. Gagal fetch TIDAK diam-diam jadi 0: lencana lama dipertahankan
+  // dan popover menampilkan error + "Coba lagi".
+  useEffect(() => {
+    void muat()
+  }, [muat, location.pathname])
+  useEffect(() => {
+    const onVisible = () => {
+      if (!document.hidden) void muat()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [muat])
+
+  const unread = ringkasan?.unread ?? 0
+  const items = ringkasan?.items ?? []
+
   return (
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Notifikasi"
+        onClick={() => {
+          const next = !open
+          setOpen(next)
+          if (next) void muat()
+        }}
+        aria-label={unread > 0 ? `Notifikasi, ${unread} belum dibaca` : 'Notifikasi, tidak ada yang belum dibaca'}
         aria-expanded={open}
         className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-2 focus:outline-primary-700"
       >
         <Bell aria-hidden />
+        {unread > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-700 px-1 text-xs font-bold text-white"
+          >
+            {unread > 9 ? '9+' : unread}
+          </span>
+        ) : null}
       </button>
       {open ? (
-        <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
-          <p className="text-base font-medium text-slate-900">Notifikasi</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Pemberitahuan dari semua modul — jadwal, peminjaman, laporan, organisasi, dan event.
-          </p>
+        <div className="absolute right-0 z-20 mt-2 w-80 max-w-[90vw] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-base font-medium text-slate-900">Notifikasi</p>
+            {unread > 0 ? (
+              <p className="text-sm font-semibold text-primary-700">{unread} belum dibaca</p>
+            ) : (
+              <p className="text-sm text-slate-500">Tidak ada yang belum dibaca</p>
+            )}
+          </div>
+          {loading && items.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500" role="status">
+              Memuat notifikasi…
+            </p>
+          ) : error && items.length === 0 ? (
+            <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
+              <p className="text-sm font-medium text-red-900">
+                Notifikasi belum bisa dimuat: {error instanceof ApiError ? error.message : 'Terjadi kesalahan.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void muat()}
+                className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-2 focus:outline-primary-700"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : items.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">Tidak ada notifikasi.</p>
+          ) : (
+            <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto">
+              {items.map((n) => (
+                <li
+                  key={n.id}
+                  className={`rounded-lg border px-3 py-2 ${n.sudah_dibaca ? 'border-slate-200' : 'border-primary-700 bg-primary-50/40'}`}
+                >
+                  <p className="text-sm font-semibold text-slate-900">{n.judul ?? 'Notifikasi'}</p>
+                  {n.isi ? <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">{n.isi}</p> : null}
+                  <p className="mt-1 text-xs text-slate-500">
+                    {n.tipe ? `${TIPE_LABEL[n.tipe] ?? 'Tidak diketahui'} · ` : ''}
+                    {formatWaktuNotifikasi(n.created_at)}
+                    {n.sudah_dibaca ? '' : ' · Belum dibaca'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
           <NavLink
             to={ROUTES.notifikasi}
             onClick={() => setOpen(false)}

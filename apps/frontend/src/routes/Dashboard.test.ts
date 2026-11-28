@@ -7,7 +7,9 @@
 
 import { describe, expect, test } from 'bun:test'
 import {
+  bolehBuatLaporan,
   buildMinggu,
+  fetchDashboardData,
   formatDeadline,
   formatRentangJam,
   formatTanggalPanjang,
@@ -16,7 +18,9 @@ import {
   jenisKalender,
   labelJenisPengajuan,
   labelStatus,
+  melihatAntreanPengajuan,
   normalisasiDashboard,
+  pesanKosongPengajuan,
   salamBerdasarkanJam,
   statusEventTampil,
   tambahHariISO,
@@ -197,5 +201,118 @@ describe('statusEventTampil — "Dibuka" yang sudah lewat jam selesai tampil "Se
   test('status lain tidak diubah', () => {
     expect(statusEventTampil({ status: 'berlangsung', tanggal: '2026-11-28', jam_selesai: '18:00' }, NOW)).toBe('berlangsung')
     expect(statusEventTampil({ status: 'dibatalkan', tanggal: '2026-11-28', jam_selesai: '18:00' }, NOW)).toBe('dibatalkan')
+  })
+})
+
+describe('bolehBuatLaporan / melihatAntreanPengajuan / pesanKosongPengajuan (walkthrough 28 Nov panitia)', () => {
+  // Regresi putaran 2 item 15: dashboard menyiratkan panitia bisa membuat
+  // laporan, padahal /complaint menolak peran itu — hanya mahasiswa yang
+  // boleh membuat laporan (backend 403 + gate ComplaintForm).
+  test('hanya mahasiswa yang boleh membuat laporan', () => {
+    expect(bolehBuatLaporan('mahasiswa')).toBe(true)
+    for (const r of ['dosen', 'admin_jurusan', 'pengelola_fasilitas', 'pengurus_ormawa', 'panitia_event', 'super_admin'] as const) {
+      expect(bolehBuatLaporan(r)).toBe(false)
+    }
+    expect(bolehBuatLaporan(null)).toBe(false)
+    expect(bolehBuatLaporan(undefined)).toBe(false)
+  })
+  test('antrean pengajuan hanya pengelola / super_admin / admin_jurusan', () => {
+    expect(melihatAntreanPengajuan('pengelola_fasilitas')).toBe(true)
+    expect(melihatAntreanPengajuan('super_admin')).toBe(true)
+    expect(melihatAntreanPengajuan('admin_jurusan')).toBe(true)
+    for (const r of ['mahasiswa', 'dosen', 'pengurus_ormawa', 'panitia_event'] as const) {
+      expect(melihatAntreanPengajuan(r)).toBe(false)
+    }
+  })
+  test('pesan kosong mahasiswa tetap ajakan peminjaman milik sendiri', () => {
+    expect(pesanKosongPengajuan('mahasiswa')).toBe('Belum ada pengajuan. Peminjaman fasilitasmu akan tampil di sini.')
+  })
+  test('pesan kosong antrean: menunggu, bukan milik sendiri', () => {
+    expect(pesanKosongPengajuan('pengelola_fasilitas')).toBe('Belum ada pengajuan yang menunggu.')
+    expect(pesanKosongPengajuan('super_admin')).toBe('Belum ada pengajuan yang menunggu.')
+  })
+  test('pesan kosong panitia/dosen/ormawa: pesan peran yang jelas, tanpa ajakan membuat laporan', () => {
+    for (const [role, label] of [['panitia_event', 'Panitia Event'], ['dosen', 'Dosen'], ['pengurus_ormawa', 'Pengurus Ormawa']] as const) {
+      const pesan = pesanKosongPengajuan(role)
+      expect(pesan).toContain(`Peran Anda (${label})`)
+      expect(pesan).toContain('Hanya mahasiswa yang bisa membuat laporan pengaduan')
+    }
+  })
+  test('peran tak diketahui: netral, tanpa ajakan', () => {
+    expect(pesanKosongPengajuan(null)).toBe('Belum ada pengajuan.')
+  })
+})
+
+// --- Stub fetch global (api/client memakai fetch global) --------------------
+
+type RouteStub = [(u: string) => boolean, unknown]
+
+function pasangFetchStub(routes: RouteStub[]) {
+  const calls: string[] = []
+  const asli = globalThis.fetch
+  globalThis.fetch = (async (input: string | URL) => {
+    const u = String(input)
+    calls.push(u)
+    for (const [cocok, body] of routes) {
+      if (cocok(u)) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify(body),
+        }
+      }
+    }
+    throw new Error(`fetch tak terduga: ${u}`)
+  }) as unknown as typeof fetch
+  return { calls, pulihkan: () => { globalThis.fetch = asli } }
+}
+
+describe('fetchDashboardData — hitungan belum dibaca dari unread-count (SATU SUMBER dengan /notifikasi)', () => {
+  // Regresi walkthrough 28 Nov 2026 putaran 2 item 8: dashboard mengambil
+  // hitungan dari meta.total C09, sementara /notifikasi memakai unread-count
+  // — keduanya membaca tabel yang sama, tapi diambil lewat jalur berbeda
+  // dan pada waktu berbeda, sehingga sempat tampil "2 Belum Dibaca" saat
+  // /notifikasi 0. Di sini meta.total SENGAJA dibuat berbeda (7) dari
+  // unread-count (2): Dashboard HARUS memakai 2.
+  test('belumDibaca = unread-count, bukan meta.total C09; list kartu tetap dari C09', async () => {
+    const stub = pasangFetchStub([
+      [(u) => u.includes('/api/v1/dashboard'), { data: { kuliah_hari_ini: [], tugas_mendesak: [], pengumuman_terbaru: [], pengajuan_saya: [], event_minggu_ini: [] } }],
+      [(u) => u.includes('/api/v1/calendar?'), { data: [] }],
+      [
+        (u) => u.includes('/api/v1/notifications?sudah_dibaca=false'),
+        {
+          data: [{ id: 'n1', judul: 'Jadwal berubah', tipe: 'jadwal', sudah_dibaca: false, created_at: '2026-11-28T12:00:00.000Z' }],
+          meta: { page: 1, per_page: 5, total: 7, total_pages: 2 },
+        },
+      ],
+      [(u) => u.endsWith('/api/v1/notifications/unread-count'), { data: { unread_count: 2 } }],
+    ])
+    try {
+      const hasil = await fetchDashboardData(new AbortController().signal)
+      expect(hasil.belumDibaca).toBe(2)
+      expect(hasil.notifikasi.map((n) => n.id)).toEqual(['n1'])
+      expect(hasil.errorNotifikasi).toBeNull()
+      expect(stub.calls.some((u) => u.endsWith('/api/v1/notifications/unread-count'))).toBe(true)
+    } finally {
+      stub.pulihkan()
+    }
+  })
+  test('unread-count gagal -> fallback meta.total C09 (bukan diam-diam 0)', async () => {
+    const stub = pasangFetchStub([
+      [(u) => u.includes('/api/v1/dashboard'), { data: {} }],
+      [(u) => u.includes('/api/v1/calendar?'), { data: [] }],
+      [
+        (u) => u.includes('/api/v1/notifications?sudah_dibaca=false'),
+        { data: [], meta: { page: 1, per_page: 5, total: 3, total_pages: 1 } },
+      ],
+      // unread-count TIDAK ada di stub -> fetch melempar -> fallback.
+    ])
+    try {
+      const hasil = await fetchDashboardData(new AbortController().signal)
+      expect(hasil.belumDibaca).toBe(3)
+    } finally {
+      stub.pulihkan()
+    }
   })
 })
