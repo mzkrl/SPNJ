@@ -11,15 +11,25 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~10.00 WIB
+## Keadaan saat ini — 28 Nov 2026 ~10.12 WIB
 
-- HEAD `66af17a`, 143 commit; CI HIJAU PENUH tiga kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`): kedua job sukses di ketiganya, harness 1371 pass / 0 fail, 66 file. (Run 46098198080 putaran 16 yang merah di job security — gitleaks shallow-checkout pada push multi-commit, bukan secret — kini tertutup oleh perbaikan fetch-depth: 0, terkonfirmasi oleh run 46098890596 yang dipicu push multi-commit.) Run 46099912383 (HEAD `66af17a`) hijau pada attempt 2 — attempt 1 gagal di step gitleaks (`missing gitleaks license` + rate limit API GitHub tanpa token; bukan secret; flake diperbaiki putaran 19 dengan `GITHUB_TOKEN` di step gitleaks, commit lokal ini).
+- HEAD `a9c40b1`, 148 commit; CI HIJAU PENUH empat kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2): kedua job sukses di keempatnya, harness 1371 pass / 0 fail, 66 file. (Run 46098198080 putaran 16 yang merah di job security — gitleaks shallow-checkout pada push multi-commit, bukan secret — kini tertutup oleh perbaikan fetch-depth: 0, terkonfirmasi oleh run 46098890596 yang dipicu push multi-commit. Run 46099912383 attempt 1 gagal di step gitleaks — `missing gitleaks license` + rate limit API GitHub tanpa token, bukan secret — flake diperbaiki putaran 19 dengan `GITHUB_TOKEN` di step gitleaks, commit lokal `130985c`.) Enam commit lokal di atas origin/master (`d476c65`, `130985c`, `a770637`, `528b228`, `a9c40b1`, plus commit dokumen ini) belum di-push — push ditahan sampai 11.00 WIB atas perintah Lead selama final — jadi belum ada run CI untuk keenamnya; verifikasi perbaikan gitleaks menunggu run pasca-push.
 - OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47+` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (putaran 17 tanpa migrasi baru).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–19).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~10.00 WIB — HEAD `130985c` (145 commit)
+
+- Backend: NOL temuan (putaran 19).
+- Security: 1 SEDANG — flake gitleaks: run 46099912383 attempt 1 gagal di step gitleaks (`missing gitleaks license` + rate limit API GitHub tanpa token; bukan secret — scan tidak sempat jalan); attempt 2 re-run hijau. Perbaikan: `GITHUB_TOKEN` di step gitleaks (commit `130985c`); verifikasi run CI menunggu push jam 11.00 WIB (push ditahan selama final).
+- Frontend (`d476c65`): 2 komentar usang "belum ada" diperbaiki; typecheck 0/0, tes 144/0, build OK.
+- Data/docs: 1 SEDANG (gitleaks — akar sama dengan temuan security) + 2 RENDAH (00-INDEX: label panduan v1.15 → v1.17, segmen putaran 17 di rantai repo — diperbaiki `130985c`).
+- Dokumen/CI (`130985c`): env `GITHUB_TOKEN` step gitleaks + segmen putaran 18 di 5 dokumen status; zip di-rebuild (21 file, 559.028 byte).
+- Frontend (`a770637`, ~10.05 WIB — laporan Ichika saat final): tautan Dokumentasi API di sidebar dibetulkan dari `/openapi/json` (JSON mentah) ke Scalar UI `/openapi`.
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 4x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2).
 
 ### 28 Nov 2026 ~09.49 WIB — HEAD `66af17a` (143 commit)
 
