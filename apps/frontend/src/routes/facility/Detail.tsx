@@ -27,7 +27,7 @@ import {
   StatusBadge,
   toApiError,
 } from './ui'
-import { ROUTES, fasilitasAjukan } from '@/lib/routes'
+import { ROUTES, fasilitasAjukan, fasilitasAjukanSlot } from '@/lib/routes'
 
 export default function DetailFasilitas() {
   const { id } = useParams<{ id: string }>()
@@ -174,9 +174,7 @@ export default function DetailFasilitas() {
               <SlotGrid
                 slots={availability.slot}
                 onPickEmpty={(slot) =>
-                  navigate(
-                    `/fasilitas/${fasilitas.id}/ajukan?tanggal=${tanggal}&jam_mulai=${slot.jam_mulai}&jam_selesai=${slot.jam_selesai}`,
-                  )
+                  navigate(fasilitasAjukanSlot(fasilitas.id, tanggal, slot.jam_mulai, slot.jam_selesai))
                 }
               />
             ) : (

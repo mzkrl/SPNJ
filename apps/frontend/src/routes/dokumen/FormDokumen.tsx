@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { createDokumen, getDokumen, updateDokumen } from './api'
 import type { DokumenCreate, DokumenKategori } from './types'
-import { dokumenDetail } from '@/lib/routes'
+import { ROUTES, dokumenDetail } from '@/lib/routes'
 import { KATEGORI_LABEL, UNIT_OPTIONS } from './types'
 
 function errMessage(e: unknown): string {
@@ -95,7 +95,7 @@ export default function FormDokumen() {
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <Link to={isUbah && id ? `/dokumen/${id}` : '/dokumen'} className="text-sm underline">
+      <Link to={isUbah && id ? dokumenDetail(id) : ROUTES.dokumen} className="text-sm underline">
         ← Kembali
       </Link>
       <h1 className="mt-4 text-2xl font-bold">{isUbah ? 'Ubah dokumen' : 'Tambah dokumen'}</h1>
@@ -211,7 +211,7 @@ export default function FormDokumen() {
           <Button type="submit" disabled={saving}>
             {saving ? 'Menyimpan…' : isUbah ? 'Simpan perubahan' : 'Tambah dokumen'}
           </Button>
-          <Link to={isUbah && id ? `/dokumen/${id}` : '/dokumen'}>
+          <Link to={isUbah && id ? dokumenDetail(id) : ROUTES.dokumen}>
             <Button type="button" variant="outline">
               Batal
             </Button>

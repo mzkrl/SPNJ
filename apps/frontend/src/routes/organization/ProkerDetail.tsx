@@ -35,7 +35,7 @@ import {
   labelTugasStatus,
 } from './helpers'
 import type { AnggotaOrganisasi, ProkerDetail as ProkerDetailType, TugasProkerStatus } from './types'
-import { ROUTES, organisasiProkerProposal } from '@/lib/routes'
+import { ROUTES, organisasiDetail, organisasiProkerProposal } from '@/lib/routes'
 
 type Tab = 'tugas' | 'dokumentasi'
 
@@ -150,7 +150,7 @@ export default function ProkerDetail() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
-      <Link to={proker?.organisasi_id ? `/organisasi/${proker.organisasi_id}` : '/organisasi'} className="text-sm font-medium text-primary-700 hover:underline">
+      <Link to={proker?.organisasi_id ? organisasiDetail(proker.organisasi_id) : ROUTES.organisasi} className="text-sm font-medium text-primary-700 hover:underline">
         ← Kembali ke organisasi
       </Link>
 

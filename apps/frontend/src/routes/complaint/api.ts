@@ -11,8 +11,8 @@
 // C106 GET    /api/v1/laporan/analitik  — P2, DIPOTONG (tidak diimplementasi).
 //
 // Upload foto: HANYA lewat backend proxy (panduan §2h) — JANGAN langsung ke
-// MinIO. Endpoint upload generik belum ada di OpenAPI/backend Sprint 0
-// (modul complaint backend masih stub), jadi upload memakai
+// MinIO. Endpoint upload generik belum ada di OpenAPI/backend (modul
+// complaint backend sudah live, C101–C105), jadi upload memakai
 // POST /api/v1/uploads (multipart, field `file`) dan MENERIMA jawaban
 // { data: { url | file_url | key } }. Bila backend menjawab 404/501
 // (endpoint belum dibangun), uploadPhoto() melempar UploadUnavailableError

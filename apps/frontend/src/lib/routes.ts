@@ -125,6 +125,8 @@ export const facilityAjukan = (id: string): string => route(ROUTES.facilityAjuka
 export const fasilitasDetail = (id: string): string => route(ROUTES.fasilitasDetail, { id })
 export const fasilitasAjukan = (id: string, tanggal?: string): string =>
   route(ROUTES.fasilitasAjukan, { id }) + (tanggal ? `?tanggal=${encodeURIComponent(tanggal)}` : '')
+export const fasilitasAjukanSlot = (id: string, tanggal: string, jamMulai: string, jamSelesai: string): string =>
+  `${route(ROUTES.fasilitasAjukan, { id })}?tanggal=${encodeURIComponent(tanggal)}&jam_mulai=${encodeURIComponent(jamMulai)}&jam_selesai=${encodeURIComponent(jamSelesai)}`
 export const peminjamanDetail = (id: string): string => route(ROUTES.peminjamanDetail, { id })
 export const pengaduanDetail = (id: string): string => route(ROUTES.pengaduanDetail, { id })
 export const organizationDetail = (id: string): string => route(ROUTES.organizationDetail, { id })

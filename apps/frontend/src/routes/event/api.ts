@@ -3,9 +3,9 @@
 // Wrapper lokal di sini (bukan edit api/client.ts) karena butuh dua hal yang
 // tidak dimiliki client.ts: header Idempotency-Key (E06) dan unduh blob PDF
 // (E13, streaming backend). Bentuk error tetap SATU: ApiError { status, code,
-// requestId, message } — layar menampilkan error_code + request_id.
-// Backend Modul E masih STUB Sprint 0 (backend/src/modules/event/index.ts) —
-// layar ini ditulis terhadap kontrak OpenAPI, belum teruji end-to-end live.
+// requestId, message } — layar menampilkan "Kode laporan" via tampilKodeLaporan.
+// Backend Modul E sudah LIVE (registrasi E06 terverifikasi live;
+// Idempotency-Key ada di chunk live).
 
 import { ApiError } from '@/api/client'
 import type {
