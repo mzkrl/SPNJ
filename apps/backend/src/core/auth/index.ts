@@ -44,8 +44,11 @@ import { LoginBody, SwitchRoleBody } from '../auth'
 import { pgStore } from './session'
 import { SESSION_MAX_AGE_SECONDS, login, logout, me, resolveSession, switchRole } from './service'
 import { createLoginIpLimiter } from '../../lib/rate-limit'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 import type { AuditSink, AuthStore, Role } from './types'
 import {
+  ErrorResponse,
   LoginResponse,
   LogoutResponse,
   MeResponse,
@@ -215,13 +218,24 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
       ),
     )
     // C02 — logout (A-06): cabut session di DB + bersihkan cookie.
+    // Throttle (putaran 13): logout TIDAK punya user ter-resolve di titik
+    // ini (token cookie belum di-resolve — resolve terjadi di dalam
+    // service.logout), jadi kunci per-IP 100/menit (bukan per-user) —
+    // pilihan yang didokumentasi: IP di sini tepercaya karena ingress
+    // tunggal Cloudflare Tunnel (lihat clientIp di atas). Banjir logout
+    // dari satu IP tetap mahal (revoke + audit best-effort per request).
     .post(
       '/logout',
       {
         detail: { tags: ['Autentikasi'], summary: 'Logout (cabut sesi)' },
-        response: { 200: LogoutResponse },
+        response: { 429: ErrorResponse, 200: LogoutResponse },
       },
-      async ({ cookie, request }) => {
+      async ({ cookie, request, set, status }) => {
+      const throttle = takeWriteSlot(clientIp(request) ?? 'unknown', 'auth-logout')
+      if (!throttle.allowed) {
+        set.headers['retry-after'] = String(throttle.retryAfterSec)
+        return status(429, rateLimitedResponseBody(request, 'Terlalu banyak logout, coba lagi sebentar.'))
+      }
       const token = cookie[SESSION_COOKIE]?.value as string | undefined
       await logout(store, audit, token, clientIp(request))
       cookie[SESSION_COOKIE].set({
@@ -278,9 +292,17 @@ export function createAuthPlugin(opts: AuthPluginOptions = {}) {
               security: [{ cookieAuth: [] }],
             },
             body: SwitchRoleBody,
-            response: { 200: SwitchRoleResponse },
+            response: { 429: ErrorResponse, 200: SwitchRoleResponse },
           },
-          async ({ body, request, session }) => {
+          async ({ body, request, session, set, status }) => {
+            // Throttle tulis per-user (putaran 13): switch-role punya session
+            // ter-resolve -> kunci per-user 100/menit (bukan per-IP seperti
+            // logout — lihat catatan logout di atas).
+            const throttle = takeWriteSlot(session.userId, 'auth-switch-role')
+            if (!throttle.allowed) {
+              set.headers['retry-after'] = String(throttle.retryAfterSec)
+              return status(429, rateLimitedResponseBody(request, 'Terlalu banyak ganti peran, coba lagi sebentar.'))
+            }
             const res = await switchRole(store, audit, session, body.role as Role, clientIp(request))
             return { role_aktif: res.activeRole, roles: res.roles }
           },

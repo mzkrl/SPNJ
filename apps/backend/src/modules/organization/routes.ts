@@ -602,9 +602,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         params: t.Object({ id: t.String() }),
         body: TugasProkerUpdateBody,
         detail: { tags: ['Organisasi'], summary: 'D11 — Ubah status tugas proker' },
-        response: { 200: DataEnvelope(TugasProker) },
+        response: { 429: ErrorResponse, 200: DataEnvelope(TugasProker) },
       },
-      async ({ user, activeRole, params, body }) => {
+      async ({ user, activeRole, params, body, set, request, status }) => {
+        // Throttle tulis per-user (putaran 13): maks 100/menit/user — selebihnya 429.
+        const throttle = takeWriteSlot(user.id, 'proker-tugas-ubah')
+        if (!throttle.allowed) {
+          set.headers['retry-after'] = String(throttle.retryAfterSec)
+          return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan status tugas proker, coba lagi sebentar.'))
+        }
         const result = await orgService.updateTugasProkerStatus(getSql(), toActor(user, activeRole), params.id, {
           status: body.status,
         })
@@ -621,9 +627,15 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         params: t.Object({ id: t.String() }),
         body: ProposalKeputusanBody,
         detail: { tags: ['Organisasi'], summary: 'D13 — Keputusan proposal' },
-        response: { 200: DataEnvelope(ProkerSummary) },
+        response: { 429: ErrorResponse, 200: DataEnvelope(ProkerSummary) },
       },
-      async ({ user, activeRole, params, body }) => {
+      async ({ user, activeRole, params, body, set, request, status }) => {
+        // Throttle tulis per-user (putaran 13): maks 100/menit/user — selebihnya 429.
+        const throttle = takeWriteSlot(user.id, 'proker-proposal-keputusan')
+        if (!throttle.allowed) {
+          set.headers['retry-after'] = String(throttle.retryAfterSec)
+          return status(429, rateLimitedResponseBody(request, 'Terlalu banyak keputusan proposal, coba lagi sebentar.'))
+        }
         const result = await orgService.decideProposal(getSql(), toActor(user, activeRole), params.id, {
           keputusan: body.keputusan,
           catatan: body.catatan ?? null,

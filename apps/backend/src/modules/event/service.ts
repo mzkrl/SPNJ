@@ -809,6 +809,25 @@ export async function getEventDetail(
  * FK `event.ruangan_id -> fasilitas(id)` yang menolak ruangan tak dikenal
  * (23503 -> 400).
  */
+/**
+ * Kunci baris fasilitas (FOR UPDATE) + tegakkan status 'tersedia' DI DALAM
+ * tx (putaran 13, item 3+5): tanpa lock ini, B11 createMaintenance yang
+ * berjalan bersamaan tidak menunggu jalur event — re-check bentrok event
+ * bisa lolos bersamaan dengan INSERT maintenance (pola yang sama dengan
+ * race B05/B07 vs B11, putaran 12). Lock menyeragamkan create/publish/
+ * update event dengan B05/B07/B11 di baris fasilitas yang sama.
+ * Fasilitas tidak ditemukan -> diam (biar validasi/FK hilir yang bicara,
+ * bukan 404 baru di sini); status bukan 'tersedia' -> 409.
+ */
+async function lockFacilityAndAssertAvailable(t: Tx, ruanganId: string): Promise<void> {
+  const rows = (await t`
+    SELECT status FROM fasilitas WHERE id = ${ruanganId} FOR UPDATE`) as Array<{ status: string }>
+  if (!rows[0]) return
+  if (rows[0].status !== 'tersedia') {
+    throw new AppError(409, 'CONFLICT_DETECTED', `Fasilitas berstatus ${rows[0].status} — tidak bisa dipakai untuk event`)
+  }
+}
+
 export async function createEvent(actor: Actor, input: EventInput): Promise<EventOut> {
   assertActor(actor)
   validateEventInput(input)
@@ -824,6 +843,10 @@ export async function createEvent(actor: Actor, input: EventInput): Promise<Even
   try {
     created = await sql.begin(async (tx) => {
       const t = asTx(tx)
+      // Putaran 13 (item 5): status fasilitas dicek ULANG di dalam tx
+      // (dengan lock) — pre-check di luar tx bisa basi bila pengelola
+      // mengubah status di antaranya.
+      if (input.ruanganId) await lockFacilityAndAssertAvailable(t, input.ruanganId)
       const rows = (await tx`
         INSERT INTO event (judul, deskripsi, poster_url, penyelenggara_id, ruangan_id, lokasi_teks,
                            tanggal, jam_mulai, jam_selesai, kuota, status)
@@ -874,9 +897,15 @@ export async function publishEvent(actor: Actor, eventId: string): Promise<Event
       throw new AppError(422, 'INVALID_TRANSITION', `Tanggal event (${ev.tanggal}) sudah lewat — tidak bisa dipublikasikan`)
     }
     if (ev.ruangan_id) {
+      // Putaran 13 (item 3+5): kunci baris fasilitas DULU (FOR UPDATE +
+      // cek status 'tersedia') SEBELUM checkRoomConflict di dalam tx —
+      // tanpa ini B11 bisa INSERT maintenance bersamaan dengan publish
+      // (keduanya lolos re-check) dan publish memakai `sql` (pool) di
+      // luar tx. Kini check memakai `t` + lock yang sama dengan B11.
+      await lockFacilityAndAssertAvailable(t, ev.ruangan_id)
       // Pre-check (pesan ramah) + INSERT (penentu). INSERT di dalam tx ini:
       // 23P01 me-rollback SELURUH transaksi -> event tetap draft.
-      const cek = await checkRoomConflict(sql, ev.ruangan_id, ev.tanggal, ev.jam_mulai, ev.jam_selesai)
+      const cek = await checkRoomConflict(t, ev.ruangan_id, ev.tanggal, ev.jam_mulai, ev.jam_selesai)
       if (cek.bentrok) throw roomConflictError(cek.label ?? 'Ruangan sudah dipakai pada slot waktu tersebut', cek.alternatives)
       await insertRoomReservation(t, {
         ruanganId: ev.ruangan_id, tanggal: ev.tanggal, jamMulai: ev.jam_mulai, jamSelesai: ev.jam_selesai, eventId: ev.id,
@@ -981,6 +1010,9 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
     if (ev.status === 'publikasi' && (ruanganBerubah || waktuBerubah)) {
       await cancelRoomReservation(t, ev.id)
       if (ruanganId) {
+        // Putaran 13 (item 3+5): kunci fasilitas + cek status SEBELUM
+        // checkRoomConflict — sama seperti publishEvent (race vs B11).
+        await lockFacilityAndAssertAvailable(t, ruanganId)
         const cek = await checkRoomConflict(t, ruanganId, tanggal, jamMulai, jamSelesai, ev.id)
         if (cek.bentrok) throw roomConflictError(cek.label ?? 'Ruangan sudah dipakai pada slot waktu tersebut', cek.alternatives)
         await insertRoomReservation(t, { ruanganId, tanggal, jamMulai, jamSelesai, eventId: ev.id })
@@ -988,7 +1020,11 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
     }
     // Draft yang memakai ruangan: hanya pre-check (tetap tidak memblokir).
     if (ev.status === 'draft' && ruanganId && (ruanganBerubah || waktuBerubah)) {
-      const cek = await checkRoomConflict(sql, ruanganId, tanggal, jamMulai, jamSelesai, ev.id)
+      // Putaran 13 (item 3+5): lock + status juga di sini (di dalam tx,
+      // pakai `t` bukan pool) supaya draft tidak digeser ke fasilitas
+      // maintenance / bersamaan dengan B11.
+      await lockFacilityAndAssertAvailable(t, ruanganId)
+      const cek = await checkRoomConflict(t, ruanganId, tanggal, jamMulai, jamSelesai, ev.id)
       if (cek.bentrok) throw roomConflictError(cek.label ?? 'Ruangan sudah dipakai pada slot waktu tersebut', cek.alternatives)
     }
 
@@ -1461,8 +1497,11 @@ async function expireOldTokens(sql: Sql | Tx, eventId: string): Promise<void> {
  * sebagai isi QR SEKALIGUS kode manual (satu validasi, §2i butir 2).
  * Dipakai route POST /:id/qr-token (pembuatan token adalah MUTASI, jadi
  * harus POST — putaran 11, RENDAH-1). Audit hanya saat token BARU dibuat.
+ * Putaran 13 (item 7): kembalikan flag `created` — route butuh tahu apakah
+ * token ini BARU dibuat (201) atau sudah ada (200). Balapan paralel: yang
+ * kalah INSERT (23505) mengambil token pemenang dan `created: false`.
  */
-export async function createQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
+export async function createQrToken(actor: Actor, eventId: string): Promise<{ token: QrTokenOut; created: boolean }> {
   assertActor(actor)
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
@@ -1481,13 +1520,13 @@ export async function createQrToken(actor: Actor, eventId: string): Promise<QrTo
     FROM qr_token_event
     WHERE event_id = ${eventId} AND status = 'aktif' AND berlaku_sampai > now()
     ORDER BY created_at DESC LIMIT 1`) as unknown as QrTokenRow[]
-  if (existing[0]) return toQrTokenOut(existing[0])
+  if (existing[0]) return { token: toQrTokenOut(existing[0]), created: false }
   return createQrTokenRow(actor, ev)
 }
 
-/** Alias lama (dipakai sebelum putaran 11): sama dengan createQrToken. */
+/** Alias lama (dipakai sebelum putaran 11): sama dengan createQrToken (tanpa flag created). */
 export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
-  return createQrToken(actor, eventId)
+  return (await createQrToken(actor, eventId)).token
 }
 
 /**
@@ -1517,7 +1556,7 @@ async function fetchActiveQrToken(eventId: string): Promise<QrTokenOut | null> {
   return rows[0] ? toQrTokenOut(rows[0]) : null
 }
 
-async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut> {
+async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<{ token: QrTokenOut; created: boolean }> {
   const sql = getSql()
   const w = tokenWindow(ev)
   // Token UNIQUE + partial-unique (event_id) WHERE status='aktif'
@@ -1539,11 +1578,11 @@ async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut>
         })
         return rows[0]
       })
-      return toQrTokenOut(created)
+      return { token: toQrTokenOut(created), created: true }
     } catch (e) {
       if ((e as { code?: string })?.code === '23505') {
         const existing = await fetchActiveQrToken(ev.id)
-        if (existing) return existing
+        if (existing) return { token: existing, created: false }
         continue
       }
       throw mapEventPgError(e)
@@ -1594,7 +1633,7 @@ export async function rotateQrToken(actor: Actor, eventId: string): Promise<QrTo
       })
     }
   })
-  return createQrTokenRow(actor, ev)
+  return (await createQrTokenRow(actor, ev)).token
 }
 
 /** Cabut token (mis. token bocor). Token `dicabut` menolak semua scan. */
@@ -2056,9 +2095,13 @@ export async function getEventRecap(actor: Actor, eventId: string): Promise<Even
  * di-prefix (tab/\r bisa menyembunyikan formula dari mata). SEMUA kolom
  * string lewat esc() (termasuk status + registered_at yang sebelumnya
  * mentah — format CSV berubah: semua kolom kini dikutip; test R11
- * disesuaikan). */
+ * disesuaikan).
+ * Putaran 13 (item 10): kelas whitespace PENUH `\s` — mencakup `\n \v \f
+ * \r` + NBSP (`\u00A0`) yang sebelumnya lolos (`[ \t\r]*` hanya spasi/
+ * tab/CR). Nilai yang diawali whitespace non-spasi tanpa karakter formula
+ * tetap di-prefix (bisa menyembunyikan formula), seperti tab/\r di putaran 12. */
 export function buildRecapCsv(recap: EventRecap): string {
-  const formulaSafe = (v: string): string => (/^[ \t\r]*[=+\-@|%]/.test(v) || /^[\t\r]/.test(v) ? `'${v}` : v)
+  const formulaSafe = (v: string): string => (/^\s*[=+\-@|%]/.test(v) || /^[\t\n\v\f\r\u00A0]/.test(v) ? `'${v}` : v)
   const esc = (v: string | null): string => `"${formulaSafe(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     'nama_peserta,status,registered_at',
@@ -2077,6 +2120,15 @@ export function buildRecapCsv(recap: EventRecap): string {
  * menghasilkan 404 yang SAMA dengan kode yang tidak valid (tidak ada
  * pembedaan "kode salah" vs "kode benar tapi dicabut"). Rate limit 60/menit
  * per IP diterapkan di route (bukan di service).
+ *
+ * RENDAH-4 (putaran 13 — JUJUR): lookup di bawah memakai hash TANPA salt,
+ * dan itu BUKAN batas keamanan selama kolom plaintext masih ada (lihat
+ * migrasi 018): siapa pun yang membaca DB sudah memegang kode aslinya,
+ * jadi salt atas ruang 31^8 tidak menambah perlindungan bagi pembaca DB.
+ * Hash di sini hanya memastikan jalur VERIFIKASI tidak lagi membandingkan
+ * plaintext (defense-in-depth); hash-only penuh (tanpa kolom plaintext)
+ * adalah pekerjaan pasca-final yang butuh perubahan kontrak tampil.
+ * Risiko residual ini DITERIMA dan dicatat — JANGAN salting teater.
  */
 export async function verifyCertificatePublic(kode: string): Promise<PublicVerification> {
   const sql = getSql()

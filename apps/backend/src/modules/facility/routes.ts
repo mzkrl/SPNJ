@@ -285,14 +285,13 @@ const MaintenanceBody = t.Object({
   alasan: t.String({ minLength: 1, maxLength: 2000 }),
 })
 
-/** B13 — pulihkan status fasilitas (putaran 12, SEDANG-3). Body sengaja
- * memakai enum status penuh supaya pesan 400 TypeBox jelas bila klien
- * mengirim nilai lain; service tetap yang menegakkan satu-satunya
- * transisi yang diizinkan ('maintenance' -> 'tersedia') — 'tersedia' di
- * body yang dikirim ke fasilitas 'tersedia'/'nonaktif' tetap 400 dari
- * service (bukan dari skema ini). */
+/** B13 — pulihkan status fasilitas (putaran 12, SEDANG-3; dipersempit
+ * putaran 13, item 9): body HANYA menerima 'tersedia' — satu-satunya
+ * transisi yang diizinkan endpoint ini ('maintenance' -> 'tersedia').
+ * Nilai lain ('maintenance'/'nonaktif') ditolak skema dengan 422;
+ * 'tersedia' ke fasilitas yang bukan 'maintenance' tetap 400 dari service. */
 const FasilitasStatusBody = t.Object({
-  status: t.Union([t.Literal('tersedia'), t.Literal('maintenance'), t.Literal('nonaktif')]),
+  status: t.Literal('tersedia'),
 })
 
 // ---------------------------------------------------------------------------
@@ -662,7 +661,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           },
           params: IdParam,
           body: FasilitasStatusBody,
-          response: { 200: DataEnvelope(Fasilitas), 429: ErrorResponse },
+          response: { 200: DataEnvelope(Fasilitas), 400: ErrorResponse, 404: ErrorResponse, 429: ErrorResponse },
         },
         async ({ user, activeRole, params, body, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.

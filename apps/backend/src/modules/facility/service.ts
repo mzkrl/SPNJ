@@ -961,6 +961,10 @@ export const facilityService: FacilityService = {
       ])
     }
     const updated = await sql.begin(async (tx) => {
+      // Putaran 13 (item 8): batasi penantian lock — FOR UPDATE peminjaman
+      // + fasilitas yang menabrak lock_timeout -> 55P03 -> 503 (mapPgError
+      // di .catch bawah), bukan gantung tanpa batas.
+      await tx`SET LOCAL lock_timeout = '2s'`
       const rows = (await tx`
         SELECT p.id, p.fasilitas_id, p.peminjam_id, p.tanggal::text AS tanggal,
                p.jam_mulai::text AS jam_mulai, p.jam_selesai::text AS jam_selesai,
@@ -991,7 +995,18 @@ export const facilityService: FacilityService = {
         // maintenance B11 (dan sebaliknya). Dengan lock fasilitas, B07 dan
         // B11 saling menunggu di baris yang sama; yang kedua melihat hasil
         // yang pertama.
-        await tx`SELECT id FROM fasilitas WHERE id = ${row.fasilitas_id} FOR UPDATE`
+        // Putaran 13 (item 4): re-cek status fasilitas DI DALAM tx, sama
+        // seperti B05 — fasilitas yang sudah tidak 'tersedia' (maintenance
+        // / nonaktif) tidak bisa disetujui -> 409.
+        const facLocked = (await tx`
+          SELECT status FROM fasilitas WHERE id = ${row.fasilitas_id} FOR UPDATE`) as Array<{ status: string }>
+        if (facLocked[0] && facLocked[0].status !== 'tersedia') {
+          throw new AppError(
+            409,
+            'CONFLICT_DETECTED',
+            `Fasilitas berstatus ${facLocked[0].status} — peminjaman tidak bisa disetujui`,
+          )
+        }
         const conflict = await findConflict(tx, row.fasilitas_id, row.tanggal, row.jam_mulai, row.jam_selesai, row.id)
         if (conflict) {
           await throwRoomConflict(tx, row.fasilitas_id, row.tanggal, row.jam_mulai, row.jam_selesai, row.id)
@@ -1038,6 +1053,11 @@ export const facilityService: FacilityService = {
         actorId: auth.userId,
       })
       return updatedRows[0] ? toPeminjamanDTO({ ...updatedRows[0], fasilitas_nama: fasilitasNama }) : null
+    }).catch((e) => {
+      // Putaran 13 (item 8): 55P03 (lock_timeout habis) -> 503 retryable
+      // + 40P01 -> 409 via mapPgError — tanpa ini keduanya jatuh ke 500
+      // generik di onError global (onError tidak memetakan kode PG).
+      throw mapPgError(e)
     })
     return updated
   },
@@ -1360,6 +1380,8 @@ export const facilityService: FacilityService = {
     }
     const sql = getSql()
     const updated = await sql.begin(async (tx) => {
+      // Putaran 13 (item 8): batasi penantian lock — sama seperti B11/B05.
+      await tx`SET LOCAL lock_timeout = '2s'`
       const rows = (await tx`
         SELECT id, kode, nama, jenis, gedung, kapasitas, deskripsi, foto_url, status
         FROM fasilitas WHERE id = ${fasilitasId} FOR UPDATE`) as Array<FasilitasRow>
@@ -1376,16 +1398,31 @@ export const facilityService: FacilityService = {
         UPDATE fasilitas SET status = 'tersedia', updated_at = ${nowIso}
         WHERE id = ${fasilitasId}
         RETURNING id, kode, nama, jenis, gedung, kapasitas, deskripsi, foto_url, status`) as Array<FasilitasRow>
+      // Putaran 13 (item 9): pulih ke 'tersedia' JUGA membatalkan slot
+      // maintenance AKTIF fasilitas ini — kalau tidak, slot maintenance
+      // tetap memblokir kalender/B05/checkRoomConflict padahal fasilitas
+      // sudah dinyatakan tersedia. Pilihan: status = 'batal' (enum
+      // maintenance_status_enum = ('aktif','batal') — konsisten dengan
+      // skema); deleted_at TIDAK dipakai (itu soft-delete baris, bukan
+      // pembatalan slot).
+      const batal = (await tx`
+        UPDATE jadwal_maintenance SET status = 'batal', updated_at = now()
+        WHERE fasilitas_id = ${fasilitasId} AND status = 'aktif' AND deleted_at IS NULL
+        RETURNING id`) as Array<{ id: string }>
       await writeAudit(asAuditTx(tx), {
         actor: auth.userId,
         role: auth.activeRole,
         action: 'FACILITY_STATUS_RESTORED',
         entity: 'fasilitas',
         entityId: fasilitasId,
-        meta: { dari: 'maintenance', ke: 'tersedia' },
+        meta: { dari: 'maintenance', ke: 'tersedia', maintenance_dibatalkan: batal.length },
         sebelum: { status: 'maintenance' },
       })
       return out[0] ? toFasilitasDTO(out[0]) : null
+    }).catch((e) => {
+      // Putaran 13 (item 8): 55P03 (lock_timeout habis) -> 503 retryable
+      // via mapPgError (onError global tidak memetakan kode PG).
+      throw mapPgError(e)
     })
     return updated
   },

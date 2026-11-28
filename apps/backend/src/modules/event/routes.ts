@@ -788,9 +788,11 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
             set.headers['retry-after'] = String(throttle.retryAfterSec)
             return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pembuatan token QR, coba lagi sebentar.'))
           }
-          const result = await eventService.createQrToken(actor, params.id)
-          set.status = 201
-          return { data: toSnakeQrToken(result) }
+          const { token, created } = await eventService.createQrToken(actor, params.id)
+          // Putaran 13 (item 7): 201 hanya bila token BARU dibuat; balapan
+          // paralel yang kalah (token pemenang sudah ada) -> 200 + token sama.
+          set.status = created ? 201 : 200
+          return { data: toSnakeQrToken(token) }
         })
       // E10c — rotate token QR (putaran 12, RENDAH-7): token aktif lama
       // langsung kedaluwarsa, token baru dibuat (201). Hanya panitia

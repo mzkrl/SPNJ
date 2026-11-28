@@ -116,8 +116,8 @@ INSERT INTO registrasi_event (id, event_id, mahasiswa_id, status) VALUES
   ('21212121-2121-4212-8212-212121212121', '20202020-2020-4202-8202-020202020202', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'terdaftar')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO qr_token_event (id, event_id, token, berlaku_dari, berlaku_sampai, status, dibuat_oleh) VALUES
-  ('23232323-2323-4232-8232-232323232323', '20202020-2020-4202-8202-020202020202', 'K7M4P9', '2026-11-28T15:30:00+07:00', '2026-11-28T18:00:00+07:00', 'aktif', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+INSERT INTO qr_token_event (id, event_id, token, token_hash, berlaku_dari, berlaku_sampai, status, dibuat_oleh) VALUES
+  ('23232323-2323-4232-8232-232323232323', '20202020-2020-4202-8202-020202020202', 'K7M4P9', 'ec3171701a64393c4be1fed4f9313742e7a06ef4baf0c090c21a5a8a7d21ba9d', '2026-11-28T15:30:00+07:00', '2026-11-28T18:00:00+07:00', 'aktif', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
 ON CONFLICT DO NOTHING;
 
 -- 1 laporan contoh (AC Lab TI 1 mati) + 1 update status.

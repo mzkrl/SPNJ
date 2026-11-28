@@ -100,6 +100,16 @@ export type WriteScope =
   | 'karya-kurasi'
   | 'surat-putuskan'
   | 'fasilitas-status'
+  // Putaran 13: sisa handler tulis tanpa throttle — D11 ubah tugas proker,
+  // D13 keputusan proposal, notifikasi (tandai baca), logout + switch-role.
+  // Logout TIDAK punya user ter-resolve (token cookie belum di-resolve di
+  // titik itu) -> kunci per-IP; switch-role punya session -> per-user.
+  | 'proker-tugas-ubah'
+  | 'proker-proposal-keputusan'
+  | 'notifikasi-read'
+  | 'notifikasi-read-all'
+  | 'auth-logout'
+  | 'auth-switch-role'
 
 /** Batas tulis per user per scope per menit (lihat komentar desain di atas). */
 export const WRITE_THROTTLE_LIMIT_PER_MINUTE = 100

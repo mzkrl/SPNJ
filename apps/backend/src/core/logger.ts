@@ -359,8 +359,19 @@ export function checkClientErrorRateLimit(ip: string, nowMs: number = Date.now()
   }
   hits.push(nowMs)
   if (clientErrorHits.size >= MAX_TRACKED_IPS && !clientErrorHits.has(ip)) {
-    const oldest = clientErrorHits.keys().next().value as string | undefined
-    if (oldest) clientErrorHits.delete(oldest)
+    // Putaran 13 (item 11): evict HANYA entri yang sudah kedaluwarsa
+    // (hit terakhir < cutoff — semua hit-nya di luar jendela) — pola
+    // rate-window.ts (putaran 11, SEDANG-3). Evict-oldest lama menghapus
+    // counter IP yang sedang di-limit, sehingga penyerang bisa lolos dari
+    // limiter hanya dengan membanjiri IP-IP baru. Bila TIDAK ADA entri
+    // kedaluwarsa dan Map sudah penuh, TOLAK (false) daripada menghapus
+    // counter aktif — laporan client-error baru ditolak sampai ada slot.
+    for (const [k, v] of clientErrorHits) {
+      if (v.length === 0 || v[v.length - 1]! < cutoff) clientErrorHits.delete(k)
+    }
+  }
+  if (clientErrorHits.size >= MAX_TRACKED_IPS && !clientErrorHits.has(ip)) {
+    return false
   }
   clientErrorHits.set(ip, hits)
   return true

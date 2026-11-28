@@ -38,7 +38,8 @@ import {
   NotificationRow,
   PagedEnvelope,
 } from '../lib/response-schemas'
-import { notFoundResponse } from '../lib/error-responses'
+import { notFoundResponse, rateLimitedResponseBody } from '../lib/error-responses'
+import { takeWriteSlot } from '../lib/write-throttle'
 
 /** Bentuk transaksi pemanggil — sama seperti `Tx` di core/audit.ts. */
 export type Tx = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>
@@ -788,9 +789,15 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
     {
       detail: { tags: ['Notifikasi'], summary: 'C10 — Tandai satu notifikasi sudah dibaca' },
       params: t.Object({ id: t.String() }),
-      response: { 200: DataEnvelope(NotificationRow), 404: ErrorResponse },
+      response: { 429: ErrorResponse, 200: DataEnvelope(NotificationRow), 404: ErrorResponse },
     },
-    async ({ params, user, status, request }) => {
+    async ({ params, user, set, status, request }) => {
+      // Throttle tulis per-user (putaran 13): maks 100/menit/user — selebihnya 429.
+      const throttle = takeWriteSlot(user.id, 'notifikasi-read')
+      if (!throttle.allowed) {
+        set.headers['retry-after'] = String(throttle.retryAfterSec)
+        return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penandaan notifikasi dibaca, coba lagi sebentar.'))
+      }
       if (!UUID_RE.test(params.id)) return status(404, notFoundResponse(request, 'Notifikasi'))
       const sql = getSql()
       const rows = (await sql`
@@ -804,7 +811,13 @@ export const notificationsPlugin = new Elysia({ name: 'notifications' })
     },
   )
   // C11 (OpenAPI) — tandai SEMUA notifikasi saya sudah dibaca.
-  .post('/api/v1/notifications/read-all', { detail: { tags: ['Notifikasi'], summary: 'C11 — Tandai semua notifikasi sudah dibaca' }, response: { 200: DataEnvelope(t.Object({ updated: t.Integer() })) } }, async ({ user }) => {
+  .post('/api/v1/notifications/read-all', { detail: { tags: ['Notifikasi'], summary: 'C11 — Tandai semua notifikasi sudah dibaca' }, response: { 429: ErrorResponse, 200: DataEnvelope(t.Object({ updated: t.Integer() })) } }, async ({ user, set, status, request }) => {
+    // Throttle tulis per-user (putaran 13): maks 100/menit/user — selebihnya 429.
+    const throttle = takeWriteSlot(user.id, 'notifikasi-read-all')
+    if (!throttle.allowed) {
+      set.headers['retry-after'] = String(throttle.retryAfterSec)
+      return status(429, rateLimitedResponseBody(request, 'Terlalu banyak penandaan semua notifikasi dibaca, coba lagi sebentar.'))
+    }
     const sql = getSql()
     const rows = (await sql`
       UPDATE notifikasi SET sudah_dibaca = TRUE, dibaca_at = now(), updated_at = now()

@@ -358,10 +358,12 @@ export function isInternalObjectKey(value: string): boolean {
  * URL string (`foto_url`/`lampiran_url`) ATAU tidak ada. Keduanya diisi
  * bersamaan → 400. URL string WAJIB object key MinIO internal (SEDANG-2) —
 
- * (b) key WAJIB diawali prefix 'laporan/' (jalur upload `uploadFoto` hanya
- *     pernah menghasilkan `laporan/...` / `laporan-updates/...` — key
- *     `dokumen/...`, `sertifikat/...`, atau prefix lain BUKAN lampiran
- *     laporan dan ditolak 400), dan
+ * (b) key WAJIB diawali prefix 'laporan/' ATAU 'laporan-updates/'
+ *     (jalur upload `uploadFoto` hanya pernah menghasilkan keduanya —
+ *     putaran 13: cek lama hanya `startsWith('laporan/')` sehingga
+ *     `laporan-updates/<uuid>.jpg` yang SAH ditolak 400 — 'laporan-updates/'
+ *     tidak diawali 'laporan/'. Key `dokumen/...`, `sertifikat/...`, atau
+ *     prefix lain BUKAN lampiran laporan dan ditolak 400), dan
  * (c) objeknya WAJIB ADA di MinIO (head/stat — key karangan yang tidak ada
  *     objeknya ditolak 400, bukan tersimpan lalu 404 saat diunduh).
  * SISA RISIKO (dicatat, bukan disembunyikan): kepemilikan tidak bisa dicek
@@ -391,8 +393,8 @@ async function resolveAttachment(
   if (urlField && !isInternalObjectKey(urlField)) {
     throw badInput('foto_url/lampiran_url harus object key MinIO internal (mis. laporan/<uuid>.jpg), bukan URL eksternal')
   }
-  if (urlField && !urlField.startsWith('laporan/')) {
-    throw badInput('foto_url/lampiran_url harus diawali prefix laporan/ (mis. laporan/<uuid>.jpg)')
+  if (urlField && !urlField.startsWith('laporan/') && !urlField.startsWith('laporan-updates/')) {
+    throw badInput('foto_url/lampiran_url harus diawali prefix laporan/ atau laporan-updates/ (mis. laporan/<uuid>.jpg)')
   }
   if (urlField && !(await objectExists(urlField))) {
     throw badInput('foto_url/lampiran_url menunjuk objek yang tidak ada di penyimpanan')

@@ -15,7 +15,9 @@
 //   di kedua sisi; berurutan + konkuren -> hanya satu lolos, lain 409.
 //   updateEvent vs maintenance: event digeser ke slot maintenance -> 409.
 // - SEDANG-3: PATCH /fasilitas/:id/status — maintenance -> tersedia ->
-//   bisa dipinjam lagi; mahasiswa -> 403; tersedia -> nonaktif -> 400.
+//   bisa dipinjam lagi; mahasiswa -> 403; body nonaktif -> 400 VALIDATION_ERROR
+//   (putaran 13: FasilitasStatusBody dipersempit ke 'tersedia'; ValidationError
+//   skema dipetakan kanonik ke 400, app.ts:368-375).
 // - RENDAH-4: deleted_at IS NULL di findAlternatives/getAvailability/
 //   core/calendar — maintenance soft-delete tidak memblokir (unit via B05:
 //   maintenance dihapus -> slot bisa dipinjam).
@@ -571,7 +573,7 @@ describe('R12 SEDANG-3 — PATCH /fasilitas/:id/status pulihkan maintenance', ()
     expect(lagi.status).toBe(201)
   })
 
-  test.skipIf(skipDb)('mahasiswa -> 403; transisi tersedia -> nonaktif -> 400; fasilitas hilang -> 404', async () => {
+  test.skipIf(skipDb)('mahasiswa -> 403; body nonaktif -> 400 (putaran 13: body hanya tersedia); fasilitas hilang -> 404', async () => {
     const sql = getSql()
     await sql`UPDATE fasilitas SET status = 'maintenance' WHERE id = ${FAC_ID}`
     const mhs = await call('PATCH', `/api/v1/fasilitas/${FAC_ID}/status`, { cookie: mhsCookie, body: { status: 'tersedia' } })
@@ -579,6 +581,9 @@ describe('R12 SEDANG-3 — PATCH /fasilitas/:id/status pulihkan maintenance', ()
     const pulih = await call('PATCH', `/api/v1/fasilitas/${FAC_ID}/status`, { cookie: pengelolaCookie, body: { status: 'tersedia' } })
     expect(pulih.status).toBe(200)
     const nonaktif = await call('PATCH', `/api/v1/fasilitas/${FAC_ID}/status`, { cookie: pengelolaCookie, body: { status: 'nonaktif' } })
+    // Putaran 13 (item 9): FasilitasStatusBody dipersempit ke 'tersedia' —
+    // 'nonaktif' kini ditolak validasi skema: 400 VALIDATION_ERROR (kanonik,
+    // bukan 422; bukan 400 dari service).
     expect(nonaktif.status).toBe(400)
     const hilang = await call('PATCH', `/api/v1/fasilitas/${crypto.randomUUID()}/status`, { cookie: pengelolaCookie, body: { status: 'tersedia' } })
     expect(hilang.status).toBe(404)

@@ -34,6 +34,16 @@
 --   untuk jalur VERIFIKASI (tidak ada lagi SELECT ... WHERE token = <input>
 --   / kode_verifikasi = <input>), bukan penghapusan total rahasia dari DB.
 --
+-- RENDAH-4 (putaran 13 — JUJUR, bukan janji): hash di atas TIDAK diberi
+-- salt — dan itu SENGAJA, bukan kelalaian. Selama kolom plaintext masih
+-- dipertahankan untuk kontrak tampil (GET token/kode), salt tidak menambah
+-- perlindungan bagi pembaca DB: penyerang yang membaca DB sudah memegang
+-- plaintext-nya langsung, jadi salt atas hash 31^6/31^8 bukan batas
+-- keamanan. Menambah salt sekarang hanya teater keamanan. Hash penuh
+-- (tanpa plaintext sama sekali) adalah pekerjaan pasca-final yang butuh
+-- perubahan kontrak tampil (mis. token hanya dikembalikan sekali saat POST
+-- create). Risiko residual ini DITERIMA dan dicatat di laporan putaran 13.
+--
 -- PRA-SYARAT DATA: tidak ada — backfill menghitung hash untuk semua baris
 -- yang ada; baris baru wajib mengisi hash di service (bukan CHECK DB,
 -- supaya seed/test lama yang INSERT langsung tetap jalan — fallback
