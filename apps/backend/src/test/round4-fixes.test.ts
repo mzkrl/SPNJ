@@ -12,6 +12,12 @@
 // sini — login sukses merotasi sesi (hapus sesi lama user) dan akan merusak
 // cookie harness file test lain yang jalan paralel. Login normal 200 dites
 // lewat plugin auth standalone + fake store (pola core/auth/auth.test.ts).
+// CATATAN (putaran 25, flake): SEMUA run tes — termasuk subset dan `bun test`
+// langsung — HARUS lewat `bash scripts/test-with-fixtures.sh`, yang memegang
+// flock mutual-exclusion. Run langsung tanpa flock bisa TRUNCATE DB test di
+// tengah run lain (insiden putaran 16: 260 fail 401 palsu) atau membuat cek
+// /ready 400 ms timeout di bawah kontensi. Bila tes ini flake lagi, tangkap
+// asersi lengkapnya (jangan hanya tail) sebelum mengubah apa pun.
 
 import { describe, expect, test } from 'bun:test'
 import { Elysia } from 'elysia'
@@ -392,10 +398,24 @@ describe('round4 — rate limit login per-IP (full app, isolasi route)', () => {
     expect(statuses.slice(10)).toEqual([429, 429])
 
     // Route lain, IP yang sama -> tidak 429.
-    const ready = await app.handle(
-      new Request('http://localhost/api/v1/health/ready', { headers: { 'x-real-ip': burstIp } }),
-    )
-    expect(ready.status).toBe(200)
+    // /ready memakai timeout cek DB 400 ms di sisi server (core/health.ts
+    // CHECK_TIMEOUT_MS) — di VM berbagi 1,5 CPU yang sedang menjalankan
+    // build/test paralel, satu probe bisa transient 503 padahal DB sehat
+    // (flake putaran 25: tes ini gagal 1 dari 3 run harness, hijau di
+    // 2 re-run langsung tanpa perubahan kode). Readiness memang transient:
+    // retry terbatas membedakan "lambat sesaat" dari "benar-benar down"
+    // tanpa mengubah perilaku produk. Limiter /ready 60/menit/IP — 5 probe
+    // dari IP test ini jauh di bawah batas.
+    let readyStatus = 0
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const ready = await app.handle(
+        new Request('http://localhost/api/v1/health/ready', { headers: { 'x-real-ip': burstIp } }),
+      )
+      readyStatus = ready.status
+      if (readyStatus === 200) break
+      await Bun.sleep(200)
+    }
+    expect(readyStatus).toBe(200)
     const me = await app.handle(
       new Request('http://localhost/api/v1/auth/me', { headers: { 'x-real-ip': burstIp } }),
     )
