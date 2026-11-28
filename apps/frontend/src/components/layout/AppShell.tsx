@@ -9,7 +9,7 @@
 //   Perpustakaan, Academia, Repository, E-Learning, Surat Keterangan,
 //   Beasiswa, Dokumen, Direktori Layanan), pemilih peran aktif di
 //   bawah (UC-05 — ganti peran = ganti menu + scope query).
-// - Header: judul halaman + lonceng notifikasi + avatar + nama + peran aktif.
+// - Header: judul halaman + lonceng notifikasi + avatar (tautan ke Profil).
 // - Menu yang tidak boleh dibuka peran aktif DISEMBUNYIKAN (design-system
 //   §3.0) — daftar `roles` per item di bawah; layar penolakan akses ada di
 //   /forbidden (CORE-06). Bila matriks RBAC per layar berubah, ubah di sini.
@@ -22,6 +22,7 @@ import {
   Award,
   Bell,
   BookOpen,
+  Braces,
   Building2,
   CalendarDays,
   FileText,
@@ -40,7 +41,7 @@ import {
   X,
 } from 'lucide-react'
 import { ROLE_LABELS, useAuth } from '@/lib/auth'
-import { ApiError } from '@/api/client'
+import { ApiError, API_URL } from '@/api/client'
 import type { Role } from '@superpnj/shared'
 import { ROUTES } from '@/lib/routes'
 
@@ -52,6 +53,8 @@ interface NavItem {
   roles?: Role[]
   /** Tampil di bottom nav HP (maks. 5 item). */
   bottomNav?: boolean
+  /** Tautan eksternal (dibuka di tab baru, bukan route internal). */
+  external?: boolean
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -81,6 +84,16 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.beasiswa, label: 'Beasiswa', icon: <Award aria-hidden /> },
   { to: ROUTES.dokumen, label: 'Dokumen', icon: <FileText aria-hidden /> },
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
+  // Profil — di sidebar desktop (di HP sudah ada di bottom nav).
+  { to: ROUTES.profile, label: 'Profil', icon: <User aria-hidden /> },
+  // Dokumentasi API — tautan eksternal ke spesifikasi OpenAPI live
+  // (bukan route internal): dibuka di tab baru.
+  {
+    to: `${API_URL}/openapi/json`,
+    label: 'Dokumentasi API',
+    icon: <Braces aria-hidden />,
+    external: true,
+  },
 ]
 
 const BOTTOM_PROFILE: NavItem = {
@@ -204,20 +217,33 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <ul className="space-y-1">
           {items.map((item) => (
             <li key={item.to}>
-              <NavLink
-                to={item.to}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium transition-colors duration-150 ${
-                    isActive
-                      ? 'bg-primary-50 text-primary-700'
-                      : 'text-slate-700 hover:bg-slate-100'
-                  }`
-                }
-              >
-                {item.icon}
-                {item.label}
-              </NavLink>
+              {item.external ? (
+                <a
+                  href={item.to}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={onNavigate}
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-100"
+                >
+                  {item.icon}
+                  {item.label}
+                </a>
+              ) : (
+                <NavLink
+                  to={item.to}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium transition-colors duration-150 ${
+                      isActive
+                        ? 'bg-primary-50 text-primary-700'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`
+                  }
+                >
+                  {item.icon}
+                  {item.label}
+                </NavLink>
+              )}
             </li>
           ))}
         </ul>
@@ -226,16 +252,23 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <RoleSwitcher />
         {me ? (
           <div className="flex items-center gap-3">
-            <span
-              aria-hidden
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 text-base font-semibold text-primary-700"
+            <NavLink
+              to={ROUTES.profile}
+              onClick={onNavigate}
+              aria-label="Profil"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus:outline-2 focus:outline-primary-700"
             >
-              {me.nama.charAt(0).toUpperCase()}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-base font-medium text-slate-900">{me.nama}</p>
-              <p className="truncate text-sm text-slate-500">{me.email}</p>
-            </div>
+              <span
+                aria-hidden
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 text-base font-semibold text-primary-700"
+              >
+                {me.nama.charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-base font-medium text-slate-900">{me.nama}</p>
+                <p className="truncate text-sm text-slate-500">{me.email}</p>
+              </div>
+            </NavLink>
             <button
               type="button"
               onClick={async () => {
@@ -340,13 +373,14 @@ export default function AppShell() {
           <h1 className="flex-1 truncate text-xl font-bold">{pageTitle(location.pathname)}</h1>
           <NotificationBell />
           {me ? (
-            <span
-              aria-hidden
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 text-base font-semibold text-primary-700"
+            <NavLink
+              to={ROUTES.profile}
+              aria-label="Profil"
               title={`${me.nama} — ${ROLE_LABELS[me.role_aktif]}`}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 text-base font-semibold text-primary-700 hover:bg-primary-200 focus:outline-2 focus:outline-primary-700"
             >
               {me.nama.charAt(0).toUpperCase()}
-            </span>
+            </NavLink>
           ) : null}
         </header>
 
