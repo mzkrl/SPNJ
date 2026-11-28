@@ -1,0 +1,50 @@
+// SuperPNJ — lib/write-throttle.ts — throttle tulis per-user (putaran 10,
+// Fase 2, temuan security #2).
+//
+// MASALAH: tidak ada rate limit tulis untuk user terautentikasi — satu user
+// bisa membanjiri POST /laporan, pengajuan surat, pengajuan beasiswa, dan
+// registrasi event (spam create; tiap create menulis DB + audit +
+// notifikasi, jadi banjir tulis lebih mahal dari banjir baca).
+//
+// DESAIN (dipilih yang paling sederhana + konsisten dengan pola repo):
+// - Satu store jendela in-memory bersama (lib/rate-window.ts
+//   `createRateWindow` — pola yang sama dengan limiter publik event
+//   60/menit/IP dan presensi 30/menit/pengguna). Kunci = scope:userId, jadi
+//   user lain tidak terdampak dan scope lain tidak ikut terhitung.
+// - Batas: 100/menit per user per scope. Angka ini DIPILIH, bukan 60:
+//   suite kontrak sendiri membuat ~68 laporan sebagai SATU user dalam
+//   <1 menit (complaint.test.ts) — batas 60 akan mematahkan test kontrak
+//   yang sah, dan 100 tetap jauh di atas pemakaian manusia normal
+//   (beberapa create/menit) sambil memotong banjir script (ratusan/menit).
+//   Limiter publik baca (/health/ready, daftar event publik) tetap 60.
+// - Batasan yang sama dengan limiter in-memory lain di repo (lihat
+//   lib/rate-limit.ts): store hilang saat restart dan per proses —
+//   penghitung tabel (seperti rate-limit pembuatan API key) lebih kuat,
+//   tapi empat jalur tulis ini tidak punya tabel hitungannya sendiri dan
+//   jendela in-memory sudah cukup sebagai penahan banjir H-1.
+// - Route memanggil `takeWriteSlot` di AWAL handler (setelah auth +
+//   guard peran, sebelum service) dan mengembalikan 429 + header
+//   Retry-After bila tidak diizinkan — pola yang sama dengan presensi
+//   (event/routes.ts `beforeHandle`).
+
+import { createRateWindow } from './rate-window'
+
+/** Scope tulis yang di-throttle — satu kunci jendela per scope. */
+export type WriteScope = 'laporan' | 'surat' | 'beasiswa' | 'registrasi-event'
+
+/** Batas tulis per user per scope per menit (lihat komentar desain di atas). */
+export const WRITE_THROTTLE_LIMIT_PER_MINUTE = 100
+const WRITE_THROTTLE_WINDOW_MS = 60_000
+
+const { takeFromWindow, rateWindowEntryCount } = createRateWindow()
+
+/** Ambil 1 slot tulis untuk user + scope ini. */
+export function takeWriteSlot(
+  userId: string,
+  scope: WriteScope,
+): { allowed: boolean; retryAfterSec: number } {
+  return takeFromWindow(`${scope}:${userId}`, WRITE_THROTTLE_LIMIT_PER_MINUTE, WRITE_THROTTLE_WINDOW_MS)
+}
+
+/** Jumlah entri jendela saat ini — hanya untuk test. */
+export { rateWindowEntryCount as writeThrottleEntryCount }

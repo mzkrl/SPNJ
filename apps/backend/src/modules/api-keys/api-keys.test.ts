@@ -767,3 +767,56 @@ describe('Bearer spnj_… di endpoint lain (butuh wiring koordinator)', () => {
     },
   )
 })
+
+// ---------------------------------------------------------------------------
+// Putaran 10 — expires_at opsional (temuan security #3).
+// Kuota: MHS2 dipakai (headroom 10/jam masih cukup — lihat header file);
+// key yang dibuat di sini masuk keyIds supaya afterAll menghapusnya.
+// ---------------------------------------------------------------------------
+describe('POST /api/v1/api-keys — expires_at opsional (putaran 10)', () => {
+  async function buatKunciExpiring(cookie: string, expiresAt: unknown) {
+    return reqLocal('/api/v1/api-keys', bodyInit('POST', { nama: 'Kunci Expiring Uji', expires_at: expiresAt }, cookie))
+  }
+
+  test.skipIf(skipLocalDb)('expires_at masa depan (30 hari) -> 201 + expires_at terisi', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const future = new Date(Date.now() + 30 * 24 * 3600_000).toISOString()
+    const { status, body } = await buatKunciExpiring(mhs2, future)
+    expect(status).toBe(201)
+    const created = dataOf(body)
+    expect(typeof created.id).toBe('string')
+    expect(typeof created.key).toBe('string')
+    expect(created.expires_at).toBeTruthy()
+    expect(Math.abs(new Date(String(created.expires_at)).getTime() - new Date(future).getTime())).toBeLessThan(5000)
+    keyIds.push(String(created.id))
+  })
+
+  test.skipIf(skipLocalDb)('tanpa expires_at -> 201 + expires_at null (tidak pernah kedaluwarsa)', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const created = await buatKunciOk(mhs2, 'Kunci Tanpa Expiry Uji')
+    expect(created.expires_at).toBeNull()
+  })
+
+  test.skipIf(skipLocalDb)('expires_at masa lalu -> 400 VALIDATION_ERROR (tanpa membuat key)', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const past = new Date(Date.now() - 3600_000).toISOString()
+    const { status, body } = await buatKunciExpiring(mhs2, past)
+    expect(status).toBe(400)
+    expect((body as { error?: { code?: string } })?.error?.code).toBe('VALIDATION_ERROR')
+  })
+
+  test.skipIf(skipLocalDb)('expires_at > 1 tahun -> 400 VALIDATION_ERROR (tanpa membuat key)', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const tooFar = new Date(Date.now() + 400 * 24 * 3600_000).toISOString()
+    const { status, body } = await buatKunciExpiring(mhs2, tooFar)
+    expect(status).toBe(400)
+    expect((body as { error?: { code?: string } })?.error?.code).toBe('VALIDATION_ERROR')
+  })
+
+  test.skipIf(skipLocalDb)('expires_at bukan tanggal -> 400 VALIDATION_ERROR', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const { status, body } = await buatKunciExpiring(mhs2, 'bukan-tanggal')
+    expect(status).toBe(400)
+    expect((body as { error?: { code?: string } })?.error?.code).toBe('VALIDATION_ERROR')
+  })
+})

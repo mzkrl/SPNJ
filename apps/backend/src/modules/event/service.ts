@@ -212,8 +212,10 @@ export interface EventRecap {
 const WIB = '+07:00'
 /** Toleransi presensi: 30 menit sebelum jam mulai s.d. 30 menit sesudah jam selesai. */
 export const ATTENDANCE_TOLERANCE_MINUTES = 30
-/** Grace period token lama saat QR di-rotate: 30 detik (panduan §2i butir 7). */
-export const QR_GRACE_SECONDS = 30
+// QR_GRACE_SECONDS DIHAPUS putaran 10 (LOW-4): grace 30 detik token lama
+// saat rotate tidak kompatibel dengan partial-unique (event_id) WHERE
+// status='aktif' (migrasi 017) — rotate kini mengedaluarsakan token lama
+// langsung (lihat rotateQrToken).
 /** Jendela pencarian slot alternatif: 07.00–21.00 WIB, langkah 30 menit. */
 const ALT_DAY_START = '07:00:00'
 const ALT_DAY_END = '21:00:00'
@@ -509,23 +511,38 @@ export interface RoomConflictCheck {
  * bila sumbernya jadwal/peminjaman, label generik — membaca tabel modul lain
  * langsung dilarang L1, jadi label spesifiknya tidak bisa diambil di sini).
  * PENENTU tetap EXCLUDE constraint saat INSERT reservasi (23P01 -> 409).
+ *
+ * `db` boleh pool (`Sql`, pre-check) atau transaksi (`Tx`, re-check di
+ * dalam tx — WAJIB di jalur geser, lihat updateEvent). `excludeEventId`:
+ * kecualikan reservasi milik event itu sendiri (pola facility B07
+ * excludePeminjamanId) — tanpa ini, geser event publikasi ke slot yang
+ * tumpang tindih slot lamanya selalu 409 karena di READ COMMITTED
+ * reservasi sendiri masih terbaca 'disetujui' meski sudah dibatalkan di
+ * tx yang sama (MEDIUM-1 putaran 10).
  */
 async function checkRoomConflict(
-  sql: Sql,
+  db: Sql | Tx,
   ruanganId: string,
   tanggal: string,
   jamMulai: string,
   jamSelesai: string,
+  excludeEventId?: string | null,
 ): Promise<RoomConflictCheck> {
   const startAt = eventDateTime(tanggal, jamMulai)
   const endAt = eventDateTime(tanggal, jamSelesai)
-  const rows = (await sql`
+  // Pool (`Sql`) maupun transaksi (`Tx`) dipakai lewat bentuk template-tag
+  // minimal yang sama — cast sekali di sini supaya union tidak perlu
+  // dicocokkan TS sebagai callable.
+  const q = db as Tx
+  const rows = (await q`
     SELECT r.event_id, r.peminjaman_id, r.class_session_id, e.judul AS judul_event
     FROM room_reservations r
     LEFT JOIN event e ON e.id = r.event_id
     WHERE r.room_id = ${ruanganId}
       AND r.status IN ('menunggu', 'disetujui')
       AND tstzrange(r.start_at, r.end_at, '[)') && tstzrange(${startAt.toISOString()}, ${endAt.toISOString()}, '[)')
+      AND (${excludeEventId ?? null}::uuid IS NULL
+           OR r.event_id IS DISTINCT FROM ${excludeEventId ?? null}::uuid)
     LIMIT 1`) as unknown as Array<{
     event_id: string | null
     peminjaman_id: string | null
@@ -541,27 +558,31 @@ async function checkRoomConflict(
       : r.peminjaman_id
         ? 'Bentrok dengan peminjaman ruangan pada slot tersebut'
         : 'Ruangan sudah dipakai pada slot waktu tersebut'
-  const alternatives = await findFreeSlots(sql, ruanganId, tanggal, jamMulai, jamSelesai)
+  const alternatives = await findFreeSlots(db, ruanganId, tanggal, jamMulai, jamSelesai, excludeEventId)
   return { bentrok: true, label, alternatives }
 }
 
 /** Cari s.d. 3 slot kosong terdekat di hari yang sama (durasi sama, langkah 30 mnt). */
 async function findFreeSlots(
-  sql: Sql,
+  sql: Sql | Tx,
   ruanganId: string,
   tanggal: string,
   jamMulai: string,
   jamSelesai: string,
+  excludeEventId?: string | null,
 ): Promise<ConflictAlternative[]> {
   const durasiMs = eventDateTime(tanggal, jamSelesai).getTime() - eventDateTime(tanggal, jamMulai).getTime()
   if (durasiMs <= 0) return []
   const dayStart = eventDateTime(tanggal, ALT_DAY_START)
   const dayEnd = eventDateTime(tanggal, ALT_DAY_END)
-  const busy = (await sql`
+  const q = sql as Tx
+  const busy = (await q`
     SELECT start_at, end_at FROM room_reservations
     WHERE room_id = ${ruanganId}
       AND status IN ('menunggu', 'disetujui')
       AND tstzrange(start_at, end_at, '[)') && tstzrange(${dayStart.toISOString()}, ${dayEnd.toISOString()}, '[)')
+      AND (${excludeEventId ?? null}::uuid IS NULL
+           OR event_id IS DISTINCT FROM ${excludeEventId ?? null}::uuid)
     ORDER BY start_at`) as unknown as Array<{ start_at: string | Date; end_at: string | Date }>
   const intervals = busy.map((b) => ({
     s: new Date(b.start_at).getTime(),
@@ -920,17 +941,23 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
     const waktuBerubah = tanggal !== ev.tanggal || jamMulai !== ev.jam_mulai || jamSelesai !== ev.jam_selesai
 
     // --- Ruangan/jam berubah pada event publikasi: geser reservasi dalam tx ---
+    // MEDIUM-1 (putaran 10): cek BENTROK PAKAI TX (`t`) + kecualikan event
+    // sendiri (`ev.id`). Pola lama memakai pool (`sql`) TANPA pengecualian:
+    // cancelRoomReservation di atas baru terlihat setelah commit di READ
+    // COMMITTED, jadi reservasi sendiri masih terbaca 'disetujui' dan geser
+    // ke slot yang tumpang tindih slot lama selalu 409. EXCLUDE saat INSERT
+    // tetap penentu (23P01 -> 409) bila slot baru benar-benar dipakai orang.
     if (ev.status === 'publikasi' && (ruanganBerubah || waktuBerubah)) {
       await cancelRoomReservation(t, ev.id)
       if (ruanganId) {
-        const cek = await checkRoomConflict(sql, ruanganId, tanggal, jamMulai, jamSelesai)
+        const cek = await checkRoomConflict(t, ruanganId, tanggal, jamMulai, jamSelesai, ev.id)
         if (cek.bentrok) throw roomConflictError(cek.label ?? 'Ruangan sudah dipakai pada slot waktu tersebut', cek.alternatives)
         await insertRoomReservation(t, { ruanganId, tanggal, jamMulai, jamSelesai, eventId: ev.id })
       }
     }
     // Draft yang memakai ruangan: hanya pre-check (tetap tidak memblokir).
     if (ev.status === 'draft' && ruanganId && (ruanganBerubah || waktuBerubah)) {
-      const cek = await checkRoomConflict(sql, ruanganId, tanggal, jamMulai, jamSelesai)
+      const cek = await checkRoomConflict(sql, ruanganId, tanggal, jamMulai, jamSelesai, ev.id)
       if (cek.bentrok) throw roomConflictError(cek.label ?? 'Ruangan sudah dipakai pada slot waktu tersebut', cek.alternatives)
     }
 
@@ -961,7 +988,14 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
         registrantUserIds: [...new Set(pendaftar.map((p) => p.user_id))],
       })
     }
-    if (statusBaru === 'selesai') jadiSelesai = true
+    if (statusBaru === 'selesai') {
+      // MEDIUM-2 varian Event (putaran 10): event selesai JUGA membebaskan
+      // reservasi ruangannya (dulu hanya 'dibatalkan' yang membebaskan) —
+      // kalau tidak, slot event yang sudah selesai tetap dihitung EXCLUDE
+      // dan tidak bisa dipakai event/peminjaman lain di hari yang sama.
+      await cancelRoomReservation(t, ev.id)
+      jadiSelesai = true
+    }
     return baru
   })
   emitDomainEvents(pendingEvents)
@@ -1067,6 +1101,14 @@ export async function registerForEvent(
     try {
       return await sql.begin(async (tx) => {
         const t = asTx(tx)
+        // LOW-3 (putaran 10): batasi penantian lock di tx ini — SET LOCAL
+        // hanya berlaku di tx ini. Bila ada Idempotency-Key, klaim sudah
+        // memasang lock_timeout 2 detik dan TIDAK me-resetnya lagi (lihat
+        // core/idempotency.ts); tanpa key, pasang di sini supaya FOR UPDATE
+        // pada baris event di bawah tidak menunggu tanpa batas bila pemegang
+        // lock stall — 55P03 yang dihasilkan dipetakan ke 503 retryable
+        // (mapPgError), bukan 500.
+        await tx`SET LOCAL lock_timeout = '2s'`
         if (idempotencyKey) {
           const claimed = await idempotencyClaimTx(tx, 'event-register', actor.userId, eventId, idempotencyKey)
           if (!claimed) throw IDEMPOTENCY_CONFLICT
@@ -1166,7 +1208,11 @@ export async function registerForEvent(
         if (replay) return replay
         continue // pemenang rollback — klaim ulang
       }
-      throw e
+      // LOW-3 (putaran 10): error Postgres mentah (mis. 55P03 dari FOR UPDATE
+      // yang menabrak lock_timeout) dipetakan di sini — tanpa ini onError
+      // global meneruskannya sebagai 500. mapPgError meneruskan AppError
+      // dan error non-PG apa adanya; 55P03 -> 503 UPSTREAM_UNAVAILABLE.
+      throw mapPgError(e)
     }
   }
   // 3x kalah klaim tanpa replay: pemenang tidak kunjung commit/rollback —
@@ -1407,10 +1453,24 @@ export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise
   return createQrTokenRow(actor, ev)
 }
 
+async function fetchActiveQrToken(eventId: string): Promise<QrTokenOut | null> {
+  const sql = getSql()
+  const rows = (await sql`
+    SELECT id, event_id, token, berlaku_dari, berlaku_sampai, status
+    FROM qr_token_event
+    WHERE event_id = ${eventId} AND status = 'aktif' AND berlaku_sampai > now()
+    ORDER BY created_at DESC LIMIT 1`) as unknown as QrTokenRow[]
+  return rows[0] ? toQrTokenOut(rows[0]) : null
+}
+
 async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut> {
   const sql = getSql()
   const w = tokenWindow(ev)
-  // Token UNIQUE — bentrok acak (sangat kecil) diulang maks. 5 kali.
+  // Token UNIQUE + partial-unique (event_id) WHERE status='aktif'
+  // (migrasi 017) — bentrok diulang maks. 5 kali. Dua penyebab 23505:
+  // (a) bentrok token acak (sangat kecil) -> coba token baru; (b) balapan
+  // getOrCreate paralel: pemenang sudah INSERT token aktif -> ambil token
+  // aktif itu (retry ambil token aktif) dan kembalikan, JANGAN buat kedua.
   for (let attempt = 0; attempt < 5; attempt++) {
     const token = generateQrToken()
     try {
@@ -1427,7 +1487,11 @@ async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut>
       })
       return toQrTokenOut(created)
     } catch (e) {
-      if ((e as { code?: string })?.code === '23505') continue
+      if ((e as { code?: string })?.code === '23505') {
+        const existing = await fetchActiveQrToken(ev.id)
+        if (existing) return existing
+        continue
+      }
       throw mapEventPgError(e)
     }
   }
@@ -1435,9 +1499,19 @@ async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut>
 }
 
 /**
- * Rotate token: token aktif lama diberi grace period 30 detik (tetap bisa
- * dipakai sebentar bila QR sedang berputar — panduan §2i butir 7),
- * lalu token baru dibuat. Dipakai saat token diduga bocor / QR diganti.
+ * Rotate token: token aktif lama LANGSUNG kedaluwarsa, lalu token baru
+ * dibuat. Dipakai saat token diduga bocor / QR diganti.
+ *
+ * TRADE-OFF (putaran 10, LOW-4 — keputusan sadar, dicatat di sini):
+ * panduan §2i butir 7 dulu memberi token lama grace period 30 detik
+ * (tetap bisa dipakai sebentar). Grace itu TIDAK KOMPATIBEL dengan
+ * partial-unique (event_id) WHERE status='aktif' (migrasi 017) — selama
+ * grace, dua baris 'aktif' untuk satu event harus ada, dan index itu
+ * menolak INSERT token baru. Karena rotate dipakai justru saat token
+ * diduga bocor, invalidasi langsung adalah perilaku yang lebih aman;
+ * grace 30 detik dicabut. Bila grace kelak dibutuhkan lagi, butuh status
+ * token baru (mis. 'grace') + validasi presensi yang mengenalinya — bukan
+ * sekadar mengembalikan kode lama.
  */
 export async function rotateQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
   assertActor(actor)
@@ -1449,14 +1523,13 @@ export async function rotateQrToken(actor: Actor, eventId: string): Promise<QrTo
   }
   await sql.begin(async (tx) => {
     const t = asTx(tx)
-    const graceSampai = new Date(Date.now() + QR_GRACE_SECONDS * 1000)
     const lama = (await tx`
-      UPDATE qr_token_event SET berlaku_sampai = ${graceSampai.toISOString()}, updated_at = now()
+      UPDATE qr_token_event SET status = 'kedaluwarsa', updated_at = now()
       WHERE event_id = ${eventId} AND status = 'aktif' AND berlaku_sampai > now()
       RETURNING id`) as unknown as Array<{ id: string }>
     if (lama[0]) {
       await auditInTx(t, actor, 'EVENT_QR_TOKEN_ROTATE', 'qr_token_event', lama[0].id, null, {
-        grace_sampai: graceSampai.toISOString(),
+        token_lama: 'kedaluwarsa',
       })
     }
   })

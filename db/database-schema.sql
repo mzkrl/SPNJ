@@ -19,8 +19,11 @@
 CREATE SCHEMA IF NOT EXISTS superpnj;
 
 CREATE EXTENSION IF NOT EXISTS "citext";   -- untuk users.email (unik tanpa peduli huruf)
--- Opsional, hanya bila tim mengaktifkan EXCLUDE bentrok peminjaman (§4.1):
--- CREATE EXTENSION IF NOT EXISTS "btree_gist";
+-- AKTIF (putaran 10, migrasi 017): EXCLUDE tumpang tindih jadwal_maintenance
+-- + EXCLUDE room_reservations (§4.1) butuh GiST atas `=` — ekstensi ini
+-- sebelumnya hanya dibuat migrasi 002; skema kanonik kini membuatnya sendiri
+-- supaya fresh build dari file ini saja sudah konsisten.
+CREATE EXTENSION IF NOT EXISTS "btree_gist";
 -- Opsional, hanya bila index trigram §4.4 dipakai (P1):
 -- CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
@@ -283,7 +286,15 @@ CREATE TABLE jadwal_maintenance (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ,
-  CHECK (jam_selesai > jam_mulai)
+  CHECK (jam_selesai > jam_mulai),
+  -- EXCLUDE tumpang tindih (putaran 10, migrasi 017 — backstop B11):
+  -- dua jadwal maintenance AKTIF untuk fasilitas yang sama tidak boleh
+  -- tumpang tindih. tsrange atas DATE+TIME (jam WIB); predikat sama dengan
+  -- index idx_maintenance_fasilitas_tanggal_jam di bawah.
+  EXCLUDE USING gist (
+    fasilitas_id WITH =,
+    tsrange(tanggal + jam_mulai, tanggal + jam_selesai, '[)') WITH &&
+  ) WHERE (status = 'aktif' AND deleted_at IS NULL)
 );
 
 CREATE TABLE peminjaman (
@@ -510,6 +521,8 @@ CREATE INDEX idx_registrasi_waiting ON registrasi_event (event_id, registered_at
 CREATE INDEX idx_registrasi_mahasiswa ON registrasi_event (mahasiswa_id, status);
 CREATE INDEX idx_presensi_registrasi ON presensi_event (registrasi_id);
 CREATE INDEX idx_qr_token_token ON qr_token_event (token) WHERE status = 'aktif';
+-- SATU token QR aktif per event (putaran 10, migrasi 017 — race getOrCreate).
+CREATE UNIQUE INDEX idx_qr_token_event_aktif ON qr_token_event (event_id) WHERE status = 'aktif';
 CREATE INDEX idx_sertifikat_kode ON sertifikat (kode_verifikasi);
 CREATE INDEX idx_event_tanggal_status ON event (tanggal, status) WHERE deleted_at IS NULL;
 -- 4.3 Tracking, antrean & dashboard (P0)

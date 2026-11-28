@@ -148,6 +148,11 @@ export const roomConflict = () =>
  * - 40P01 deadlock_detected -> 409 CONFLICT_DETECTED (slot sedang
  *   diperebutkan penulis lain; pemanggil yang butuh retry menanganinya
  *   sendiri sebelum memanggil ini — lihat reservations.ts).
+ * - 55P03 lock_not_available -> 503 UPSTREAM_UNAVAILABLE (retryable,
+ *   putaran 10 LOW-3): penantian lock menabrak lock_timeout — mis.
+ *   registerForEvent menunggu FOR UPDATE, atau klaim Idempotency-Key
+ *   yang kalah. BUKAN 500: tidak ada yang rusak, klien boleh mencoba
+ *   lagi sebentar. (Sebelumnya jatuh ke fallback 500 generik.)
  * - 42P01 undefined_table / 42703 undefined_column -> 500 INTERNAL_ERROR
  *   GENERIK (bug server / migrasi hilang — pesan mentah Postgres TIDAK
  *   PERNAH diteruskan: bisa memuat nama tabel/kolom internal).
@@ -178,6 +183,8 @@ export function mapPgError(e: unknown): unknown {
       return new ValidationError('Format tidak valid')
     case '40P01':
       return new ConflictError('Slot sedang diperebutkan — coba lagi')
+    case '55P03':
+      return new AppError(503, 'UPSTREAM_UNAVAILABLE', 'Slot sedang diperebutkan — coba lagi sebentar')
     case '42P01':
     case '42703':
       return new AppError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan di server')

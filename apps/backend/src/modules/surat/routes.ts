@@ -36,6 +36,9 @@ import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { suratService } from './service'
 import { DataEnvelope, PagedEnvelope, Surat } from './dto'
+import { ErrorResponse } from '../../lib/response-schemas'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror dto.ts)
@@ -164,11 +167,21 @@ export const suratRoutes = new Elysia({ name: 'surat-routes' })
       .post(
         '/surat',
         {
-          detail: { tags: ['Surat Keterangan'], summary: 'B7-01 — Ajukan surat keterangan' },
+          detail: {
+            tags: ['Surat Keterangan'],
+            summary: 'B7-01 — Ajukan surat keterangan',
+            description:
+              'Throttle tulis per-user (putaran 10): maks 100 pengajuan/menit/user — selebihnya 429 RATE_LIMITED.',
+          },
           body: SuratAjukanBody,
-          response: { 201: DataEnvelope(Surat) },
+          response: { 201: DataEnvelope(Surat), 429: ErrorResponse },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          const throttle = takeWriteSlot(user.id, 'surat')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengajuan surat, coba lagi sebentar.'))
+          }
           const created = await suratService.ajukanSurat(
             { userId: user.id, activeRole },
             { jenis: body.jenis, keperluan: body.keperluan },

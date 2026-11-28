@@ -59,7 +59,10 @@ export interface ServiceAuth {
 }
 
 export interface ApiKeysService {
-  createApiKey(auth: ServiceAuth, input: { nama: string }): Promise<ApiKeyCreatedDTO>
+  createApiKey(
+    auth: ServiceAuth,
+    input: { nama: string; expiresAt?: string | null },
+  ): Promise<ApiKeyCreatedDTO>
   listApiKeys(auth: ServiceAuth): Promise<ApiKeyMetaDTO[]>
   revokeApiKey(auth: ServiceAuth, id: string): Promise<ApiKeyMetaDTO | null>
 }
@@ -96,6 +99,12 @@ const ApiKeyDibuat = t.Object({
 
 const ApiKeyCreateBody = t.Object({
   nama: t.String({ minLength: 1, maxLength: 100 }),
+  // Kedaluwarsa opsional (putaran 10, temuan security #3): ISO 8601.
+  // Bila diisi harus tanggal masa depan, maks 1 tahun dari sekarang
+  // (validasi di service — 400 bila tidak memenuhi). Bila kosong/null,
+  // key TIDAK PERNAH kedaluwarsa — key lama tanpa expires_at tetap
+  // berlaku (keputusan desain yang didokumentasikan, bukan bug).
+  expires_at: t.Optional(t.Union([t.String(), t.Null()])),
 })
 
 // ---------------------------------------------------------------------------
@@ -139,6 +148,10 @@ export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
       detail: {
         tags: ['Kunci API'],
         summary: 'Buat kunci API baru (key lengkap hanya tampil sekali di sini)',
+        description:
+          'Body: { nama, expires_at? }. expires_at (ISO 8601, opsional): tanggal kedaluwarsa key — harus ' +
+          'masa depan dan maks 1 tahun dari sekarang; key yang kedaluwarsa ditolak 401 di verifikasi. ' +
+          'Bila tidak diisi, key TIDAK PERNAH kedaluwarsa (key lama tanpa expires_at tetap berlaku).',
         security: [{ cookieAuth: [] }],
       },
       body: ApiKeyCreateBody,
@@ -148,7 +161,7 @@ export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
       try {
         const created = await apiKeysService.createApiKey(
           { userId: user.id, activeRole },
-          { nama: body.nama },
+          { nama: body.nama, expiresAt: body.expires_at ?? null },
         )
         set.status = 201
         return { data: created }

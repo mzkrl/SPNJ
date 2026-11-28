@@ -39,6 +39,9 @@ import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { beasiswaService } from './service'
 import { Beasiswa, DataEnvelope, PagedEnvelope, PengajuanBeasiswa } from './dto'
+import { ErrorResponse } from '../../lib/response-schemas'
+import { rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror dto.ts)
@@ -235,12 +238,19 @@ export const beasiswaRoutes = new Elysia({ name: 'beasiswa-routes' })
           detail: {
             tags: ['Beasiswa'],
             summary: 'C2-03 — Ajukan beasiswa',
-            description: 'Beasiswa tanpa deadline (deadline null) boleh diajukan kapan saja.',
+            description:
+              'Beasiswa tanpa deadline (deadline null) boleh diajukan kapan saja. ' +
+              'Throttle tulis per-user (putaran 10): maks 100 pengajuan/menit/user — selebihnya 429 RATE_LIMITED.',
           },
           params: IdParam,
-          response: { 201: DataEnvelope(PengajuanBeasiswa) },
+          response: { 201: DataEnvelope(PengajuanBeasiswa), 429: ErrorResponse },
         },
-        async ({ user, activeRole, params, set }) => {
+        async ({ user, activeRole, params, set, request, status }) => {
+          const throttle = takeWriteSlot(user.id, 'beasiswa')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengajuan beasiswa, coba lagi sebentar.'))
+          }
           const created = await beasiswaService.ajukan({ userId: user.id, activeRole }, params.id)
           set.status = 201
           return { data: created }

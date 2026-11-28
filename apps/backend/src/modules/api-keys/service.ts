@@ -17,6 +17,10 @@
 //   baris yang sama. Revoke HANYA pemilik atau super_admin; di luar itu
 //   null -> 404 (IDOR tidak membocorkan keberadaan key — sama seperti
 //   getLoan library).
+// - Kedaluwarsa (putaran 10): create menerima expires_at opsional (masa
+//   depan, maks 1 tahun — validateExpiresAt); null = tidak pernah
+//   kedaluwarsa, dan key lama tanpa expires_at tetap berlaku (keputusan
+//   desain yang didokumentasikan di routes detail + OpenAPI).
 // - Audit: create + revoke menulis audit_log DALAM transaksi yang sama
 //   dengan mutasinya (P0-05) — aksi 'API_KEY_CREATED' / 'API_KEY_REVOKED'
 //   + entitas 'api_keys' sudah terdaftar di core/audit.ts.
@@ -36,6 +40,32 @@ export const MAX_KUNCI_AKTIF = 5
 export const MAX_BUAT_PER_JAM = 10
 /** Batas daftar: satu user tidak pernah punya lebih dari ini baris (aman). */
 const LIST_LIMIT = 100
+
+/** Maksimal masa berlaku key baru: 1 tahun dari sekarang (putaran 10). */
+export const MAX_KEY_TTL_MS = 365 * 24 * 3600_000
+
+/**
+ * Validasi expires_at opsional (putaran 10, temuan security #3 — kolom
+ * expires_at ada + dicek di core/api-keys-auth.ts, tapi create tidak
+ * pernah mengisinya). null/undefined = tidak pernah kedaluwarsa (key lama
+ * tanpa expires_at tetap berlaku — keputusan desain). Bila diisi: harus
+ * tanggal valid, di masa depan, dan maks 1 tahun dari sekarang — selain
+ * itu 400 VALIDATION_ERROR. Kembalikan ISO string atau null.
+ */
+export function validateExpiresAt(expiresAt: string | null | undefined): string | null {
+  if (expiresAt === undefined || expiresAt === null || expiresAt === '') return null
+  const ms = Date.parse(expiresAt)
+  if (Number.isNaN(ms)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'expires_at harus tanggal ISO 8601 yang valid')
+  }
+  if (ms <= Date.now()) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'expires_at harus tanggal di masa depan')
+  }
+  if (ms - Date.now() > MAX_KEY_TTL_MS) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'expires_at maksimal 1 tahun dari sekarang')
+  }
+  return new Date(ms).toISOString()
+}
 
 function iso(v: unknown): string | null {
   if (v == null) return null
@@ -76,6 +106,8 @@ export const apiKeysService: ApiKeysService = {
     if (nama.length < 1 || nama.length > 100) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Nama kunci API harus 1–100 karakter')
     }
+    // Kedaluwarsa opsional — validasi SEBELUM transaksi (tidak butuh lock).
+    const expiresAtIso = validateExpiresAt(input.expiresAt ?? null)
     const sql = getSql()
     // Cek batas + INSERT + audit dalam SATU transaksi dengan lock per-user
     // (Fase 2, putaran 1): `SELECT ... FOR UPDATE` pada baris users
@@ -117,8 +149,8 @@ export const apiKeysService: ApiKeysService = {
         // 3. Bangkitkan + simpan hash saja (raw key tidak pernah masuk DB).
         const { key, keyPrefix, keyHash } = generateApiKey()
         const rows = (await tx`
-          INSERT INTO api_keys (user_id, nama, key_prefix, key_hash)
-          VALUES (${auth.userId}, ${nama}, ${keyPrefix}, ${keyHash})
+          INSERT INTO api_keys (user_id, nama, key_prefix, key_hash, expires_at)
+          VALUES (${auth.userId}, ${nama}, ${keyPrefix}, ${keyHash}, ${expiresAtIso})
           RETURNING ${tx.unsafe(META_COLUMNS)}`) as Array<ApiKeyRow>
         const created = rows[0]
         if (!created) throw new Error('INSERT api_keys tidak mengembalikan baris')

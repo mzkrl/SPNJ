@@ -54,13 +54,15 @@ import { deleteFromMinio, sniff, streamFromMinio, uploadToMinio } from '../../co
 import { AppError } from '../../errors'
 import {
   DataEnvelope,
+  ErrorResponse,
   Laporan,
   LaporanAnalytics,
   LaporanDetail,
   LaporanUpdate,
   PagedEnvelope,
 } from '../../lib/response-schemas'
-import { forbiddenResponse } from '../../lib/error-responses'
+import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // Tipe domain (mirror database-schema.sql: laporan, laporan_update)
@@ -437,10 +439,23 @@ export function createComplaintRoutes(service: ComplaintService) {
             '/',
             {
               body: CreateBodySchema,
-              detail: { tags: ['Pengaduan'], summary: 'C102 — Buat laporan' },
-              response: { 201: DataEnvelope(Laporan) },
+              detail: {
+                tags: ['Pengaduan'],
+                summary: 'C102 — Buat laporan',
+                description:
+                  'Throttle tulis per-user (putaran 10): maks 100 laporan/menit/user — selebihnya 429 RATE_LIMITED.',
+              },
+              response: { 201: DataEnvelope(Laporan), 429: ErrorResponse },
             },
-            async ({ user, body, headers, status }) => {
+            async ({ user, body, headers, status, request, set }) => {
+              // Throttle tulis per-user — SEBELUM service (dan sebelum
+              // upload lampiran diproses lebih jauh): banjir create dari
+              // satu user ditahan 429, user lain tidak terdampak.
+              const throttle = takeWriteSlot(user.id, 'laporan')
+              if (!throttle.allowed) {
+                set.headers['retry-after'] = String(throttle.retryAfterSec)
+                return status(429, rateLimitedResponseBody(request, 'Terlalu banyak laporan, coba lagi sebentar.'))
+              }
               const lokasi = requireText(body.lokasi, 'lokasi')
               const deskripsi = requireText(body.deskripsi, 'deskripsi')
               // Foto opsional — laporan tanpa foto tetap bisa dibuat

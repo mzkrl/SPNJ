@@ -17,7 +17,9 @@ import { getSql, pingDb } from './db'
 import { env } from '../env'
 import { auth } from './auth'
 import { lastErrors } from './logger'
-import { notFoundResponse } from '../lib/error-responses'
+import { notFoundResponse, rateLimitedResponseBody } from '../lib/error-responses'
+import { getClientIp } from '../lib/rate-limit'
+import { createRateWindow } from '../lib/rate-window'
 import { getMetricsSnapshot, readDiskFreePct, setDbPoolStats, setDiskFreePct } from './metrics'
 import {
   ErrorResponse,
@@ -28,6 +30,21 @@ import {
 } from '../lib/response-schemas'
 
 const startedAt = Date.now()
+
+/**
+ * Limiter /health/ready (putaran 10, temuan security #1): readiness check
+ * publik TANPA rate limit — tiap hit memakai 1 koneksi pool (maks 5) untuk
+ * ping DB + 1 head MinIO, jadi banjir /ready dari satu IP bisa menguras
+ * pool dan men-DoS route lain. Batas 60/menit/IP — pola yang sama dengan
+ * daftar event publik (lib/rate-window.ts `takeFromWindow`, kunci
+ * `ready:<ip>`). Liveness /health (tanpa cek DB/MinIO) TIDAK di-limit:
+ * murah dan harus selalu menjawab untuk orchestrator. Limiter dipasang
+ * sebagai `beforeHandle` HANYA di route ini (bukan guard plugin — hook
+ * guard bocor ke route lain, insiden putaran 1).
+ */
+const { takeFromWindow: takeReadyWindow } = createRateWindow()
+const READY_IP_MAX_PER_MINUTE = 60
+const READY_IP_WINDOW_MS = 60_000
 
 export const metrics = {
   requestsTotal: 0,
@@ -119,8 +136,22 @@ export const health = new Elysia({ name: 'health' })
   .get(
     '/api/v1/health/ready',
     {
-      detail: { tags: ['Kesehatan'], summary: 'Readiness publik (DB + MinIO)', security: [] },
-      response: { 200: ReadinessResponse, 503: ReadinessResponse },
+      detail: {
+        tags: ['Kesehatan'],
+        summary: 'Readiness publik (DB + MinIO)',
+        description:
+          'Readiness check publik (DB + MinIO, timeout 400 ms per cek). Dibatasi 60 permintaan/menit/IP ' +
+          '(429 RATE_LIMITED bila lewat) supaya banjir /ready tidak menguras pool DB (maks 5 koneksi).',
+        security: [],
+      },
+      response: { 200: ReadinessResponse, 503: ReadinessResponse, 429: ErrorResponse },
+      beforeHandle({ request, set, status }) {
+        const check = takeReadyWindow(`ready:${getClientIp(request)}`, READY_IP_MAX_PER_MINUTE, READY_IP_WINDOW_MS)
+        if (!check.allowed) {
+          set.headers['retry-after'] = String(check.retryAfterSec)
+          return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pemeriksaan readiness, coba lagi sebentar.'))
+        }
+      },
     },
     async ({ status }) => {
       const [dbOk, minioOk] = await Promise.all([

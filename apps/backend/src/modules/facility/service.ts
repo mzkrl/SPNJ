@@ -770,10 +770,36 @@ export const facilityService: FacilityService = {
           const claimState = { done: false }
           try {
             result = await sql.begin(async (tx) => {
+              // Batasi penantian lock di tx ini (pola registerForEvent,
+              // LOW-3 putaran 10): penantian FOR UPDATE fasilitas >2 detik
+              // -> 55P03 -> retry di bawah, bukan gantung tanpa batas.
+              // Bila ada Idempotency-Key, klaim di bawah memasang batas
+              // yang sama (dan tidak me-resetnya lagi).
+              await tx`SET LOCAL lock_timeout = '2s'`
               if (key) {
                 const claimed = await idempotencyClaimTx(tx, 'peminjaman', auth.userId, 'create', key)
                 if (!claimed) throw IDEMPOTENCY_CONFLICT
                 claimState.done = true
+              }
+              // LOW-1 (putaran 10): cek ulang status fasilitas DI DALAM tx
+              // dengan row lock — cek di luar tx (di atas) bisa basi:
+              // pengelola bisa mengubah status jadi maintenance/nonaktif di
+              // antara cek dan INSERT. Bila sudah tidak tersedia -> 409
+              // (bukan 400: ini kontensi status, bukan input salah).
+              // FOR UPDATE juga menyeragamkan pengajuan bersamaan ke
+              // fasilitas yang sama (yang kedua menunggu, lalu melihat
+              // status terbaru).
+              const facLocked = (await tx`
+                SELECT status FROM fasilitas WHERE id = ${input.fasilitas_id} FOR UPDATE`) as Array<{
+                status: string
+              }>
+              if (!facLocked[0]) throw notFound('Fasilitas')
+              if (facLocked[0].status !== 'tersedia') {
+                throw new AppError(
+                  409,
+                  'CONFLICT_DETECTED',
+                  `Fasilitas berstatus ${facLocked[0].status} — tidak bisa dipinjam`,
+                )
               }
               const inserted = (await tx`
                 INSERT INTO peminjaman (fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_selesai, keperluan, jumlah_orang, status)
@@ -860,13 +886,27 @@ export const facilityService: FacilityService = {
         }
         // EXCLUDE menang atas pre-check (race dua pengajuan bersamaan): tx sudah
         // rollback, baris peminjaman TIDAK tersimpan — lempar 409 + alternatives.
-        // 40P01/55P03 yang tersisa setelah 3x percobaan: slot sedang diperebutkan
-        // penulis lain -> 409 yang sama (bukan 500).
+        // LOW-2 (putaran 10): 40P01/55P03 yang tersisa setelah 3x percobaan
+        // TIDAK otomatis 409 — deadlock/kontensi BUKAN bukti konflik.
+        // Cek ulang apakah slot itu BENAR-BENAR dipakai sekarang: bila ya
+        // -> 409 + alternatives (throwRoomConflict); bila TIDAK ada konflik
+        // nyata -> 503 UPSTREAM_UNAVAILABLE retryable (klien boleh coba
+        // lagi), bukan 409 yang menyesatkan. Pola lama melempar 409 untuk
+        // kedua kasus.
+        const code = (e as { code?: string })?.code
+        if (code === '40P01' || code === '55P03') {
+          const conflict = await findConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
+          if (conflict) {
+            await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
+          }
+          throw new AppError(
+            503,
+            'UPSTREAM_UNAVAILABLE',
+            'Slot sedang diperebutkan — coba lagi sebentar.',
+          )
+        }
         const mapped = mapPgError(e)
         if (mapped instanceof AppError && mapped.code === 'CONFLICT_DETECTED') {
-          await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
-        }
-        if ((e as { code?: string })?.code === '40P01' || (e as { code?: string })?.code === '55P03') {
           await throwRoomConflict(sql, input.fasilitas_id, input.tanggal, input.jam_mulai, input.jam_selesai)
         }
         throw mapped
@@ -1037,6 +1077,15 @@ export const facilityService: FacilityService = {
                   jam_mulai::text AS jam_mulai, jam_selesai::text AS jam_selesai,
                   keperluan, jumlah_orang, status, disetujui_oleh, catatan_pengelola,
                   kondisi_kembali, created_at`) as Array<PeminjamanRow>
+      // MEDIUM-2 (putaran 10): bebaskan reservasi ruangan — status
+      // 'disetujui' tetap dihitung EXCLUDE (hanya 'menunggu'/'disetujui'
+      // yang dihitung), jadi tanpa ini slot sisa hari yang sama tidak bisa
+      // dipinjam lagi meski peminjaman sudah selesai. 'batal' adalah nilai
+      // yang TIDAK dihitung EXCLUDE (CHECK room_reservations hanya
+      // mengizinkan menunggu/disetujui/batal — tidak ada 'selesai').
+      await tx`
+        UPDATE room_reservations SET status = 'batal', updated_at = now()
+        WHERE peminjaman_id = ${id} AND status IN ('menunggu', 'disetujui')`
       await writeAudit(asAuditTx(tx), {
         actor: auth.userId,
         role: auth.activeRole,
@@ -1145,6 +1194,13 @@ export const facilityService: FacilityService = {
       FROM fasilitas WHERE id = ${fasilitasId} LIMIT 1`
     if (!facRows[0]) return null
     const fac = facRows[0]
+    // LOW-4 (putaran 10): tolak tanggal/jam lampau — sama seperti B05
+    // (isPast, :129). Maintenance untuk slot yang sudah lewat tidak bermakna.
+    if (isPast(input.tanggal, input.jam_mulai)) {
+      throw validationError('Tidak bisa membuat jadwal maintenance untuk slot yang sudah lewat', [
+        { field: 'tanggal', issue: 'slot sudah lewat' },
+      ])
+    }
     // Bentrok dengan reservasi aktif APA PUN (kuliah/peminjaman/event) -> 409
     // keras — maintenance tidak boleh menimpa jadwal yang sudah disetujui.
     const conflict = await findConflict(sql, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
@@ -1156,33 +1212,54 @@ export const facilityService: FacilityService = {
     // (satu-satunya mutasi Modul B tanpa audit). Entitas audit adalah baris
     // jadwal_maintenance itu sendiri (bukan fasilitas: B11 tidak mengubah
     // status fasilitas — slot maintenance bersifat sementara).
-    const created = await sql.begin(async (tx) => {
-      const rows = (await tx`
-        INSERT INTO jadwal_maintenance (fasilitas_id, tanggal, jam_mulai, jam_selesai, alasan, dibuat_oleh, status)
-        VALUES (${fasilitasId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
-                ${input.alasan}, ${auth.userId}, 'aktif')
-        RETURNING id, fasilitas_id, tanggal::text AS tanggal, jam_mulai::text AS jam_mulai,
-                  jam_selesai::text AS jam_selesai, alasan, status, dibuat_oleh, created_at`) as unknown as MaintenanceRow[]
-      const row = rows[0]
-      if (!row) throw new Error('INSERT jadwal_maintenance tidak mengembalikan baris')
-      await writeAudit(asAuditTx(tx), {
-        actor: auth.userId,
-        role: auth.activeRole,
-        action: 'MAINTENANCE_CREATED',
-        entity: 'jadwal_maintenance',
-        entityId: row.id,
-        meta: {
-          fasilitas_id: fasilitasId,
-          fasilitas_nama: fac.nama,
-          tanggal: input.tanggal,
-          jam_mulai: input.jam_mulai,
-          jam_selesai: input.jam_selesai,
-          alasan: input.alasan,
-        },
-        sebelum: { status_fasilitas: fac.status },
+    // MEDIUM-3 (putaran 10): pre-check di atas check-then-act — dua
+    // createMaintenance paralel bisa sama-sama lolos lalu INSERT tumpang
+    // tindih. Karena itu: (a) RE-CHECK di dalam tx sebelum INSERT, dan
+    // (b) backstop DB: EXCLUDE constraint tumpang tindih di
+    // jadwal_maintenance (migrasi 017) — 23P01 dari INSERT ditangkap di
+    // bawah dan dipetakan ke 409 + alternatives, bukan 500.
+    let created: MaintenanceRow | null = null
+    try {
+      created = await sql.begin(async (tx) => {
+        const conflictTx = await findConflict(tx, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
+        if (conflictTx) {
+          await throwRoomConflict(tx, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
+        }
+        const rows = (await tx`
+          INSERT INTO jadwal_maintenance (fasilitas_id, tanggal, jam_mulai, jam_selesai, alasan, dibuat_oleh, status)
+          VALUES (${fasilitasId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
+                  ${input.alasan}, ${auth.userId}, 'aktif')
+          RETURNING id, fasilitas_id, tanggal::text AS tanggal, jam_mulai::text AS jam_mulai,
+                    jam_selesai::text AS jam_selesai, alasan, status, dibuat_oleh, created_at`) as unknown as MaintenanceRow[]
+        const row = rows[0]
+        if (!row) throw new Error('INSERT jadwal_maintenance tidak mengembalikan baris')
+        await writeAudit(asAuditTx(tx), {
+          actor: auth.userId,
+          role: auth.activeRole,
+          action: 'MAINTENANCE_CREATED',
+          entity: 'jadwal_maintenance',
+          entityId: row.id,
+          meta: {
+            fasilitas_id: fasilitasId,
+            fasilitas_nama: fac.nama,
+            tanggal: input.tanggal,
+            jam_mulai: input.jam_mulai,
+            jam_selesai: input.jam_selesai,
+            alasan: input.alasan,
+          },
+          sebelum: { status_fasilitas: fac.status },
+        })
+        return row
       })
-      return row
-    })
+    } catch (e) {
+      // Backstop EXCLUDE (migrasi 017): balapan yang lolos re-check di dalam
+      // tx ditolak Postgres dengan 23P01 — tx sudah rollback, jadi bangun
+      // 409 ramah + alternatives dari pool (bukan dari tx yang batal).
+      if ((e as { code?: string })?.code === '23P01') {
+        await throwRoomConflict(sql, fasilitasId, input.tanggal, input.jam_mulai, input.jam_selesai)
+      }
+      throw mapPgError(e)
+    }
     return created ? toMaintenanceDTO(created) : null
   },
 

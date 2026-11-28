@@ -117,6 +117,7 @@ import {
 } from '../../lib/response-schemas'
 import { rateLimitedResponseBody } from '../../lib/error-responses'
 import { RATE_WINDOW_MAX_ENTRIES, createRateWindow } from '../../lib/rate-window'
+import { takeWriteSlot } from '../../lib/write-throttle'
 import * as eventService from './service'
 import type {
   Actor,
@@ -552,10 +553,22 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
         {
           role: MAHASISWA_ROLES,
           params: IdParams,
-          detail: { summary: 'Daftar event (kuota / waiting list otomatis)', tags: ['Event'] },
-          response: { 201: DataEnvelope(RegistrasiDibuat) },
+          detail: {
+            summary: 'Daftar event (kuota / waiting list otomatis)',
+            tags: ['Event'],
+            description:
+              'Throttle tulis per-user (putaran 10): maks 100 pendaftaran/menit/user — selebihnya 429 RATE_LIMITED.',
+          },
+          response: { 201: DataEnvelope(RegistrasiDibuat), 429: ErrorResponse },
         },
-        async ({ user, activeRole, params, headers, set }) => {
+        async ({ user, activeRole, params, headers, set, request, status }) => {
+          // Throttle tulis per-user — SEBELUM service (dan sebelum
+          // mahasiswaIdOf): banjir pendaftaran dari satu user ditahan 429.
+          const throttle = takeWriteSlot(user.id, 'registrasi-event')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pendaftaran event, coba lagi sebentar.'))
+          }
           const actor = toActor(user, activeRole)
           // Idempotency-Key (P-API-07): kunci yang sama oleh user yang sama
           // pada event yang sama mengulang HASIL PERTAMA (201 + id yang sama),

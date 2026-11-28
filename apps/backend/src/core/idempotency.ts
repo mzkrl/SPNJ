@@ -99,17 +99,16 @@ export async function idempotencyClaimTx(
   resourceId: string,
   key: string,
 ): Promise<boolean> {
-  // Putaran 9, LOW-3 (b): batasi penantian klaim yang kalah. INSERT ...
-  // ON CONFLICT DO NOTHING terhadap baris klaim yang masih dipegang tx
-  // pemenang (belum commit) akan BLOKIR menunggu tx itu selesai — tanpa
-  // batas, pemenang yang stall menggantung pecundang selamanya. SET LOCAL
-  // hanya berlaku di tx ini (bukan pool global — migrasi/seed/query panjang
-  // yang sah tidak tersentuh): lock_timeout 2 detik untuk penantian kunci,
-  // statement_timeout 10 detik untuk statement klaim itu sendiri. Begitu
-  // klaim selesai, keduanya di-reset ke 0 (nonaktif) supaya sisa tx
-  // (INSERT bisnis + audit + notifikasi) tidak ikut dibatasi. Bila klaim
-  // menabrak batas, Postgres melempar 55P03 — pemanggil memperlakukannya
-  // seperti kalah klaim (poll + klaim ulang), bukan 500.
+  // Putaran 10, LOW-3: timeout di atas SENGAJA TIDAK di-reset ke 0 di sini.
+  // SET LOCAL hanya berlaku di tx ini dan otomatis hilang saat tx selesai
+  // (commit/rollback) — me-resetnya begitu klaim selesai (pola lama)
+  // membuat sisa tx berjalan TANPA batas: registerForEvent yang menunggu
+  // FOR UPDATE (event/service.ts) bisa menggantung selamanya bila pemegang
+  // lock stall. Dengan timeout dipertahankan, penantian lock >2 detik di
+  // sisa tx melempar 55P03 -> pemanggil memetakan ke 503 retryable
+  // (mapPgError), bukan menggantung. statement_timeout 10 detik per
+  // statement tetap longgar untuk INSERT bisnis + audit + notifikasi di
+  // jalur klaim (semuanya statement cepat).
   await tx`SET LOCAL lock_timeout = '2s'`
   await tx`SET LOCAL statement_timeout = '10s'`
   const rows = (await tx`
@@ -118,8 +117,6 @@ export async function idempotencyClaimTx(
     ON CONFLICT (scope, user_id, resource_id, idempotency_key) DO NOTHING
     RETURNING idempotency_key
   `) as Array<{ idempotency_key: string }>
-  await tx`SET LOCAL lock_timeout = '0'`
-  await tx`SET LOCAL statement_timeout = '0'`
   return rows.length === 1
 }
 
