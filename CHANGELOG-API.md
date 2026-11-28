@@ -11,15 +11,26 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~10.12 WIB
+## Keadaan saat ini — 28 Nov 2026 ~10.28 WIB
 
-- HEAD `a9c40b1`, 148 commit; CI HIJAU PENUH empat kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2): kedua job sukses di keempatnya, harness 1371 pass / 0 fail, 66 file. (Run 46098198080 putaran 16 yang merah di job security — gitleaks shallow-checkout pada push multi-commit, bukan secret — kini tertutup oleh perbaikan fetch-depth: 0, terkonfirmasi oleh run 46098890596 yang dipicu push multi-commit. Run 46099912383 attempt 1 gagal di step gitleaks — `missing gitleaks license` + rate limit API GitHub tanpa token, bukan secret — flake diperbaiki putaran 19 dengan `GITHUB_TOKEN` di step gitleaks, commit lokal `130985c`.) Enam commit lokal di atas origin/master (`d476c65`, `130985c`, `a770637`, `528b228`, `a9c40b1`, plus commit dokumen ini) belum di-push — push ditahan sampai 11.00 WIB atas perintah Lead selama final — jadi belum ada run CI untuk keenamnya; verifikasi perbaikan gitleaks menunggu run pasca-push.
+- HEAD `80b1f5a`, 150 commit; CI HIJAU PENUH lima kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1 — perbaikan gitleaks `GITHUB_TOKEN` terverifikasi pertama kali): kedua job sukses di kelimanya, harness 1371 pass / 0 fail, 66 file. Push sekali ~10.14 WIB atas izin Ichika (pengecualian 1x dari freeze); freeze tetap berlaku sampai 11.00 WIB untuk commit berikutnya — dua commit lokal di atas origin/master (`80b1f5a` frontend putaran 21: chip filter jenis ormawa + guard tanggal inline, 9 file; plus commit dokumen ini) belum di-push, jadi belum ada run CI untuk keduanya. Remote sinkron HEAD `d3820ae`.
 - OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47+` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–19).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–20).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~10.14 WIB — HEAD `d3820ae` (149 commit)
+
+- Backend: 1 SEDANG (putaran 20) — jendela DB-down live ~2 menit ~10.00–10.03 WIB saat final: `/ready` 503 5x + GET `/public/events` 500 sekali (Neon compute suspend saat idle; pulih sendiri ~10.03, tanpa kehilangan data; mitigasi keep-alive ping `/ready` tiap 90 detik 2 jam sudah jalan) + 1 RENDAH — wildcard LIKE tidak di-escape di 3 tempat (diperbaiki `528b228`, subset tes 316/0).
+- Security: NOL temuan (323 tes keamanan 0 fail).
+- Frontend (`a9c40b1`): 6 RENDAH — label jenis ormawa di 4 situs + guard `formatTanggal` fasilitas/Kunci API + 3 komentar usang di README; typecheck 0/0, tes 144/0, build OK.
+- Frontend (`a770637`, ~10.05 WIB — laporan Ichika saat final): tautan Dokumentasi API di sidebar dibetulkan dari `/openapi/json` (JSON mentah) ke Scalar UI `/openapi`.
+- Data/docs: 2 RENDAH (stempel ~10.00 WIB menempel pada keadaan ~09.49 WIB di 2 lokasi; kronologi putaran 19 belum ada — diperbaiki `d3820ae`).
+- Dokumen (`d3820ae`): segmen putaran 19 di 5 dokumen status; zip di-rebuild (21 file, 559.444 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 5x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 — perbaikan gitleaks `GITHUB_TOKEN` terverifikasi pertama kali).
+- Push sekali ~10.14 WIB atas izin Ichika (pengecualian 1x dari freeze); freeze tetap berlaku sampai 11.00 WIB untuk commit berikutnya; remote sinkron HEAD `d3820ae`.
 
 ### 28 Nov 2026 ~10.00 WIB — HEAD `130985c` (145 commit)
 
