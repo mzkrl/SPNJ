@@ -67,7 +67,7 @@ export function ForbiddenPage() {
       <h1 className="text-3xl font-bold">Tidak punya izin</h1>
       <p className="mt-2 text-slate-600">
         Peran aktif Anda tidak boleh membuka halaman ini. Bila Anda punya peran
-        lain, ganti peran aktif dari menu profil — atau hubungi admin jurusan.
+        lain, ganti peran aktif dari menu profil — atau hubungi Admin Jurusan.
       </p>
       <p className="mt-6">
         <Link to={ROUTES.dashboard} className="rounded-lg bg-primary-700 px-5 py-3 font-medium text-white">

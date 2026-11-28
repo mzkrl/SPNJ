@@ -492,8 +492,8 @@ export default function Dashboard() {
             </p>
             <h1 className="mt-1 text-[28px] font-bold leading-tight text-slate-900">Beranda — Hari Ini</h1>
           </div>
-          <a
-            href="/notifikasi"
+          <Link
+            to={ROUTES.notifikasi}
             aria-label={
               hasil && hasil.belumDibaca > 0
                 ? `${hasil.belumDibaca} notifikasi belum dibaca — buka notifikasi`
@@ -508,7 +508,7 @@ export default function Dashboard() {
                 {hasil.belumDibaca}
               </span>
             ) : null}
-          </a>
+          </Link>
         </div>
       </header>
 
@@ -615,7 +615,7 @@ export default function Dashboard() {
           </Kartu>
 
           {/* 4. Status Pengajuan Saya — peminjaman + laporan + registrasi event (§3.1). */}
-          <Kartu judul="Status Pengajuan Saya" tautan={{ href: '/pengaduan', label: 'Lihat Laporan' }}>
+          <Kartu judul="Status Pengajuan Saya" tautan={{ href: '/pengaduan', label: 'Lihat Semua Pengajuan' }}>
             {pengajuan.length === 0 ? (
               <Kosong teks="Belum ada pengajuan. Peminjaman, laporan, dan pendaftaran eventmu akan tampil di sini." />
             ) : (

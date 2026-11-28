@@ -2,7 +2,7 @@
 // Membaca GET /api/v1/health (liveness) + GET /api/v1/health/ready
 // (readiness: komponen yang gagal ditunjukkan). Halaman ini PUBLIK (read-only)
 // — detail sensitif (metrik admin) TIDAK ditampilkan di sini.
-// Error menampilkan "Kode: req_…" (panduan §4.2).
+// Error menampilkan "Kode laporan: …" tanpa prefiks req_ (tampilKodeLaporan, panduan §4.2).
 
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
@@ -19,14 +19,15 @@ interface HealthBody {
 
 function statusLabel(value: string): string {
   const v = value.toLowerCase()
-  if (v === 'ok' || v === 'healthy' || v === 'up' || v === 'ready') return 'Berjalan normal'
-  if (v === 'down' || v === 'offline' || v === 'error' || v === 'failed') return 'Tidak berjalan'
+  if (v === 'ok' || v === 'healthy' || v === 'up' || v === 'ready' || v === 'berjalan') return 'Berjalan'
+  if (v === 'down' || v === 'offline' || v === 'error' || v === 'failed' || v === 'bermasalah') return 'Bermasalah'
+  if (v === 'tidak diketahui') return 'tidak diketahui'
   return 'Status tidak diketahui'
 }
 
 function StatusRow({ name, value }: { name: string; value: string }) {
   const display = statusLabel(value)
-  const ok = display === 'Berjalan normal'
+  const ok = display === 'Berjalan'
   return (
     <li className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
       <span className="font-medium">{name}</span>
@@ -82,8 +83,8 @@ export default function Status() {
   }, [])
 
   const components: Array<{ name: string; value: string }> = []
-  if (ready?.db !== undefined) components.push({ name: 'Basis data', value: String(ready.db) })
-  if (ready?.minio !== undefined) components.push({ name: 'Penyimpanan berkas', value: String(ready.minio) })
+  if (ready?.db !== undefined) components.push({ name: 'Basis data', value: ready.db === 'ok' ? 'Berjalan' : ready.db === 'down' ? 'Bermasalah' : 'tidak diketahui' })
+  if (ready?.minio !== undefined) components.push({ name: 'Penyimpanan berkas', value: ready.minio === 'ok' ? 'Berjalan' : ready.minio === 'down' ? 'Bermasalah' : 'tidak diketahui' })
 
   return (
     <main className="mx-auto max-w-xl px-4 py-10">
@@ -98,8 +99,8 @@ export default function Status() {
         </div>
       ) : (
         <ul className="mt-6 space-y-2">
-          <StatusRow name="Layanan utama" value={health ? (health.ok ? 'ok' : 'down') : 'tidak diketahui'} />
-          <StatusRow name="Kesiapan" value={ready ? (ready.ok ? 'ok' : 'down') : 'tidak diketahui'} />
+          <StatusRow name="Layanan utama" value={health ? (health.ok ? 'Berjalan' : 'Bermasalah') : 'tidak diketahui'} />
+          <StatusRow name="Kesiapan" value={ready ? (ready.ok ? 'Berjalan' : 'Bermasalah') : 'tidak diketahui'} />
           {components.map((c) => (
             <StatusRow key={c.name} name={c.name} value={c.value} />
           ))}

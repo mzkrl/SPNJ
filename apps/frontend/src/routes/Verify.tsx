@@ -4,7 +4,8 @@
 // Hanya menampilkan nama peserta + nama event + status valid — TANPA NIM,
 // TANPA email (panduan §2i butir 4). 404 yang SAMA untuk kode tidak ada /
 // sudah dicabut: pesan generik, tidak membedakan keduanya. Error menampilkan
-// "Kode: req_…" (panduan §4.2). Versi form (ketik kode) ada di modul Event
+// "Kode laporan: …" tanpa prefiks req_ (tampilKodeLaporan, panduan §4.2).
+// Versi form (ketik kode) ada di modul Event
 // (/verify) — halaman ini untuk tautan langsung berkode.
 
 import { useEffect, useState } from 'react'

@@ -155,7 +155,7 @@ export default function AntreanPersetujuan() {
                         <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">{conflictWarn}</p>
                       ) : null}
                       <label className="flex flex-col gap-1 text-sm font-medium">
-                        Catatan pengelola {`(wajib bila menolak)`}
+                        Catatan Pengelola Fasilitas {`(wajib bila menolak)`}
                         <input
                           value={catatan}
                           onChange={(e) => setCatatan(e.target.value)}

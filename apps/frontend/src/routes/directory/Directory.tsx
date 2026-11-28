@@ -17,7 +17,7 @@ const STATUS_LABEL: Record<LayananStatus, string> = {
 /** Label modul yang tampil ke user (bukan nilai mentah dari data). */
 const MODUL_LABEL: Record<string, string> = {
   Core: 'Layanan Inti',
-  Academia: 'Nilai, Presensi & Wisuda',
+  Academia: 'Nilai & Wisuda',
   Akademik: 'Jadwal Kuliah',
   Fasilitas: 'Fasilitas',
   Pengaduan: 'Pengaduan',
