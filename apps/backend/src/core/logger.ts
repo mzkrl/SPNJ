@@ -37,7 +37,7 @@
 // - GET /api/v1/admin/metrics membaca `getMetricsSnapshot()` dari
 //   ./metrics — endpoint itu BELUM ADA (Sprint 1), BUKAN bagian file ini.
 
-import { Elysia } from 'elysia'
+import { Elysia, ElysiaStatus } from 'elysia'
 import { AppError } from '../errors'
 import type { auth as authPluginType } from './auth'
 import { ClientErrorAccepted, ClientErrorBody, ErrorResponse } from '../lib/response-schemas'
@@ -315,16 +315,27 @@ function requestContext(ctx: CtxLike): {
   // Status: Response mentah DULU (temuan putaran 3 N3) — handler yang
   // mengembalikan `new Response(..., { status: 429 })` (mis. rateLimitedResponse)
   // membiarkan `set.status` tetap undefined/200, jadi tanpa ini metrik + log
-  // akses mencatat 200 padahal respons sebenarnya 429. `set.status` hanya
-  // fallback untuk handler yang mengembalikan objek polos (Elysia mengisinya
-  // dari sana) — dan 200 bila keduanya kosong.
+  // akses mencatat 200 padahal respons sebenarnya 429. LALU kotak status
+  // Elysia (temuan putaran 14, RENDAH-2): handler / beforeHandle yang
+  // mengembalikan `status(404, ...)` / `status(403, ...)` menyimpan kodenya
+  // di instance `ElysiaStatus` (.status numerik + .response) — responseValue
+  // BUKAN Response dan `set.status` tetap undefined di onAfterHandle, jadi
+  // tanpa cabang ini metrik + log mencatat 200 padahal responsnya 404/403.
+  // (Elysia sendiri mendeteksi kotak ini dengan `instanceof ElysiaStatus` —
+  // adapter/utils.ts — jadi instanceof di sini mengikuti semantik runtime
+  // yang sama; literal polos `{ status, response }` BUKAN kotak status
+  // di runtime dan sengaja tidak ikut.) `set.status` hanya fallback untuk
+  // handler yang mengembalikan objek polos (Elysia mengisinya dari sana) —
+  // dan 200 bila keduanya kosong.
   const rawResponse = ctx.responseValue
   const status =
     rawResponse instanceof Response
       ? rawResponse.status
-      : typeof ctx.set.status === 'number'
-        ? ctx.set.status
-        : 200
+      : rawResponse instanceof ElysiaStatus
+        ? rawResponse.status
+        : typeof ctx.set.status === 'number'
+          ? ctx.set.status
+          : 200
   const userId = ctx.user?.id ?? ctx.user?.user_id ?? ctx.session?.userId ?? ctx.session?.user_id
   const roleAktif = ctx.roleAktif ?? ctx.role_aktif
   return { requestId, method, route, status, durationMs: Math.max(0, Date.now() - startedAt), userId, roleAktif }

@@ -175,7 +175,7 @@ export const health = new Elysia({ name: 'health' })
   .get(
     '/api/v1/status',
     {
-      detail: { tags: ['Kesehatan'], summary: 'Status terproteksi (X-Status-Key)', security: [] },
+      detail: { tags: ['Kesehatan'], summary: 'Status terproteksi (X-Status-Key)', security: [], hide: true },
       headers: t.Object({ 'x-status-key': t.Optional(t.String()) }),
       response: { 200: StatusResponse, 404: ErrorResponse },
     },
