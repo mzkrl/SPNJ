@@ -303,34 +303,45 @@ describe('A01 GET /api/v1/academic/jadwal-kuliah', () => {
     expectList(r.json)
   })
 
-  // RBAC FIX 28 Nov 2026: peran TANPA kelas (pengelola/ormawa/panitia)
-  // mendapat 200 + daftar KOSONG — bukan 404 'Kelas tidak ditemukan'.
-  test('pengelola fasilitas (tanpa kelas) -> 200 + data [] (bukan 404)', async () => {
+  // Walkthrough 28 Nov 2026 (fasilitas D8, panitia D5): peran TANPA kelas
+  // (pengelola/ormawa/panitia) TANPA filter kini melihat SEMUA jadwal —
+  // sebelumnya 200 + daftar KOSONG (RBAC FIX 28 Nov 2026) padahal jadwal
+  // ada (kalender menampilkannya). Jadwal kuliah adalah informasi publik
+  // kampus (T1); staf hanya BACA (tulis tetap guard A02/A03), dan scope
+  // mahasiswa (kelasnya) / dosen (yang ia ampu) TIDAK berubah.
+  test('pengelola fasilitas (tanpa kelas) -> 200 + semua jadwal (bukan [] / 404)', async () => {
     const r = await call('GET', '/api/v1/academic/jadwal-kuliah', { role: 'pengelola' })
     assertRouteExists(r.json, 'A01')
     expect(r.status).toBe(200)
-    expect(expectList(r.json)).toEqual([])
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.some((j) => j.mata_kuliah_nama === 'Pemrograman Web')).toBe(true)
   })
 
-  test('pengurus ormawa (tanpa kelas) -> 200 + data [] (bukan 404)', async () => {
+  test('pengurus ormawa (tanpa kelas) -> 200 + semua jadwal (bukan [] / 404)', async () => {
     const r = await call('GET', '/api/v1/academic/jadwal-kuliah', { role: 'pengurus' })
     assertRouteExists(r.json, 'A01')
     expect(r.status).toBe(200)
-    expect(expectList(r.json)).toEqual([])
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.some((j) => j.mata_kuliah_nama === 'Pemrograman Web')).toBe(true)
   })
 
-  test('panitia event (tanpa kelas) -> 200 + data [] (bukan 404)', async () => {
+  test('panitia event (tanpa kelas) -> 200 + semua jadwal (bukan [] / 404)', async () => {
     const r = await call('GET', '/api/v1/academic/jadwal-kuliah', { role: 'panitia' })
     assertRouteExists(r.json, 'A01')
     expect(r.status).toBe(200)
-    expect(expectList(r.json)).toEqual([])
+    const items = expectList(r.json)
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.some((j) => j.mata_kuliah_nama === 'Pemrograman Web')).toBe(true)
   })
 
   // T1 (28 Nov 2026): jalur TERFILTER (kelas_id diberikan) = baca publik —
   // jadwal kuliah per kelas adalah informasi publik kampus (dipajang; tanpa
   // nama mahasiswa). PF/PO/PE mendapat jadwal kelas itu (200), bukan 404
-  // 'Kelas tidak ditemukan'. Tanpa filter mereka tetap 200 [] (tiga test
-  // di atas); mahasiswa kelas lain tetap 404 (test di bawah).
+  // 'Kelas tidak ditemukan'. Tanpa filter mereka kini mendapat SEMUA jadwal
+  // (tiga test di atas — walkthrough 28 Nov 2026); mahasiswa kelas lain
+  // tetap 404 (test di bawah).
   test('pengelola fasilitas meminta jadwal TERFILTER kelas_id -> 200 + jadwal kelas itu', async () => {
     const kelasId = await kelasIdDenganJadwal()
     const r = await call('GET', `/api/v1/academic/jadwal-kuliah?kelas_id=${kelasId}`, { role: 'pengelola' })
