@@ -2,7 +2,7 @@
 
 > **Final: Sabtu, 28 Nov 2026, 09.00 WIB — 20 menit/tim:** 8–10 menit paparan + live demo, 5–7 menit Q&A, 3 menit transisi. **Target: demo 8 menit, Q&A 6 menit, transisi 3 menit, buffer 3 menit.**
 > **10 slide.** Satu orang bicara saat demo (Lead), satu orang mengoperasikan aplikasi. Slide 5 adalah layar aplikasi — bukan slide.
-> Sumber angka: `rumusan-awal-akhir.md` §2.1, §15, §19.1; `inventaris-layanan-pnj.md`; `sprint0/` (hasil akhir: harness **1371 tes (1371 pass / 0 fail, 66 file)** (CI run 46098890596, HEAD `cbdd7fc`), terverifikasi 28 Nov 2026 ~09.40 WIB; **139 commit**, HEAD `cbdd7fc` per 28 Nov 2026 ~09.40 WIB, repo `mzkrl/SPNJ`; OpenAPI live **134 paths / 163 operasi**, Neon **60 entri (56 tabel + 4 view)**, direktori **28 terintegrasi / 7 sebagian / 33 tautan dari 68 fungsi distinct** (33/8/33 per-entri)).
+> Sumber angka: `rumusan-awal-akhir.md` §2.1, §15, §19.1; `inventaris-layanan-pnj.md`; `sprint0/` (hasil akhir: harness **1371 tes (1371 pass / 0 fail, 66 file)** (CI run 46103172277, HEAD `c2fd233`), terverifikasi 28 Nov 2026 ~10.35 WIB; **151 commit**, HEAD `c2fd233` per 28 Nov 2026 ~10.35 WIB, repo `mzkrl/SPNJ`; OpenAPI live **133 paths / 162 operasi**, Neon **60 entri (56 tabel + 4 view)**, direktori **28 terintegrasi / 7 sebagian / 33 tautan dari 68 fungsi distinct** (33/8/33 per-entri)).
 
 ## Slide 1 — Judul (0:00–0:30, 30 detik)
 
@@ -32,7 +32,7 @@
 ## Slide 4 — Arsitektur: modular monolith yang bisa dijelaskan (2:30–3:30, 1 menit)
 
 - **Judul:** Satu Repo, Satu Deploy, Satu Database — Modular Monolith.
-- **Isi:** Backend **ElysiaJS 2 (2.0.0-rc.4, pin exact) + Bun** · Frontend **React + Vite SPA di Vercel (app.ajsb.tech) + mirror Cloudflare Pages (statis saja)** · **PostgreSQL + MinIO self-hosted di VPS** (2 GB) · ORM **Drizzle** (pool maks. 5) · OpenAPI 3.1 (**134 paths / 163 operasi live**) sebagai kontrak integrasi.
+- **Isi:** Backend **ElysiaJS 2 (2.0.0-rc.4, pin exact) + Bun** · Frontend **React + Vite SPA di Vercel (app.ajsb.tech) + mirror Cloudflare Pages (statis saja)** · **PostgreSQL + MinIO self-hosted di VPS** (2 GB) · ORM **Drizzle** (pool maks. 5) · OpenAPI 3.1 (**133 paths / 162 operasi live**) sebagai kontrak integrasi.
 - **Aturan batas modul L1–L6 (sebut 1 baris):** tidak ada akses tabel lintas modul langsung; efek samping hanya lewat service publik / domain event.
 - **Aturan bentrok (1 baris):** satu service pengecekan + `EXCLUDE USING gist` di database — bentrok ditolak di DB, bukan hanya di UI.
 - **Catatan pembicara:** Satu slide, satu diagram + 4 poin. Jangan masuk ke detail kode — detail ada untuk Q&A.
@@ -53,9 +53,9 @@
 
 - **Judul:** Bukan Klaim — Ini Buktinya.
 - **Isi (angka dari repo, semua terverifikasi):**
-  - **1371 tes (1371 pass / 0 fail, 66 file)** (CI run 46098890596, HEAD `cbdd7fc`) — `bun test` dengan fixture harness di GitHub Actions (Postgres + MinIO sebagai service), terverifikasi 28 Nov 2026 ~09.40 WIB. 0 fail — race POST qr-token putaran 12 sudah diperbaiki di putaran 13 (semantik 200/201 ditegaskan di tes).
-  - **60 entri Neon** (56 tabel live — 50 di `database-schema.sql` paket + 6 dari migrasi 009–018 (015 tanpa tabel baru: trigger `audit_no_truncate` — blokir TRUNCATE audit; 016 tanpa tabel baru: `forbid_audit_mutation` — cabut pengecualian owner TRUNCATE audit; 017 tanpa tabel baru: EXCLUDE maintenance + partial-unique satu token QR aktif/event; 018 tanpa tabel baru: kolom `token_hash` + `kode_verifikasi_hash` + backfill, plaintext display-only + fallback bila hash NULL) — + 4 view), 12 modul, **134 paths / 163 operasi OpenAPI live**.
-  - **139 commit** di repo `mzkrl/SPNJ` (HEAD `cbdd7fc` per 28 Nov 2026 ~09.40 WIB, riwayat kecil dan berpesan jelas — bukan satu commit raksasa).
+  - **1371 tes (1371 pass / 0 fail, 66 file)** (CI run 46103172277, HEAD `c2fd233`) — `bun test` dengan fixture harness di GitHub Actions (Postgres + MinIO sebagai service), terverifikasi 28 Nov 2026 ~10.35 WIB. 0 fail — race POST qr-token putaran 12 sudah diperbaiki di putaran 13 (semantik 200/201 ditegaskan di tes).
+  - **60 entri Neon** (56 tabel live — 50 di `database-schema.sql` paket + 6 dari migrasi 009–018 (015 tanpa tabel baru: trigger `audit_no_truncate` — blokir TRUNCATE audit; 016 tanpa tabel baru: `forbid_audit_mutation` — cabut pengecualian owner TRUNCATE audit; 017 tanpa tabel baru: EXCLUDE maintenance + partial-unique satu token QR aktif/event; 018 tanpa tabel baru: kolom `token_hash` + `kode_verifikasi_hash` + backfill, plaintext display-only + fallback bila hash NULL) — + 4 view), 12 modul, **133 paths / 162 operasi OpenAPI live**.
+  - **151 commit** di repo `mzkrl/SPNJ` (HEAD `c2fd233` per 28 Nov 2026 ~10.35 WIB, riwayat kecil dan berpesan jelas — bukan satu commit raksasa).
   - Data demo yang bisa dicek juri: IPK **3,63** (18 SKS), kuis E-Learning nilai **80**, lab dinilai **85**, 8 buku, 12 karya tampil di katalog publik (6 Modul H + 6 Koleksi TIK D4); +1 diajukan +1 ditolak di luar katalog publik, 1 wisuda diajukan.
   - Keamanan: RBAC 7 peran, audit log append-only (trigger + REVOKE), seed-reset terkunci `X-Api-Key` (salah key → 404), bcrypt cost 10, rate limit login.
   - Observabilitas: log JSON + `request_id` di halaman error, 6 metrik, alert Discord untuk error 500.

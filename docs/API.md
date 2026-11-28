@@ -2,7 +2,7 @@
 
 > **Status dokumen:** 28 Nov 2026, ~08.55 WIB — ditulis dari spesifikasi OpenAPI live + kode backend.
 > **API live:** `https://api.ajsb.tech` — spesifikasi mesin: `https://api.ajsb.tech/openapi/json`
-> **Versi yang didokumentasikan:** v1 REST — **134 path, 163 operasi** (terverifikasi live 28 Nov 2026 ~08.55 WIB).
+> **Versi yang didokumentasikan:** v1 REST — **133 path, 162 operasi** (terverifikasi live 28 Nov 2026 ~10.35 WIB).
 > Dokumen ini adalah panduan cara memakai API. Spesifikasi formal (skema JSON per endpoint) tetap ada di `/openapi/json`.
 > Dokumen strategi integrasi (adapter sistem lama, webhook, Strangler Fig) ada di `openapi-integrasi.md` di paket rumusan.
 
@@ -192,7 +192,7 @@ Menghapus sesi di server. Respons: `{"ok":true}`. Setelah logout, cookie lama me
 
 ### 3.2 Kunci API per-user (untuk program, automatisasi & MCP)
 
-> **Status: LIVE — 28 Nov 2026.** Modul kunci API sudah live dan endpoint-nya muncul di `/openapi/json` (134 path / 163 operasi, terverifikasi ~08.55 WIB): `GET /api/v1/api-keys`, `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id`. Bagian ini mendokumentasikan perilaku live yang sudah diverifikasi.
+> **Status: LIVE — 28 Nov 2026.** Modul kunci API sudah live dan endpoint-nya muncul di `/openapi/json` (133 path / 162 operasi, terverifikasi ~10.35 WIB): `GET /api/v1/api-keys`, `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id`. Bagian ini mendokumentasikan perilaku live yang sudah diverifikasi.
 
 **Apa itu kunci API?** Kunci API adalah kata sandi khusus untuk program — supaya script, bot, atau server MCP Anda bisa memanggil API SuperPNJ tanpa login lewat browser. Satu user boleh punya beberapa kunci (mis. satu untuk bot pengingat tugas, satu untuk server MCP), masing-masing bisa dicabut sendiri-sendiri.
 
@@ -775,11 +775,11 @@ curl -s https://api.ajsb.tech/api/v1/verify/certificate/K7M4P9
 | GET | `/api/v1/admin/metrics` | SA | Metrik in-memory (6 metrik — lihat observabilitas di `observabilitas-telemetri.md`). |
 | POST | `/api/v1/telemetry/client-error` | Semua login | Laporkan error dari frontend. Butuh login (cookie sesi atau Bearer). Rate limit 10/menit/IP. |
 
-Semua endpoint di atas muncul di `/openapi/json` live per deployment saat ini (134 paths / 163 operasi, HEAD `cff0024`); setelah deploy `eb4ed47`, `GET /api/v1/status` disembunyikan dari spec (`hide: true`) sehingga menjadi 133 paths / 162 operasi. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
+Semua endpoint di atas muncul di `/openapi/json` live per deployment saat ini (133 paths / 162 operasi, HEAD `c2fd233`), **kecuali** `GET /api/v1/status` — disembunyikan dari spec sejak `eb4ed47` (`hide: true`): endpointnya tetap ada dan perilakunya benar (butuh `X-Status-Key`, 404 tanpa header), tapi tidak muncul di `/openapi/json`. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
 
 ## 8. Modul yang sudah live sejak 28 Nov 2026 (dulu 'segera hadir')
 
-Modul-modul di bawah ini **sudah live** dan terverifikasi di `/openapi/json` (134 path / 163 operasi, 28 Nov 2026 ~08.55 WIB). Tabel endpoint-nya akurat terhadap spesifikasi live; pada revisi berikutnya bagian ini digabungkan ke §7.
+Modul-modul di bawah ini **sudah live** dan terverifikasi di `/openapi/json` (133 path / 162 operasi, 28 Nov 2026 ~10.35 WIB). Tabel endpoint-nya akurat terhadap spesifikasi live; pada revisi berikutnya bagian ini digabungkan ke §7.
 
 ### 8.1 Kunci API per-user — `POST/GET/DELETE /api/v1/api-keys`
 
@@ -889,7 +889,7 @@ curl -s -X POST https://api.ajsb.tech/api/v1/laporan/ \
 
 MCP (Model Context Protocol) adalah cara supaya asisten AI bisa memanggil API Anda lewat "tools". Pola yang disarankan:
 
-1. **Satu tool per endpoint yang sering dipakai** (mis. `superpnj_dashboard`, `superpnj_cari_buku`, `superpnj_buat_laporan`, `superpnj_daftar_event`). Jangan mengekspos semua 163 operasi — pilih yang aman dan berguna.
+1. **Satu tool per endpoint yang sering dipakai** (mis. `superpnj_dashboard`, `superpnj_cari_buku`, `superpnj_buat_laporan`, `superpnj_daftar_event`). Jangan mengekspos semua 162 operasi — pilih yang aman dan berguna.
 2. **Kunci API disimpan di server MCP** (environment variable), bukan di klien. Klien MCP tidak pernah melihat kunci.
 3. **Peran kunci = peran pemiliknya.** Bila server MCP memakai kunci milik mahasiswa, semua tool-nya hanya bisa melakukan hal-hal mahasiswa — otomatis, tanpa kode tambahan.
 4. **Tool yang mengubah data** (buat laporan, ajukan peminjaman) harus meminta konfirmasi pengguna sebelum dieksekusi, dan memakai `Idempotency-Key` supaya tidak ganda bila dipanggil dua kali.
@@ -961,7 +961,7 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pasti padahal belum:
 
-1. **Modul §8 (dulu 'segera hadir')** — semuanya sudah live dan terverifikasi dari `/openapi/json` (134 path / 163 operasi, 28 Nov 2026 ~08.55 WIB). Yang masih berupa tautan (bukan endpoint) ada di §8.6.
+1. **Modul §8 (dulu 'segera hadir')** — semuanya sudah live dan terverifikasi dari `/openapi/json` (133 path / 162 operasi, 28 Nov 2026 ~10.35 WIB). Yang masih berupa tautan (bukan endpoint) ada di §8.6.
 2. **Contoh request untuk endpoint yang hanya bisa dipanggil dengan peran tertentu** (mis. `POST /events/` sebagai panitia) — body-nya diambil dari skema OpenAPI, tetapi tidak semuanya diuji live dengan akun peran tersebut (hanya contoh mahasiswa + beberapa contoh admin yang diuji live). Bila contoh tidak jalan, cek skema di `/openapi/json` — itu sumber kebenaran terakhir.
 3. **Peran untuk `POST /peminjaman`** (mahasiswa + super_admin) — disimpulkan dari `reservation.create` di matriks RBAC + komentar kode (peminjam = diri sendiri). Penjaga route-nya tidak berhasil dibaca secara eksplisit saat penulisan dokumen ini.
 4. **`GET /organisasi` dan `GET /organisasi/:id`** — di kode tidak ada penjaga peran eksplisit (hanya login); penyaringan dilakukan di service. Bila service ternyata mengembalikan organisasi untuk pengelola fasilitas juga, itu perilaku service, bukan penjaga route.
@@ -969,4 +969,4 @@ Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pas
 
 ---
 
-*Dokumen ini ditulis dari spesifikasi OpenAPI live (134 path / 163 operasi, 28 Nov 2026 ~08.55 WIB) + kode backend di `apps/backend/src/` + dokumen strategi `openapi-integrasi.md`. Bila ada perbedaan antara dokumen ini dan `/openapi/json`, yang berlaku adalah `/openapi/json` + perilaku live.*
+*Dokumen ini ditulis dari spesifikasi OpenAPI live (133 path / 162 operasi, 28 Nov 2026 ~10.35 WIB) + kode backend di `apps/backend/src/` + dokumen strategi `openapi-integrasi.md`. Bila ada perbedaan antara dokumen ini dan `/openapi/json`, yang berlaku adalah `/openapi/json` + perilaku live.*
