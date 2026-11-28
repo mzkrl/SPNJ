@@ -11,6 +11,7 @@ import { ROUTES, dokumenUbah } from '@/lib/routes'
 import { deleteDokumen, getDokumen } from './api'
 import type { Dokumen } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL } from './types'
+import ConfirmDialog from '../settings/ConfirmDialog'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -30,6 +31,10 @@ export default function DetailDokumen() {
   const [error, setError] = useState('')
   const [hapusErr, setHapusErr] = useState('')
   const [menghapus, setMenghapus] = useState(false)
+  // Dialog konfirmasi in-app (walkthrough 28 Nov 2026: window.confirm
+  // auto-dismiss di browser headless → aksi batal diam-diam, pola yang sama
+  // seperti tombol "Cabut" kunci API; pakai ConfirmDialog yang sama).
+  const [tanyaHapus, setTanyaHapus] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -52,7 +57,6 @@ export default function DetailDokumen() {
 
   async function hapus() {
     if (!id || !dokumen) return
-    if (!window.confirm(`Hapus "${dokumen.judul}" dari katalog? Tindakan ini tidak bisa dibatalkan.`)) return
     setHapusErr('')
     setMenghapus(true)
     try {
@@ -60,6 +64,7 @@ export default function DetailDokumen() {
       navigate(ROUTES.dokumen)
     } catch (e) {
       setHapusErr(errMessage(e))
+      setTanyaHapus(false)
     } finally {
       setMenghapus(false)
     }
@@ -138,7 +143,7 @@ export default function DetailDokumen() {
           {isSuperAdmin ? (
             <button
               type="button"
-              onClick={() => void hapus()}
+              onClick={() => setTanyaHapus(true)}
               disabled={menghapus}
               className="inline-flex h-11 items-center justify-center rounded-lg bg-red-700 px-5 text-base font-medium text-white hover:bg-red-600 disabled:pointer-events-none disabled:opacity-50"
             >
@@ -146,6 +151,16 @@ export default function DetailDokumen() {
             </button>
           ) : null}
         </div>
+      ) : null}
+      {tanyaHapus && dokumen ? (
+        <ConfirmDialog
+          judul="Hapus dokumen?"
+          deskripsi={`Hapus "${dokumen.judul}" dari katalog? Tindakan ini tidak bisa dibatalkan.`}
+          labelKonfirmasi="Hapus dokumen"
+          sibuk={menghapus}
+          onKonfirmasi={() => void hapus()}
+          onBatal={() => setTanyaHapus(false)}
+        />
       ) : null}
       {hapusErr ? <p className="mt-3 text-sm text-red-700">{hapusErr}</p> : null}
     </div>

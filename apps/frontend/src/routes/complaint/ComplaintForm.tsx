@@ -8,17 +8,52 @@
 // Foto diunggah via backend proxy (api.uploadPhoto); bila layanan unggah
 // belum tersedia, laporan TETAP dibuat tanpa foto (P0-10) + pemberitahuan.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
+import { ROUTES, pengaduanDetail } from '@/lib/routes'
 import { UploadUnavailableError, createLaporan, uploadPhoto } from './api'
 import { ErrorBox } from './ErrorBox'
 import { MAX_PHOTO_BYTES, validatePhotoFile } from './photo'
 import { KATEGORI_LABEL, LAPORAN_KATEGORI, type Laporan, type LaporanKategori } from './types'
-import { pengaduanDetail } from '@/lib/routes'
 
 const inputCls =
   'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-primary-700 focus:outline-2 focus:outline-primary-700'
 const fieldErrCls = 'mt-1 text-sm font-medium text-red-700'
+
+type FieldErrors = { lokasi?: string; deskripsi?: string; foto?: string }
+
+/**
+ * Pesan error satu field (undefined = valid). Dipakai validate() penuh saat
+ * submit DAN validasi per-field saat blur — supaya error satu field bisa
+ * HILANG begitu field itu diperbaiki.
+ *
+ * ROOT CAUSE validasi palsu walkthrough 28 Nov 2026 (defect #8/#9/#15):
+ * validate() lama membangun `errors` hanya untuk field yang sedang gagal lalu
+ * `setFieldErrors((e) => ({ ...e, ...errors }))` — MERGE, bukan ganti. Error
+ * "Deskripsi terlalu singkat" yang sekali ter-set (mis. blur saat deskripsi
+ * masih kosong/pendek, sebelum pengguna selesai mengetik 70–130 karakter)
+ * TIDAK PERNAH terhapus, karena validate() berikutnya tidak lagi memuat kunci
+ * `deskripsi` sehingga spread mempertahankan error lama. Error basi itu lalu
+ * tampil BERSAMAAN dengan penolakan role 403 dari server. Perbaikan: error
+ * selalu dihitung ulang penuh (replace), dan blur hanya menilai field-nya
+ * sendiri. Deskripsi <10 karakter tetap ditolak; deskripsi panjang yang valid
+ * tidak lagi memunculkan error ini.
+ */
+function fieldError(
+  field: 'lokasi' | 'deskripsi',
+  lokasiVal: string,
+  deskripsiVal: string,
+): string | undefined {
+  if (field === 'lokasi') {
+    if (!lokasiVal.trim()) return 'Lokasi wajib diisi — tulis gedung/ruangan tempat kejadian.'
+    if (lokasiVal.trim().length > 300) return 'Lokasi maksimal 300 karakter.'
+    return undefined
+  }
+  if (!deskripsiVal.trim()) return 'Deskripsi wajib diisi — ceritakan apa yang terjadi.'
+  if (deskripsiVal.trim().length < 10) return 'Deskripsi terlalu singkat — tulis minimal 10 karakter.'
+  return undefined
+}
 
 export function ComplaintForm({
   initialLokasi = '',
@@ -28,13 +63,18 @@ export function ComplaintForm({
   initialFasilitasId?: string
 }) {
   const navigate = useNavigate()
+  const { me } = useAuth()
+  // Role-gating (walkthrough 28 Nov 2026 defect #8): backend C102 hanya
+  // mengizinkan mahasiswa ("Hanya mahasiswa yang boleh membuat laporan").
+  // Jangan tawarkan form penuh yang pasti ditolak saat submit.
+  const bukanMahasiswa = me !== null && me.role_aktif !== 'mahasiswa'
   const [kategori, setKategori] = useState<LaporanKategori>('kerusakan_fasilitas')
   const [lokasi, setLokasi] = useState(initialLokasi)
   const [fasilitasId, setFasilitasId] = useState(initialFasilitasId)
   const [deskripsi, setDeskripsi] = useState('')
   const [foto, setFoto] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<{ lokasi?: string; deskripsi?: string; foto?: string }>({})
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [submitError, setSubmitError] = useState<unknown>(null)
   const [uploadNotice, setUploadNotice] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -66,15 +106,25 @@ export function ComplaintForm({
     setFoto(file)
   }, [])
 
+  /** Validasi penuh saat submit — MENGGANTI semua error lama (bukan merge). */
   const validate = useCallback((): boolean => {
-    const errors: { lokasi?: string; deskripsi?: string } = {}
-    if (!lokasi.trim()) errors.lokasi = 'Lokasi wajib diisi — tulis gedung/ruangan tempat kejadian.'
-    if (lokasi.trim().length > 300) errors.lokasi = 'Lokasi maksimal 300 karakter.'
-    if (!deskripsi.trim()) errors.deskripsi = 'Deskripsi wajib diisi — ceritakan apa yang terjadi.'
-    if (deskripsi.trim().length < 10) errors.deskripsi = 'Deskripsi terlalu singkat — tulis minimal 10 karakter.'
-    setFieldErrors((e) => ({ ...e, ...errors }))
+    const errors: FieldErrors = {}
+    const lokasiErr = fieldError('lokasi', lokasi, deskripsi)
+    if (lokasiErr) errors.lokasi = lokasiErr
+    const deskripsiErr = fieldError('deskripsi', lokasi, deskripsi)
+    if (deskripsiErr) errors.deskripsi = deskripsiErr
+    setFieldErrors((e) => ({ foto: e.foto, ...errors }))
     return Object.keys(errors).length === 0
   }, [lokasi, deskripsi])
+
+  /** Validasi satu field saat blur — error field itu dihitung ulang, field lain dibiarkan. */
+  const validateField = useCallback(
+    (field: 'lokasi' | 'deskripsi') => {
+      const err = fieldError(field, lokasi, deskripsi)
+      setFieldErrors((e) => ({ ...e, [field]: err }))
+    },
+    [lokasi, deskripsi],
+  )
 
   const handleSubmit = useCallback(
     async (ev: FormEvent) => {
@@ -113,6 +163,33 @@ export function ComplaintForm({
     },
     [validate, foto, kategori, lokasi, fasilitasId, deskripsi],
   )
+
+  // Role-gating: peran non-mahasiswa tidak pernah bisa submit (backend C102
+  // 403), jadi form penuh diganti pesan yang jelas + tautan relevan. "Kode
+  // laporan" (ErrorBox) hanya muncul dari submitError — yaitu SESUDAH submit
+  // gagal — tidak pernah sebelum submit.
+  if (bukanMahasiswa) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-6">
+        <h1 className="text-2xl font-semibold">Buat Laporan</h1>
+        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-base font-medium">Hanya mahasiswa yang bisa membuat laporan pengaduan.</p>
+          <p className="mt-2 text-base text-slate-600">
+            Kamu masuk sebagai {me ? ROLE_LABELS[me.role_aktif] : 'Tidak diketahui'} — laporan pengaduan hanya bisa dikirim oleh
+            mahasiswa. Laporan yang sudah masuk ditangani Admin Jurusan dan petugas terkait.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link to={ROUTES.pengaduan}>
+              <Button>Lihat daftar laporan</Button>
+            </Link>
+            <Link to={ROUTES.dashboard}>
+              <Button variant="outline">Kembali ke Dashboard</Button>
+            </Link>
+          </div>
+        </div>
+      </main>
+    )
+  }
 
   if (created) {
     return (
@@ -182,7 +259,7 @@ export function ComplaintForm({
             type="text"
             value={lokasi}
             onChange={(e) => setLokasi(e.target.value)}
-            onBlur={validate}
+            onBlur={() => validateField('lokasi')}
             placeholder="Contoh: Lab 3, Gedung TIK"
             maxLength={300}
             className={inputCls}
@@ -213,7 +290,7 @@ export function ComplaintForm({
             id="deskripsi"
             value={deskripsi}
             onChange={(e) => setDeskripsi(e.target.value)}
-            onBlur={validate}
+            onBlur={() => validateField('deskripsi')}
             rows={5}
             placeholder="Contoh: AC mati sejak pagi, ruangan panas."
             className={inputCls}

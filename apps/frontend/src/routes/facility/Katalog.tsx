@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { listFasilitas, FacilityApiError } from './api'
 import type { Fasilitas } from './types'
 import { ErrorAlert, FacilityPhoto, FasilitasStatusBadge, JENIS_LABEL, PageShell, toApiError } from './ui'
@@ -14,6 +15,12 @@ import { ROUTES, fasilitasAjukan, fasilitasDetail } from '@/lib/routes'
 const JENIS_VALID = ['lab', 'ruang_kelas', 'aula', 'perangkat'] as const
 
 export default function KatalogFasilitas() {
+  const { me } = useAuth()
+  // Role-gating (walkthrough 28 Nov 2026 defect #8/D4/D8/D13/D14): backend
+  // peminjaman hanya mengizinkan mahasiswa + super_admin (Ajukan.tsx gate +
+  // facility/routes.ts PEMINJAM). Jangan tawarkan tombol yang baru ditolak di
+  // halaman gate sesudah klik. me null (auth belum termuat) = jangan gate dulu.
+  const bisaMengajukan = !me || me.role_aktif === 'mahasiswa' || me.role_aktif === 'super_admin'
   const [items, setItems] = useState<Fasilitas[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<FacilityApiError | null>(null)
@@ -129,10 +136,20 @@ export default function KatalogFasilitas() {
                           Lihat ketersediaan
                         </Button>
                       </Link>
-                      {bisaDipinjam ? (
+                      {bisaDipinjam && bisaMengajukan ? (
                         <Link to={fasilitasAjukan(f.id)}>
                           <Button size="sm">Ajukan peminjaman</Button>
                         </Link>
+                      ) : bisaDipinjam ? (
+                        <span className="flex flex-col gap-1">
+                          <Button size="sm" disabled>
+                            Ajukan peminjaman
+                          </Button>
+                          <span className="text-xs text-slate-600">
+                            Peminjaman fasilitas hanya untuk mahasiswa — kamu masuk sebagai{' '}
+                            {me ? ROLE_LABELS[me.role_aktif] : 'Tidak diketahui'}.
+                          </span>
+                        </span>
                       ) : null}
                     </div>
                   </div>

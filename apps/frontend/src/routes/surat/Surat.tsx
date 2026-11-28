@@ -6,11 +6,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
-import { useAuth } from '@/lib/auth'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ajukanSurat, listSurat, mySurat } from './api'
 import type { Surat, SuratJenis, SuratStatus } from './types'
 import { SURAT_ALUR, SURAT_JENIS_PILIHAN, SURAT_STATUS_LABEL } from './types'
-import { suratDetail } from '@/lib/routes'
+import { ROUTES, suratDetail } from '@/lib/routes'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -24,6 +24,12 @@ export default function SuratPage() {
   const { me } = useAuth()
   const isMahasiswa = me?.role_aktif === 'mahasiswa'
   const isAdmin = me?.role_aktif === 'admin_jurusan' || me?.role_aktif === 'super_admin'
+  // Backend surat: ajukan + daftar milik sendiri = mahasiswa saja; daftar
+  // semua = admin saja (routes.ts surat: MAHASISWA_SAJA / admin guard).
+  // Peran lain (dosen, pengelola, ormawa, panitia) tidak punya daftar surat
+  // maupun form ajukan — jangan tampilkan teks "Ajukan surat pertama Anda di
+  // atas" yang menyesatkan (walkthrough 28 Nov 2026 defect #15/D5/D10/D12).
+  const bisaMelihatDaftar = isMahasiswa || isAdmin
 
   const [items, setItems] = useState<Surat[]>([])
   const [loading, setLoading] = useState(true)
@@ -132,7 +138,19 @@ export default function SuratPage() {
         </section>
       ) : null}
 
-      <section className="mt-6">
+      {!bisaMelihatDaftar ? (
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-lg font-semibold">Surat keterangan hanya untuk mahasiswa</h2>
+          <p className="mt-2 text-slate-700">
+            Surat keterangan hanya bisa diajukan oleh mahasiswa dan diproses oleh Admin Jurusan. Kamu masuk sebagai{' '}
+            {me ? ROLE_LABELS[me.role_aktif] : 'Tidak diketahui'} — peran ini tidak memiliki pengajuan surat.
+          </p>
+          <Link to={ROUTES.dashboard} className="mt-3 inline-block text-sm font-medium text-blue-700 underline">
+            Kembali ke Dashboard
+          </Link>
+        </section>
+      ) : (
+        <section className="mt-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-semibold">{isAdmin ? 'Semua pengajuan surat' : 'Surat saya'}</h2>
           {isAdmin ? (
@@ -197,7 +215,8 @@ export default function SuratPage() {
             ))}
           </ul>
         )}
-      </section>
+        </section>
+      )}
     </div>
   )
 }

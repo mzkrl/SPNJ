@@ -91,9 +91,11 @@ export default function PinjamanSaya() {
     <div className="mx-auto max-w-6xl p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Pinjaman Saya</h1>
+          <h1 className="text-2xl font-bold">{isAdmin ? 'Semua Pinjaman' : 'Pinjaman Saya'}</h1>
           <p className="mt-1 text-slate-600">
-            Buku yang sedang dipinjam dan riwayat pengembalian. Masa pinjam 14 hari.
+            {isAdmin
+              ? 'Semua pinjaman buku — admin memproses pengembalian dan kehilangan. Masa pinjam 14 hari.'
+              : 'Buku yang sedang dipinjam dan riwayat pengembalian. Masa pinjam 14 hari.'}
           </p>
         </div>
         <Link to={ROUTES.library}>

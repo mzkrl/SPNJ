@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/lib/auth'
+import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ROUTES, libraryDetail } from '@/lib/routes'
 import {
   createBook,
@@ -36,6 +36,12 @@ const KATEGORI_OPTIONS: Array<BukuKategori | ''> = [
 export default function KatalogBuku() {
   const { me } = useAuth()
   const isAdmin = me?.role_aktif === 'admin_jurusan' || me?.role_aktif === 'super_admin'
+  // Role-gating usulan (walkthrough 28 Nov 2026 defect #18/D4/D13): backend
+  // F09 hanya mengizinkan mahasiswa + dosen ("Hanya mahasiswa dan dosen yang
+  // boleh mengusulkan buku"). Form untuk peran lain disembunyikan — bukan
+  // dibiarkan aktif lalu diam/tolak saat submit (silent no-op).
+  // me null (auth belum termuat) = jangan gate dulu.
+  const bisaMengusulkan = !me || me.role_aktif === 'mahasiswa' || me.role_aktif === 'dosen'
 
   const [q, setQ] = useState('')
   const [kategori, setKategori] = useState<BukuKategori | ''>('')
@@ -254,40 +260,58 @@ export default function KatalogBuku() {
           Tidak menemukan buku yang dicari? Usulkan judulnya — dulu pengajuan seperti
           ini lewat Google Form, sekarang langsung dari sini.
         </p>
-        <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitUsulan}>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Judul buku
-            <input
-              value={usulanJudul}
-              onChange={(e) => setUsulanJudul(e.target.value)}
-              required
-              className="h-11 rounded-lg border border-slate-300 bg-white px-3"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Penulis
-            <input
-              value={usulanPenulis}
-              onChange={(e) => setUsulanPenulis(e.target.value)}
-              required
-              className="h-11 rounded-lg border border-slate-300 bg-white px-3"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Alasan (opsional)
-            <input
-              value={usulanAlasan}
-              onChange={(e) => setUsulanAlasan(e.target.value)}
-              placeholder="mis. referensi tugas akhir"
-              className="h-11 rounded-lg border border-slate-300 bg-white px-3"
-            />
-          </label>
-          <span className="flex items-end">
-            <Button type="submit">Kirim usulan</Button>
-          </span>
-        </form>
-        {usulanMsg ? <p className="mt-3 text-sm text-green-700">{usulanMsg}</p> : null}
-        {usulanErr ? <p className="mt-3 text-sm text-red-700">{usulanErr}</p> : null}
+        {bisaMengusulkan ? (
+          <>
+            <form className="mt-4 flex flex-wrap gap-3" onSubmit={submitUsulan}>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Judul buku
+                <input
+                  value={usulanJudul}
+                  onChange={(e) => setUsulanJudul(e.target.value)}
+                  required
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Penulis
+                <input
+                  value={usulanPenulis}
+                  onChange={(e) => setUsulanPenulis(e.target.value)}
+                  required
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Alasan (opsional)
+                <input
+                  value={usulanAlasan}
+                  onChange={(e) => setUsulanAlasan(e.target.value)}
+                  placeholder="mis. referensi tugas akhir"
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+                />
+              </label>
+              <span className="flex items-end">
+                <Button type="submit">Kirim usulan</Button>
+              </span>
+            </form>
+            {usulanMsg ? <p className="mt-3 text-sm text-green-700">{usulanMsg}</p> : null}
+            {usulanErr ? (
+              <p role="alert" className="mt-3 text-sm text-red-700">
+                {usulanErr}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <div className="mt-4">
+            <p className="text-sm text-slate-700">
+              Usulan buku baru hanya bisa dikirim oleh mahasiswa dan dosen. Kamu masuk sebagai{' '}
+              {me ? ROLE_LABELS[me.role_aktif] : 'Tidak diketahui'}.
+            </p>
+            <Link to={ROUTES.libraryLoans} className="mt-2 inline-block text-sm font-medium text-blue-700 underline">
+              Lihat usulan buku
+            </Link>
+          </div>
+        )}
       </section>
 
       {isAdmin ? (

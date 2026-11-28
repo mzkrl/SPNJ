@@ -16,7 +16,7 @@ import {
   getRiwayat,
 } from './api'
 import type { Availability, Fasilitas, Peminjaman } from './types'
-import { formatRentangJam, formatTanggal, todayIso } from './format'
+import { formatJam, formatRentangJam, formatTanggal, todayIso } from './format'
 import {
   ErrorAlert,
   FacilityPhoto,
@@ -28,6 +28,37 @@ import {
   toApiError,
 } from './ui'
 import { ROUTES, fasilitasAjukan, fasilitasAjukanSlot } from '@/lib/routes'
+import { ROLE_LABELS } from '@/lib/auth'
+
+/** Jam sekarang "HH:MM" di Asia/Jakarta (WIB). */
+export function jamWibSekarang(sekarang: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(sekarang)
+}
+
+/** Tanggal "YYYY-MM-DD" di Asia/Jakarta (WIB) untuk suatu waktu. */
+export function tanggalWib(sekarang: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(sekarang)
+}
+
+/**
+ * Slot sudah lewat bila tanggalnya sebelum hari ini (WIB), atau hari ini dan
+ * jam selesainya sudah lewat dari jam sekarang (WIB). Slot kemarin/lusa tidak
+ * pernah ditawarkan; slot hari ini yang jam selesainya == jam sekarang
+ * dianggap lewat (tidak ada sisa waktu pakai).
+ * (walkthrough 28 Nov 2026 defect #20/D3: slot 07.00–08.00 ditawarkan pukul
+ * 19.05 lalu ditolak server "Tidak bisa meminjam slot yang sudah lewat".)
+ */
+export function isSlotLewat(tanggal: string, jamSelesai: string, sekarang: Date = new Date()): boolean {
+  const hariIni = tanggalWib(sekarang)
+  if (tanggal < hariIni) return true
+  if (tanggal > hariIni) return false
+  return jamSelesai <= jamWibSekarang(sekarang)
+}
 
 export default function DetailFasilitas() {
   const { id } = useParams<{ id: string }>()
@@ -35,6 +66,9 @@ export default function DetailFasilitas() {
   const { me } = useAuth()
   const isPengelola = me?.role_aktif === 'pengelola_fasilitas'
   const isAdmin = me?.role_aktif === 'admin_jurusan'
+  // Role-gating (walkthrough 28 Nov 2026 defect #8/D8/D13/D14): peminjaman
+  // hanya untuk mahasiswa + super_admin (gate yang sama di Ajukan.tsx).
+  const bisaMengajukan = !me || me.role_aktif === 'mahasiswa' || me.role_aktif === 'super_admin'
 
   const [fasilitas, setFasilitas] = useState<Fasilitas | null>(null)
   const [availability, setAvailability] = useState<Availability | null>(null)
@@ -122,6 +156,16 @@ export default function DetailFasilitas() {
 
   const bisaDipinjam = fasilitas.status === 'tersedia'
 
+  // Slot yang sudah lewat (WIB) ditandai terisi "Sudah lewat" supaya
+  // SlotGrid menampilkannya non-klik — jangan ditawarkan sebagai
+  // "Kosong — ketuk untuk mengajukan". SlotGrid tidak diubah (di luar
+  // cakupan file ini); penandaan lewat status-lah yang menonaktifkannya.
+  const slotTampil = (availability?.slot ?? []).map((s) =>
+    s.status === 'kosong' && isSlotLewat(tanggal, s.jam_selesai)
+      ? { ...s, status: 'terisi' as const, penyebab: 'Sudah lewat' }
+      : s,
+  )
+
   return (
     <PageShell
       title={fasilitas.nama}
@@ -145,12 +189,20 @@ export default function DetailFasilitas() {
           </div>
           {fasilitas.deskripsi ? <p className="mt-3 text-slate-700">{fasilitas.deskripsi}</p> : null}
           <div className="mt-4">
-            {bisaDipinjam ? (
+            {bisaDipinjam && bisaMengajukan ? (
               <Link to={fasilitasAjukan(fasilitas.id, tanggal)}>
                 <Button>Ajukan peminjaman</Button>
               </Link>
             ) : (
-              <Button disabled>Ajukan peminjaman</Button>
+              <div className="flex flex-col items-start gap-2">
+                <Button disabled>Ajukan peminjaman</Button>
+                {bisaDipinjam ? (
+                  <p className="text-sm text-slate-600">
+                    Peminjaman fasilitas hanya untuk mahasiswa — kamu masuk sebagai{' '}
+                    {me ? ROLE_LABELS[me.role_aktif] : 'Tidak diketahui'}.
+                  </p>
+                ) : null}
+              </div>
             )}
           </div>
         </div>
@@ -171,12 +223,34 @@ export default function DetailFasilitas() {
             {availError ? (
               <ErrorAlert error={availError} onRetry={() => void loadAvailability()} />
             ) : availability ? (
-              <SlotGrid
-                slots={availability.slot}
-                onPickEmpty={(slot) =>
-                  navigate(fasilitasAjukanSlot(fasilitas.id, tanggal, slot.jam_mulai, slot.jam_selesai))
-                }
-              />
+              bisaMengajukan ? (
+                <SlotGrid
+                  slots={slotTampil}
+                  onPickEmpty={(slot) =>
+                    navigate(fasilitasAjukanSlot(fasilitas.id, tanggal, slot.jam_mulai, slot.jam_selesai))
+                  }
+                />
+              ) : (
+                // Peran tak-berhak: grid baca-saja (tanpa tombol) + penjelasan —
+                // klik slot tidak boleh berujung di halaman gate Ajukan.tsx.
+                <div>
+                  <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4" aria-label="Ketersediaan per jam">
+                    {slotTampil.map((s) => (
+                      <li key={`${s.jam_mulai}-${s.jam_selesai}`} className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-3">
+                        <span className="block font-medium text-slate-700">
+                          {formatJam(s.jam_mulai)}–{formatJam(s.jam_selesai)}
+                        </span>
+                        <span className="text-sm text-slate-600">
+                          {s.status === 'kosong' ? 'Kosong' : `Terisi${s.penyebab ? ` — ${s.penyebab}` : ''}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-sm text-slate-600">
+                    Peminjaman fasilitas hanya untuk mahasiswa — slot tidak bisa diajukan dari peran ini.
+                  </p>
+                </div>
+              )
             ) : (
               <p>Memuat ketersediaan…</p>
             )}
