@@ -576,6 +576,44 @@ describe('I11/I12/I13/I14/I15/I16 — lab', () => {
     expectErrorEnvelope(kedua.body, 'INVALID_TRANSITION')
   })
 
+  test.skipIf(skipELDb)('kontrol grading: list dosen menampilkan pengumpulan BELUM dinilai; PATCH menyimpan nilai 85', async () => {
+    // Bukti item 5 putaran perbaikan 2: kontrol grading dosen (FormNilai)
+    // memang hanya dirender untuk pengumpulan berstatus 'dikumpulkan'.
+    // Alurnya diuji end-to-end di level API: kumpulkan (mahasiswa) ->
+    // list dosen menampilkan status 'dikumpulkan' + nilai null -> PATCH
+    // nilai (jalur yang dipakai FormNilai) -> list menampilkan nilai
+    // tersimpan + status 'dinilai' (kontrol tidak lagi tampil — by design,
+    // penilaian sekali; nilai kedua -> 422, sudah diuji di atas).
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    const kursusId = await buatKursusSql()
+    const labId = await buatLabSql(kursusId, { bahasa: 'python' })
+    await reqJson(
+      `/api/v1/elearning/lab/${labId}/kumpulkan`,
+      bodyInit('POST', { kode: 'print("belum dinilai")', bahasa: 'python' }, mhs),
+    )
+
+    const sebelum = await reqJson(`/api/v1/elearning/lab/${labId}/pengumpulan`, { headers: { cookie: dosen } })
+    expect(sebelum.status).toBe(200)
+    expect(listOf(sebelum.body).length).toBe(1)
+    expect(listOf(sebelum.body)[0].status).toBe('dikumpulkan')
+    expect(listOf(sebelum.body)[0].nilai).toBeNull()
+    const pengumpulanId = String(listOf(sebelum.body)[0].id)
+
+    const nilai = await reqJson(
+      `/api/v1/elearning/pengumpulan/${pengumpulanId}/nilai`,
+      bodyInit('PATCH', { nilai: 85, komentar_dosen: 'Bagus.' }, dosen),
+    )
+    expect(nilai.status).toBe(200)
+    expect(dataOf(nilai.body).status).toBe('dinilai')
+    expect(dataOf(nilai.body).nilai).toBe(85)
+
+    const sesudah = await reqJson(`/api/v1/elearning/lab/${labId}/pengumpulan`, { headers: { cookie: dosen } })
+    expect(sesudah.status).toBe(200)
+    expect(listOf(sesudah.body)[0].status).toBe('dinilai')
+    expect(listOf(sesudah.body)[0].nilai).toBe(85)
+  })
+
   test.skipIf(skipELDb)('pengumpulan: mahasiswa hanya melihat miliknya; dosen melihat semua', async () => {
     const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
     const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')

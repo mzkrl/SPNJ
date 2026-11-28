@@ -37,7 +37,7 @@ function errMessage(e: unknown): string {
 const inputCls =
   'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-600 focus:outline-none'
 
-function FormNilai({
+export function FormNilai({
   pengumpulan,
   onSelesai,
 }: {
@@ -89,6 +89,18 @@ function FormNilai({
       </Button>
     </div>
   )
+}
+
+/** Kontrol grading yang tampil untuk satu pengumpulan (putaran perbaikan
+ *  2, item 5 — hasil penyelidikan): form nilai HANYA untuk pengumpulan
+ *  BELUM dinilai ('dikumpulkan'); yang sudah dinilai menampilkan catatan
+ *  "Sudah dinilai" dan TIDAK bisa dinilai ulang — endpoint PATCH
+ *  /api/v1/elearning/pengumpulan/:id/nilai menolak penilaian kedua dengan
+ *  422 (sengaja, penilaian sekali). Jadi kontrol grading memang ada — ia
+ *  hanya tidak tampil untuk submission yang sudah dinilai (nilai 85 di
+ *  walkthrough). Diekspor supaya bisa diuji (Lab.test.tsx). */
+export function kontrolGradingPengumpulan(p: PengumpulanLab): 'form-nilai' | 'sudah-dinilai' {
+  return p.status === 'dikumpulkan' ? 'form-nilai' : 'sudah-dinilai'
 }
 
 /** Tombol "Jalankan" + area hasil — self-contained (state sendiri).
@@ -327,15 +339,16 @@ export default function Lab() {
                   </div>
                   {p.komentar_dosen ? <p className="mt-1 text-sm text-gray-700">Komentar: {p.komentar_dosen}</p> : null}
                   <pre className="mt-2 overflow-x-auto rounded-md bg-gray-900 p-3 font-mono text-xs text-gray-100">{p.kode}</pre>
-                  {p.status === 'dikumpulkan' ? <FormNilai pengumpulan={p} onSelesai={load} /> : null}
-                  {p.status === 'dinilai' ? (
+                  {kontrolGradingPengumpulan(p) === 'form-nilai' ? (
+                    <FormNilai pengumpulan={p} onSelesai={load} />
+                  ) : (
                     <p className="mt-3 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
                       Sudah dinilai{p.nilai !== null ? `: ${p.nilai}` : ''}. Nilai yang sudah
                       ditetapkan tidak bisa diubah dari sini — endpoint penilaian
                       (PATCH /api/v1/elearning/pengumpulan/:id/nilai) hanya mengizinkan
                       penilaian sekali dan menolak penilaian ulang.
                     </p>
-                  ) : null}
+                  )}
                 </li>
               ))}
             </ul>
