@@ -73,6 +73,13 @@ function corsHeaders(origin: string | null): Record<string, string> {
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-credentials': 'true',
+    // Putaran 16 (hunter CORS): tanpa Expose-Headers, browser TIDAK BISA
+    // membaca header respons di luar daftar safelist CORS — `Retry-After`
+    // (hitung mundur rate-limit Login.tsx) dan `X-Request-Id` (Kode
+    // laporan) selalu null di `res.headers.get()`. Diekspos di sini supaya
+    // berlaku untuk SEMUA respons (onRequest + 401 pra-cek + onError via
+    // set.headers).
+    'access-control-expose-headers': 'X-Request-Id, Retry-After',
     vary: 'Origin',
   }
 }
@@ -351,7 +358,11 @@ export const app = new Elysia()
   // error/auth dari onRequest (bug #2037); route OPTIONS inilah tempatnya.
   .options('/*', ({ set }) => {
     set.status = 204
-    set.headers['access-control-allow-methods'] = 'GET, POST, PATCH, DELETE, OPTIONS'
+    // Putaran 16 (hunter CORS): PUT ditambahkan — `api.put` terdefinisi di
+    // frontend (client.ts) walau saat ini zero caller; tanpa PUT di sini,
+    // pemakaian pertamanya akan gagal preflight di browser persis seperti
+    // bug B05 (Idempotency-Key) kemarin.
+    set.headers['access-control-allow-methods'] = 'GET, POST, PUT, PATCH, DELETE, OPTIONS'
     set.headers['access-control-allow-headers'] = 'Content-Type, Authorization, X-Request-Id, Idempotency-Key'
     set.headers['access-control-max-age'] = '86400'
     return ''

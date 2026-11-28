@@ -140,3 +140,49 @@ describe('putaran 14 — regression CORS preflight Idempotency-Key (cff0024) [ap
     expect(allow.toLowerCase()).toContain('idempotency-key')
   })
 })
+
+// Putaran 16 (hunter CORS) — dua celah sejenis bug B05 kemarin:
+// - Expose-Headers: tanpa `Access-Control-Expose-Headers`, browser tidak
+//   bisa membaca `Retry-After` (hitung mundur rate-limit Login.tsx) dan
+//   `X-Request-Id` (Kode laporan) — keduanya selalu null di
+//   `res.headers.get()` walau server mengirimnya.
+// - PUT laten: `api.put` terdefinisi di frontend (client.ts) dengan zero
+//   caller; tanpa PUT di allow-methods, pemakaian pertamanya gagal
+//   preflight di browser.
+describe('putaran 16 — regression CORS Expose-Headers + PUT [app penuh]', () => {
+  test('GET /api/v1/health (Origin allowlist) -> expose-headers memuat X-Request-Id, Retry-After', async () => {
+    const res = await app.handle(new Request(`${BASE}/api/v1/health`, { headers: { origin: ORIGIN } }))
+    expect(res.status).toBe(200)
+    const expose = res.headers.get('access-control-expose-headers') ?? ''
+    expect(expose.toLowerCase()).toContain('x-request-id')
+    expect(expose.toLowerCase()).toContain('retry-after')
+    // Header-nya sendiri memang dikirim (bukan hanya diekspos).
+    expect(res.headers.get('x-request-id')).toMatch(/^req_/)
+  })
+
+  test('401 pra-cek (tanpa cookie) juga membawa expose-headers — jalur new Response eksplisit', async () => {
+    const res = await app.handle(
+      new Request(`${BASE}/api/v1/laporan`, { headers: { origin: ORIGIN } }),
+    )
+    expect(res.status).toBe(401)
+    const expose = res.headers.get('access-control-expose-headers') ?? ''
+    expect(expose.toLowerCase()).toContain('x-request-id')
+    expect(expose.toLowerCase()).toContain('retry-after')
+  })
+
+  test('OPTIONS + access-control-request-method PUT -> 204, allow-methods memuat PUT', async () => {
+    const res = await app.handle(
+      new Request(`${BASE}/api/v1/peminjaman`, {
+        method: 'OPTIONS',
+        headers: {
+          origin: ORIGIN,
+          'access-control-request-method': 'PUT',
+          'access-control-request-headers': 'content-type',
+        },
+      }),
+    )
+    expect(res.status).toBe(204)
+    const methods = res.headers.get('access-control-allow-methods') ?? ''
+    expect(methods.toUpperCase()).toContain('PUT')
+  })
+})
