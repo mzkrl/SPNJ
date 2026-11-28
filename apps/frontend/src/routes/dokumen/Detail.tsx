@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 import { deleteDokumen, getDokumen } from './api'
 import type { Dokumen } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL } from './types'
@@ -71,7 +72,7 @@ export default function DetailDokumen() {
         <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
           {error || 'Dokumen tidak ditemukan.'}
         </p>
-        <Link to="/dokumen" className="mt-4 inline-block underline">
+        <Link to={ROUTES.dokumen} className="mt-4 inline-block underline">
           Kembali ke katalog
         </Link>
       </div>
@@ -80,7 +81,7 @@ export default function DetailDokumen() {
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <Link to="/dokumen" className="text-sm underline">
+      <Link to={ROUTES.dokumen} className="text-sm underline">
         ← Kembali ke katalog
       </Link>
       <h1 className="mt-4 text-2xl font-bold">{dokumen.judul}</h1>

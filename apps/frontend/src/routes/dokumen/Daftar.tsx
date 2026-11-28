@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 import { listDokumen } from './api'
 import type { Dokumen, DokumenKategori } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL, UNIT_OPTIONS } from './types'
@@ -88,7 +89,7 @@ export default function DaftarDokumen() {
           </p>
         </div>
         {isAdmin ? (
-          <Link to="/dokumen/baru">
+          <Link to={ROUTES.dokumenBaru}>
             <Button>Tambah dokumen</Button>
           </Link>
         ) : null}

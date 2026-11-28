@@ -3,7 +3,7 @@
 // target sentuh 44px, status = warna + ikon + kata) + §5.1 (skeleton, tanpa animasi fancy).
 // Kontrak: panduan-implementasi-teknis §3.1 (C06 agregasi read-only, satu query per
 // sumber lalu gabung di service — bukan N+1 per widget) + §4.2 (error menampilkan
-// error_code + request_id) + openapi-integrasi §2.1 (C06/C07/C09) + alur-pemakaian
+// pesan + "Kode laporan" dari request_id, tanpa error_code mentah) + openapi-integrasi §2.1 (C06/C07/C09) + alur-pemakaian
 // CORE-02 & §7 "Satu Hari di PNJ" (4 kartu jawaban dalam 5 detik, keadaan kosong eksplisit).
 //
 // PENYIMPANGAN dari tugas yang diberikan (panduan menang atas tugas/skill):
@@ -530,7 +530,7 @@ export default function Dashboard() {
           <SkeletonKartu judul="Notifikasi Belum Dibaca" />
         </div>
       ) : hasil?.errorDashboard ? (
-        // Error utama (C06 gagal): error_code + request_id + tombol coba lagi.
+        // Error utama (C06 gagal): pesan + "Kode laporan" (request_id via tampilKodeLaporan) + tombol coba lagi.
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6">
           <h2 className="text-xl font-bold text-red-900">Beranda belum bisa dimuat</h2>
           <p className="mt-2 text-base text-red-800">

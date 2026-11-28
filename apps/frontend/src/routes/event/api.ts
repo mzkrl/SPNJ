@@ -188,10 +188,12 @@ export const eventApi = {
   /**
    * E13 — unduh PDF sertifikat via streaming backend (§2i butir 5, §2h).
    * Endpoint default-nya JSON (C3/OpenAPI §3); PDF didapat lewat
-   * `?format=pdf`. Dua bentuk respons didukung: (a) body langsung
-   * application/pdf → stream sebagai blob; (b) JSON { data: { file_url } }
-   * → ambil file_url dengan cookie yang sama, lalu unduh sebagai blob.
-   * Frontend TIDAK pernah membuka URL MinIO mentah tanpa lewat backend.
+   * `?format=pdf` yang men-stream application/pdf langsung dari MinIO.
+   * Frontend TIDAK pernah membuka URL MinIO mentah tanpa lewat backend:
+   * `file_url` di JSON adalah bare object key MinIO (bukan URL), jadi
+   * cabang fallback fetch(file_url) DIHAPUS (putaran 16) — fetch key
+   * mentah itu resolve relatif ke origin frontend dan 404 di Vercel.
+   * Respons 200 yang bukan PDF adalah kondisi tak terduga → error.
    */
   async downloadCertificate(cert: Sertifikat): Promise<void> {
     const requestId = 'req_unknown'
@@ -201,20 +203,10 @@ export const eventApi = {
       throw new ApiError(res.status, err.code, err.request_id, err.message)
     }
     const contentType = res.headers.get('content-type') ?? ''
-    let blob: Blob
-    if (contentType.includes('application/pdf')) {
-      blob = await res.blob()
-    } else {
-      const body: unknown = await res.json().catch(() => null)
-      const url = (unwrap<{ file_url?: string }>(body)?.file_url ?? cert.file_url) as string | undefined
-      if (!url) throw new ApiError(res.status, 'INTERNAL_ERROR', requestId, 'Respons unduhan tidak berisi file PDF')
-      const fileRes = await fetchOrThrowNetworkError(url, { credentials: 'include' })
-      if (!fileRes.ok) {
-        const err = await parseErrorBody(fileRes)
-        throw new ApiError(fileRes.status, err.code, err.request_id, err.message)
-      }
-      blob = await fileRes.blob()
+    if (!contentType.includes('application/pdf')) {
+      throw new ApiError(res.status, 'INTERNAL_ERROR', requestId, 'Respons unduhan bukan file PDF')
     }
+    const blob = await res.blob()
     const objectUrl = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = objectUrl

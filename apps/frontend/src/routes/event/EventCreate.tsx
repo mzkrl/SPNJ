@@ -3,7 +3,7 @@
 // perlu), ruangan_id opsional, tanggal, jam, kuota (minimal 1 — EDGE: kuota
 // ≤ 0 ditolak "Kuota minimal 1."). Cek bentrok ruangan dilakukan server
 // (E02 dan E05 mengulang cek) — 409 CONFLICT_DETECTED
-// ditampilkan dengan error_code + request_id. Event tersimpan sebagai draft;
+// ditampilkan lewat ApiErrorBox: pesan + "Kode laporan" (request_id via tampilKodeLaporan). Event tersimpan sebagai draft;
 // tombol "Publikasikan" memanggil E05.
 
 import { useState, type FormEvent } from 'react'

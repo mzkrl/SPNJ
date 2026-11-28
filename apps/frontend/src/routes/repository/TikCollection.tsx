@@ -23,6 +23,7 @@ import { listKarya } from './api'
 import type { KaryaIlmiah, KaryaJenis } from './types'
 import { JENIS_LABEL } from './types'
 import { ApiError } from '@/api/client'
+import { ROUTES } from '@/lib/routes'
 
 /** Prodi koleksi ini — string kanonik prodi TI (wiring Fase 1 §17). */
 export const TIK_PRODI = 'Teknik Informatika'
@@ -92,7 +93,7 @@ export default function TikCollection() {
           dipublikasikan yang tampil.
         </p>
         <p className="mt-2 text-sm">
-          <Link to="/repository" className="text-blue-700 underline">
+          <Link to={ROUTES.repository} className="text-blue-700 underline">
             Lihat semua karya di katalog Repositori
           </Link>
         </p>

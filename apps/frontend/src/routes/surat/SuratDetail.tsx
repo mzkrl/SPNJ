@@ -7,6 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 import { getSurat, putuskanSurat, unduhSurat } from './api'
 import type { Surat } from './types'
 import { SURAT_JENIS_LABEL, SURAT_STATUS_LABEL } from './types'
@@ -82,7 +83,7 @@ export default function SuratDetailPage() {
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <Link to="/surat" className="text-sm font-medium text-blue-700 underline">
+      <Link to={ROUTES.surat} className="text-sm font-medium text-blue-700 underline">
         ← Kembali ke daftar surat
       </Link>
       <h1 className="mt-3 text-2xl font-bold">Detail surat keterangan</h1>

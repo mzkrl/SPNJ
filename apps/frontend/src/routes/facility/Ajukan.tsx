@@ -4,7 +4,7 @@
 // - Kirim dengan Idempotency-Key (satu kunci per pengajuan; double-submit tidak membuat dua baris).
 // - Bentrok (409 CONFLICT_DETECTED): baris TIDAK disimpan; tampilkan pesan + alternatives[]
 //   sebagai tombol yang mengisi ulang tanggal/jam (EDGE-01).
-// - Semua error menampilkan error_code + request_id.
+// - Semua error menampilkan pesan + "Kode laporan" (request_id via tampilKodeLaporan, tanpa error_code mentah).
 
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'

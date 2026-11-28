@@ -8,6 +8,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 import {
   createKuis,
   createLab,
@@ -437,7 +438,7 @@ function DetailKursus({ id }: { id: string }) {
 
   return (
     <div className="p-6">
-      <Link to="/elearning" className="text-sm text-blue-700 underline">
+      <Link to={ROUTES.elearning} className="text-sm text-blue-700 underline">
         ← Semua kursus
       </Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{kursus.judul}</h1>

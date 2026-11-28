@@ -2,7 +2,7 @@
 // unduh PDF (E-04 langkah 4). Sertifikat hanya ada untuk registrasi `hadir`
 // (gerbang dua lapis §2i butir 3) — layar ini tidak pernah "menerbitkan"
 // sendiri, hanya menampilkan yang sudah terbit + mengunduh via streaming
-// backend. Unduh gagal → error_code + request_id.
+// backend. Unduh gagal → pesan + "Kode laporan" (request_id via tampilKodeLaporan di ApiErrorBox).
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'

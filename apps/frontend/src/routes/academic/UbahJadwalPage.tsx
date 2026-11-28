@@ -8,7 +8,7 @@
 // Alur bentrok: sebelum simpan, cek C08 GET /calendar/conflicts untuk slot
 // baru; bila bentrok, tampilkan penabrak + alternatives[] (slot kosong
 // terdekat) dan tombol "Pakai slot ini". Bila server tetap menjawab 409
-// (CONFLICT_DETECTED), tampilkan error_code + request_id + pesan server,
+// (CONFLICT_DETECTED), tampilkan pesan server + "Kode laporan" (request_id via tampilKodeLaporan di ErrorBox),
 // lalu jalankan ulang cek bentrok untuk mengambil alternatives terbaru.
 // CATATAN: wrapper @/api/client saat ini membuang details/alternatives dari
 // body error (lihat helpers.readErrorExtras) — karena itu alternatives di

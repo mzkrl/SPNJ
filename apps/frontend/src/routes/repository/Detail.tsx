@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 import { getKarya, getUnduhUrl, kurasiKarya } from './api'
 import type { KaryaIlmiah } from './types'
 import { JENIS_LABEL, STATUS_KARYA_LABEL } from './types'
@@ -90,7 +91,7 @@ export default function DetailKarya() {
         <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
           {error || 'Karya tidak ditemukan.'}
         </p>
-        <Link to="/repository" className="mt-4 inline-block underline">
+        <Link to={ROUTES.repository} className="mt-4 inline-block underline">
           Kembali ke katalog
         </Link>
       </div>
@@ -99,7 +100,7 @@ export default function DetailKarya() {
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <Link to="/repository" className="text-sm underline">
+      <Link to={ROUTES.repository} className="text-sm underline">
         ← Kembali ke katalog
       </Link>
       <h1 className="mt-4 text-2xl font-bold">{karya.judul}</h1>
@@ -152,7 +153,7 @@ export default function DetailKarya() {
         <Button onClick={() => void unduh()} disabled={!karya.ada_file || mengunduh}>
           {karya.ada_file ? (mengunduh ? 'Menyiapkan…' : 'Unduh PDF') : 'Berkas belum tersedia'}
         </Button>
-        <Link to="/repository/unggah">
+        <Link to={ROUTES.repositoryUnggah}>
           <Button variant="outline">Unggah karya saya</Button>
         </Link>
       </div>

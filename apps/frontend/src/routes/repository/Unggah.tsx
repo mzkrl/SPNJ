@@ -4,10 +4,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/api/client'
+import { ROUTES } from '@/lib/routes'
 import { listKaryaSaya, uploadKarya } from './api'
 import type { KaryaIlmiah, KaryaJenis } from './types'
 import { JENIS_LABEL, PRODI_OPTIONS, STATUS_KARYA_LABEL } from './types'
-import { ApiError } from '@/api/client'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -117,7 +118,7 @@ export default function UnggahKarya() {
 
   return (
     <div className="mx-auto max-w-6xl p-6">
-      <Link to="/repository" className="text-sm underline">
+      <Link to={ROUTES.repository} className="text-sm underline">
         ← Kembali ke katalog
       </Link>
       <h1 className="mt-4 text-2xl font-bold">Unggah Karya Ilmiah</h1>
