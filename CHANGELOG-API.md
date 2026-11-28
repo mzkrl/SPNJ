@@ -11,12 +11,12 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~11.37 WIB
+## Keadaan saat ini — 28 Nov 2026 ~12.50 WIB
 
-- HEAD `ec39de9`, 162 commit; CI HIJAU PENUH tiga belas kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1), run 46104681027 (HEAD `8e11838`, hijau attempt 1), run 46105440319 (HEAD `a91e55a`, hijau attempt 1), run 46106056844 (HEAD `9c1e3e7`, hijau attempt 1), run 46106684128 (HEAD `ad5d5a7`, hijau attempt 1), run 46107158958 (HEAD `437bef8`, hijau attempt 1), run 46107728026 (HEAD `ec39de9`, hijau attempt 1): kedua job sukses di ketigabelasnya, harness 1371 pass / 0 fail, 66 file. 2 commit fixer putaran 27 (`ae46921` + `ec39de9`) di-push ~11.29 WIB, remote sinkron HEAD `ec39de9`. Backend di-deploy ulang ke VPS ~11.33 WIB (git pull `ec39de9`, tanpa migrasi baru, PM2 restart; /ready 200, preflight lengkap PUT + Expose-Headers, login demo 200), live kini `ec39de9`.
+- HEAD `0cf401f`, 170 commit; CI HIJAU — rangkaian 13x dari putaran 28 terputus oleh failure spike GraphQL run 46109833607 (HEAD `40ad767`, sudah diperbaiki `989ed37`); hijau berturut-turut sejak perbaikan 4x — run 46110361462 (HEAD `989ed37`), run 46111810325 (HEAD `4d2efc0`), run 46112196920 (HEAD `e5d84b0`), run 46112755670 (HEAD `0cf401f`): kedua job sukses di keempatnya, harness 1421 pass / 0 fail, 68 file. 6 commit Fase 3 (`40ad767` + `989ed37` + `e663b92` + `43418fa` + `4d2efc0` + `e5d84b0`) + koreksi parent `0cf401f` di-push, remote sinkron HEAD `0cf401f`. Backend di-deploy ulang ke VPS ~12.35 WIB (git pull `0cf401f`, tanpa migrasi baru, PM2 restart; /ready 200, spec live 133/162 tanpa graphql, query `me` + `events` live terverifikasi), live kini `0cf401f`.
 - OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `ec39de9` — deploy backend selesai ~11.33 WIB, GET `/api/v1/status` kini disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–27).
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `0cf401f` — deploy backend selesai ~12.35 WIB, GET `/api/v1/status` dan route GraphQL disembunyikan dari spec).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–27 + Fase 3).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
@@ -30,6 +30,17 @@
 - Dokumen (`ec39de9`): segmen putaran 26 di 5 dokumen status + "Keadaan saat ini" → 437bef8/160/CI 12x; zip di-rebuild (21 file, 564.396 byte).
 - Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 13x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1 + 46104681027 attempt 1 + 46105440319 attempt 1 + 46106056844 attempt 1 + 46106684128 attempt 1 + 46107158958 attempt 1 + 46107728026 attempt 1).
 - 2 commit fixer putaran 27 (`ae46921` + `ec39de9`) di-push ~11.29 WIB, remote sinkron HEAD `ec39de9`.
+
+### 28 Nov 2026 ~12.35 WIB — HEAD `0cf401f` (170 commit) — Fase 3: GraphQL API v2 SELESAI + di-deploy
+
+- GraphQL v2: endpoint `POST /api/v2/graphql` (graphql-js murni `graphql@17.1.0`, SDL + 14 resolver modul), 69 query + 57 mutasi = 126 field, 137 tipe objek, 28 enum; auth cookie `__Host-sid` + Bearer `spnj_…` sama seperti REST, RBAC sama, REST v1 utuh; throttle tulis scope `graphql` + replay `Idempotency-Key` untuk mutasi.
+- Tes: 49 tes GraphQL baru (8 spike + 41 mutasi) → harness 1421 pass / 0 fail (68 file), typecheck 0/0, `check:boundaries` LOLOS.
+- Dokumen: API.md §13 baru (endpoint, auth, contoh, tabel cakupan vs REST, daftar jujur yang belum tercakup).
+- Koreksi parent `0cf401f`: plugin OpenAPI sempat ikut mendokumentasikan route GraphQL (spec live 134/163) — diperbaiki `detail: { hide: true }` (bentuk `.post(path, opsi, handler)` seperti seed.ts; percobaan pertama urutan argumen salah → TS7031 + 2 fail tes); spec live kembali 133/162 tanpa graphql.
+- CI: rangkaian hijau 13x dari putaran 28 terputus oleh failure spike run 46109833607 (HEAD `40ad767`, diperbaiki `989ed37`); hijau berturut-turut sejak perbaikan 4x (46110361462 + 46111810325 + 46112196920 + 46112755670).
+- Deploy: backend di-deploy ulang ke VPS ~12.35 WIB (git pull `0cf401f`, tanpa migrasi baru, PM2 restart; /ready 200, query `me` + `events` live terverifikasi, tanpa auth 401, GET 404), live kini `0cf401f`.
+- Dokumen (commit ini): segmen Fase 3 di 5 dokumen status + label deployment → `0cf401f` + "Keadaan saat ini" → 0cf401f/170/CI 4x sejak spike; API.md: klaim "belum di-deploy" → sudah live `0cf401f` (3 lokasi) + 3 nama tipe salah diperbaiki (`PeminjamanBuku`→`PinjamanBuku`, `Kuis`→`KuisDetail`, `KalenderItem`→`CalendarItem`); zip di-rebuild (21 file, 568.678 byte).
+- Fase 4 (review rekursif lagi incl. GraphQL + walkthrough browser organik) sedang jalan.
 
 ### 28 Nov 2026 ~11.37 WIB — HEAD `ec39de9` (162 commit) — putaran 28: NOL temuan di keempat sumbu
 
