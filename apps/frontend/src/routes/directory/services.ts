@@ -33,13 +33,13 @@ export const LAYANAN_PNJ: Layanan[] = [
   // A. Hub, direktori & identitas
   { id: 'A1', nama: 'Website Utama PNJ', url: 'https://pnj.ac.id/', fungsi: 'Beranda kampus, berita, dan pengumuman', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
   { id: 'A2', nama: 'PPID PNJ — Portal Aplikasi', url: 'https://ppid.pnj.ac.id/informasi-publik/rekapitulasi-permohonan-informasi-publik', fungsi: 'Rekap permohonan informasi publik + portal aplikasi per jurusan/unit', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
-  { id: 'A3', nama: 'SSO PNJ', url: 'https://accounts.pnj.ac.id/lang/id', fungsi: 'Satu akun untuk masuk ke semua layanan PNJ (WiFi, e-learning, SPIRIT — sistem akademik PNJ)', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Core' },
+  { id: 'A3', nama: 'SSO PNJ', url: 'https://accounts.pnj.ac.id/lang/id', fungsi: 'SSO (Single Sign-On — sekali masuk: satu akun untuk semua layanan PNJ (WiFi, e-learning, SPIRIT — sistem akademik PNJ))', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Core' },
   { id: 'A4', nama: 'Pusat Layanan PNJ (UPATIK)', url: 'https://layanan.pnj.ac.id/', fungsi: 'Tiket bantuan: lupa kata sandi, kendala SIM (Sistem Informasi Manajemen), buka kelas e-learning', kategori: KATEGORI_LAYANAN[0], status: 'terintegrasi', modul: 'Pengaduan' },
   { id: 'A5', nama: 'Shortlink Resmi PNJ', url: 'https://s.pnj.ac.id/', fungsi: 'Pemendek tautan resmi untuk survei, laporan, dokumen kegiatan', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
   { id: 'A6', nama: 'Email Mahasiswa', url: 'https://accounts.pnj.ac.id/lang/id', fungsi: 'Email resmi @stu.pnj.ac.id / @mhsw.pnj.ac.id', kategori: KATEGORI_LAYANAN[0], status: 'tautan' },
   // B. Akademik inti
   { id: 'B1', nama: 'Akademik & Kemahasiswaan', url: 'https://akademik.pnj.ac.id/', fungsi: 'Peraturan pendidikan, kalender akademik, pengumuman wisuda, UKT, ijazah', kategori: KATEGORI_LAYANAN[1], status: 'terintegrasi', modul: 'Akademik' },
-  { id: 'B2', nama: 'UNISYSS-WEB / SIAK', url: 'https://unisyss-web.pnj.ac.id/index.php', fungsi: 'Portal dosen & mahasiswa, legalisir, surat keterangan, wisuda, tracer study (survei lulusan)', kategori: KATEGORI_LAYANAN[1], status: 'terintegrasi', modul: 'Akademik' },
+  { id: 'B2', nama: 'UNISYSS-WEB / SIAK', url: 'https://unisyss-web.pnj.ac.id/index.php', fungsi: 'Portal dosen & mahasiswa (SIAK — Sistem Informasi Akademik), legalisir, surat keterangan, wisuda, tracer study (survei lulusan)', kategori: KATEGORI_LAYANAN[1], status: 'terintegrasi', modul: 'Akademik' },
   { id: 'B3', nama: 'SIAK', url: 'https://siak.pnj.ac.id/', fungsi: 'Sistem informasi akademik untuk mahasiswa dan dosen', kategori: KATEGORI_LAYANAN[1], status: 'terintegrasi', modul: 'Akademik' },
   { id: 'B4', nama: 'E-Learning PNJ', url: 'https://elearning.pnj.ac.id/', fungsi: 'Mata kuliah, tugas, kuis, lab pemrograman virtual (Virtual Programming Lab)', kategori: KATEGORI_LAYANAN[1], status: 'terintegrasi', modul: 'E-Learning' },
   { id: 'B5', nama: 'E-learning Arsip 2021–2026', url: 'https://2021-2026-elearning.pnj.ac.id/', fungsi: 'Arsip data/tugas/mata kuliah 2021 s.d. TA 2025/2026', kategori: KATEGORI_LAYANAN[1], status: 'tautan' },
@@ -65,7 +65,7 @@ export const LAYANAN_PNJ: Layanan[] = [
   { id: 'D4', nama: 'Repository TIK', url: 'http://lab.tik.pnj.ac.id/newrepositori/', fungsi: 'Repositori dokumen TIK: laporan PKL, tugas akhir, dokumen lab', kategori: KATEGORI_LAYANAN[3], status: 'terintegrasi', modul: 'Repositori' },
   { id: 'D5', nama: 'Jurnal PNJ (OJS)', url: 'https://jurnal.pnj.ac.id/', fungsi: 'Portal jurnal ilmiah PNJ (CMJ, Multinetics, ITechnoscope)', kategori: KATEGORI_LAYANAN[3], status: 'tautan' },
   { id: 'D6', nama: 'UP2M — Penelitian & Pengabdian', url: 'https://up2m.pnj.ac.id/', fungsi: 'Penelitian dosen, pengabdian masyarakat', kategori: KATEGORI_LAYANAN[3], status: 'tautan' },
-  { id: 'D7', nama: 'Dashboard UP2M', url: 'https://dashboard-up2m.pnj.ac.id/', fungsi: 'Dashboard penelitian/pengabdian dosen', kategori: KATEGORI_LAYANAN[3], status: 'sebagian', modul: 'Repositori' },
+  { id: 'D7', nama: 'Rekap penelitian/pengabdian dosen', url: 'https://dashboard-up2m.pnj.ac.id/', fungsi: 'Rekap penelitian/pengabdian dosen — UP2M (unit penelitian dan pengabdian kepada masyarakat)', kategori: KATEGORI_LAYANAN[3], status: 'sebagian', modul: 'Repositori' },
   // E. Kepegawaian, keuangan & SIM staf
   { id: 'E1', nama: 'SIMPEG', url: 'https://simpeg.pnj.ac.id/', fungsi: 'Sistem informasi kepegawaian — data & layanan pegawai', kategori: KATEGORI_LAYANAN[4], status: 'tautan' },
   { id: 'E2', nama: 'SIMKEU', url: 'https://simkeu.pnj.ac.id/', fungsi: 'Sistem informasi keuangan kampus', kategori: KATEGORI_LAYANAN[4], status: 'tautan' },
@@ -79,7 +79,7 @@ export const LAYANAN_PNJ: Layanan[] = [
   { id: 'F4', nama: 'Akuntansi', url: 'https://akuntansi.pnj.ac.id/', fungsi: 'Pengumuman, jadwal, info prodi Akuntansi', kategori: KATEGORI_LAYANAN[5], status: 'terintegrasi', modul: 'Akademik', jurusan: 'akuntansi' },
   { id: 'F5', nama: 'Administrasi Niaga', url: 'https://bisnis.pnj.ac.id/', fungsi: 'Pengumuman, jadwal, info prodi Administrasi Niaga', kategori: KATEGORI_LAYANAN[5], status: 'terintegrasi', modul: 'Akademik', jurusan: 'administrasi-niaga' },
   { id: 'F6', nama: 'Teknik Grafika dan Penerbitan', url: 'https://grafika.pnj.ac.id/', fungsi: 'Pengumuman, jadwal, info prodi Grafika', kategori: KATEGORI_LAYANAN[5], status: 'terintegrasi', modul: 'Akademik', jurusan: 'teknik-grafika-dan-penerbitan' },
-  { id: 'F7', nama: 'Teknik Informatika dan Komputer', url: 'https://tik.pnj.ac.id/', fungsi: 'Jadwal kuliah, rekap presensi dosen, pedoman PKL/skripsi, HIMATIK', kategori: KATEGORI_LAYANAN[5], status: 'terintegrasi', modul: 'Akademik', jurusan: 'teknik-informatika-dan-komputer' },
+  { id: 'F7', nama: 'Teknik Informatika dan Komputer', url: 'https://tik.pnj.ac.id/', fungsi: 'Jadwal kuliah, rekap presensi dosen, pedoman Praktik Kerja Lapangan (PKL)/skripsi, himpunan mahasiswa jurusan (HIMATIK)', kategori: KATEGORI_LAYANAN[5], status: 'terintegrasi', modul: 'Akademik', jurusan: 'teknik-informatika-dan-komputer' },
   { id: 'F8', nama: 'Pascasarjana', url: 'https://pascasarjana.pnj.ac.id/', fungsi: 'Info program magister PNJ', kategori: KATEGORI_LAYANAN[5], status: 'terintegrasi', modul: 'Akademik', jurusan: 'pascasarjana' },
   // G. Unit, tata kelola & layanan pendukung
   { id: 'G1', nama: 'UPATIK', url: 'https://upatik.pnj.ac.id/', fungsi: 'Pengelola infrastruktur TI, jaringan, SIM (Sistem Informasi Manajemen), e-learning, helpdesk', kategori: KATEGORI_LAYANAN[6], status: 'tautan' },

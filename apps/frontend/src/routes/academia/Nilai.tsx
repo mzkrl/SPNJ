@@ -3,6 +3,7 @@
 // Dosen/admin: input/ubah nilai + rekap nilai satu mata kuliah.
 
 import { useCallback, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
@@ -19,6 +20,15 @@ const NILAI_HURUF_OPTIONS: NilaiHuruf[] = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C'
 
 export default function NilaiPage() {
   const { me } = useAuth()
+  // Komponen ini dipakai dua route (academiaRoutes.tsx): /akademia/nilai dan
+  // /akademia/transkrip — judul mengikuti route yang sedang dibuka, sesuai
+  // nav + document.title (AppShell sudah memetakan keduanya).
+  const { pathname } = useLocation()
+  const isTranskrip = pathname.endsWith('/transkrip')
+  const judul = isTranskrip ? 'Transkrip' : 'Nilai & Wisuda'
+  const subjudul = isTranskrip
+    ? 'Transkrip nilai per semester, IPK kumulatif, dan total SKS.'
+    : 'Nilai mata kuliah, IPK berbobot SKS, dan transkrip per semester.'
   const isMahasiswa = me?.role_aktif === 'mahasiswa'
   const isDosenAdmin =
     me?.role_aktif === 'dosen' ||
@@ -109,10 +119,8 @@ export default function NilaiPage() {
 
   return (
     <div className="mx-auto max-w-6xl p-6">
-      <h1 className="text-2xl font-bold">Nilai &amp; Transkrip</h1>
-      <p className="mt-1 text-slate-600">
-        Nilai mata kuliah, IPK berbobot SKS, dan transkrip per semester.
-      </p>
+      <h1 className="text-2xl font-bold">{judul}</h1>
+      <p className="mt-1 text-slate-600">{subjudul}</p>
 
       {isMahasiswa ? (
         <>

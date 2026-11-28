@@ -107,7 +107,7 @@ export const JURUSAN: Jurusan[] = [
     nama: 'Teknik Informatika dan Komputer',
     prodi: 'Teknik Informatika',
     deskripsi:
-      'Jurusan Teknik Informatika dan Komputer: pemrograman, jaringan, dan sistem komputer. Jadwal kuliah, rekap presensi dosen, pedoman PKL/skripsi, dan HIMATIK.',
+      'Jurusan Teknik Informatika dan Komputer: pemrograman, jaringan, dan sistem komputer. Jadwal kuliah, rekap presensi dosen, pedoman Praktik Kerja Lapangan (PKL)/skripsi, dan himpunan mahasiswa jurusan (HIMATIK).',
     urlAsli: 'https://tik.pnj.ac.id/',
     // Kelas TI-1A SUDAH ADA di db/seed.sql — dipakai ulang, bukan dibuat baru.
     kelasId: '55555555-5555-4555-8555-555555555555',

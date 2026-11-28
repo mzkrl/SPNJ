@@ -23,10 +23,12 @@
 // 6. Rute belum dipasang di App.tsx (di luar area tugas ini) — lihat laporan.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { tampilKodeLaporan } from '@/lib/format'
 import { useAuth } from '@/lib/auth'
+import { ROUTES } from '@/lib/routes'
 
 // ---------------------------------------------------------------------------
 // Tipe — cermin skema OpenAPI (Dashboard, CalendarItem, Notifikasi, Tugas,
@@ -355,14 +357,24 @@ function Lencana({ tone, children }: { tone: 'primer' | 'amber' | 'netral' | 'hi
 }
 
 function Kartu({ judul, tautan, children }: { judul: string; tautan?: { href: string; label: string }; children: React.ReactNode }) {
+  const kelasTautan =
+    'shrink-0 rounded-lg px-2 py-2 text-base font-semibold text-primary-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary-700'
   return (
     <section aria-label={judul} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-start justify-between gap-3">
         <h2 className="text-xl font-bold text-slate-900">{judul}</h2>
         {tautan ? (
-          <a href={tautan.href} className="shrink-0 rounded-lg px-2 py-2 text-base font-semibold text-primary-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary-700">
-            {tautan.label}
-          </a>
+          // Tautan internal dirender sebagai Link (navigasi client-side, tanpa
+          // reload penuh); tautan eksternal tetap <a> biasa.
+          tautan.href.startsWith('/') ? (
+            <Link to={tautan.href} className={kelasTautan}>
+              {tautan.label}
+            </Link>
+          ) : (
+            <a href={tautan.href} className={kelasTautan}>
+              {tautan.label}
+            </a>
+          )
         ) : null}
       </div>
       {children}
@@ -478,7 +490,7 @@ export default function Dashboard() {
               {salamBerdasarkanJam(sekarang)}
               {nama ? `, ${nama}` : ''} — {formatTanggalPanjang(sekarang)}
             </p>
-            <h1 className="mt-1 text-[28px] font-bold leading-tight text-slate-900">Hari Ini</h1>
+            <h1 className="mt-1 text-[28px] font-bold leading-tight text-slate-900">Beranda — Hari Ini</h1>
           </div>
           <a
             href="/notifikasi"
@@ -516,8 +528,8 @@ export default function Dashboard() {
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6">
           <h2 className="text-xl font-bold text-red-900">Beranda belum bisa dimuat</h2>
           <p className="mt-2 text-base text-red-800">
-            {hasil.errorDashboard.message} Periksa koneksi internetmu, lalu coba lagi. Bila masih gagal, hubungi admin
-            kampus.
+            {hasil.errorDashboard.message} Periksa koneksi internetmu, lalu coba lagi. Bila masih gagal, hubungi Admin
+            Jurusan.
           </p>
           {hasil.errorDashboard.requestId && hasil.errorDashboard.requestId !== 'req_unknown' ? (
             <>
@@ -534,7 +546,7 @@ export default function Dashboard() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* 1. Kuliah Hari Ini (§3.1) */}
-          <Kartu judul="Kuliah Hari Ini" tautan={{ href: '/kalender', label: 'Lihat Kalender' }}>
+          <Kartu judul="Kuliah Hari Ini" tautan={{ href: ROUTES.calendar, label: 'Lihat Kalender' }}>
             {kuliah.length === 0 ? (
               <Kosong teks="Tidak ada kuliah hari ini." />
             ) : (
@@ -603,7 +615,7 @@ export default function Dashboard() {
           </Kartu>
 
           {/* 4. Status Pengajuan Saya — peminjaman + laporan + registrasi event (§3.1). */}
-          <Kartu judul="Status Pengajuan Saya" tautan={{ href: '/pengaduan', label: 'Lihat Semua Pengajuan' }}>
+          <Kartu judul="Status Pengajuan Saya" tautan={{ href: '/pengaduan', label: 'Lihat Laporan' }}>
             {pengajuan.length === 0 ? (
               <Kosong teks="Belum ada pengajuan. Peminjaman, laporan, dan pendaftaran eventmu akan tampil di sini." />
             ) : (
@@ -691,7 +703,7 @@ export default function Dashboard() {
           </Kartu>
 
           {/* 8. Kalender mini — minggu berjalan, titik di hari yang ada agenda (§3.1). */}
-          <Kartu judul="Kalender Minggu Ini" tautan={{ href: '/kalender', label: 'Lihat Kalender Lengkap' }}>
+          <Kartu judul="Kalender Minggu Ini" tautan={{ href: ROUTES.calendar, label: 'Lihat Kalender Lengkap' }}>
             {hasil?.errorKalender && gabungan.agendaHariIni.length === 0 ? (
               <ErrorSumber error={hasil.errorKalender} onRetry={muatLagi} />
             ) : (

@@ -162,7 +162,7 @@ export default function DaftarPengajuan() {
                       </p>
                       {p.catatan_admin ? (
                         <p className="mt-1 text-sm text-slate-700">
-                          Catatan pengelola: {p.catatan_admin}
+                          Catatan Admin Jurusan: {p.catatan_admin}
                         </p>
                       ) : null}
                     </div>
