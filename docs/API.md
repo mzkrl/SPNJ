@@ -2,7 +2,7 @@
 
 > **Status dokumen:** 28 Nov 2026, ~08.55 WIB — ditulis dari spesifikasi OpenAPI live + kode backend.
 > **API live:** `https://api.ajsb.tech` — spesifikasi mesin: `https://api.ajsb.tech/openapi/json`
-> **Versi yang didokumentasikan:** v1 REST — **133 path, 162 operasi** (terverifikasi live 28 Nov 2026 ~10.35 WIB).
+> **Versi yang didokumentasikan:** v1 REST — **133 path, 162 operasi** (terverifikasi live 28 Nov 2026 ~10.35 WIB) — ditambah **GraphQL API v2 (§13): 69 query + 57 mutasi** di `POST /api/v2/graphql` (di-merge ke master HEAD `4d2efc0`, 28 Nov 2026; belum di-deploy ke VPS).
 > Dokumen ini adalah panduan cara memakai API. Spesifikasi formal (skema JSON per endpoint) tetap ada di `/openapi/json`.
 > Dokumen strategi integrasi (adapter sistem lama, webhook, Strangler Fig) ada di `openapi-integrasi.md` di paket rumusan.
 
@@ -37,6 +37,7 @@
 - [10. Generate client / SDK dari spesifikasi OpenAPI](#10-generate-client--sdk-dari-spesifikasi-openapi)
 - [11. Changelog](#11-changelog)
 - [12. Yang belum bisa diverifikasi di dokumen ini](#12-yang-belum-bisa-diverifikasi-di-dokumen-ini)
+- [13. GraphQL API v2](#13-graphql-api-v2)
 
 ---
 
@@ -945,6 +946,7 @@ Ganti `-g python` dengan `typescript-fetch`, `go`, `java`, `dart`, atau generato
 
 | Tanggal | Perubahan |
 |---|---|
+| 28 Nov 2026 | **GraphQL API v2 (§13):** endpoint `POST /api/v2/graphql` — 69 query + 57 mutasi di semua modul, auth + RBAC sama seperti REST (cookie `__Host-sid` / Bearer `spnj_…`), throttle tulis + replay `Idempotency-Key` untuk mutasi. Di-merge ke master (HEAD `4d2efc0`, harness 1421/0, CI hijau) — **belum di-deploy ke VPS** (menunggu deploy setelah verifikasi). REST v1 tidak berubah (tetap 133 path / 162 operasi). |
 | 28 Nov 2026 | **Sinkronisasi putaran 14:** spesifikasi live **134 path / 163 operasi** (terverifikasi langsung dari `/openapi/json`, ~08.55 WIB); modul §8 (Kunci API, Surat, Beasiswa, Dokumen) sudah live; 5 endpoint yang belum terdokumentasi ditambahkan (§7.3, §7.6, §7.12); spesifikasi live kini mendeklarasikan `securitySchemes`. Perbaikan CORS: preflight kini mengizinkan `Idempotency-Key` (`cff0024`) — POST peminjaman (B05) + registrasi event (E06) yang sempat gagal di browser kini jalan. |
 | 28 Nov 2026 | **Dokumen API ini dibuat** — pertama kalinya ada dokumentasi API lengkap (sebelumnya hanya spesifikasi OpenAPI mentah + dokumen strategi integrasi). |
 | 28 Nov 2026 | **Kunci API per-user** (LIVE — §3.2, §8.1): `spnj_…`, Bearer, role-scoped, tampil sekali, maks 5 aktif. Spesifikasi OpenAPI kini mendeklarasikan `securitySchemes` (cookie + bearer). |
@@ -967,6 +969,128 @@ Jujur soal batas dokumen ini — supaya tidak ada yang mengira sesuatu sudah pas
 3. **Peran untuk `POST /peminjaman`** (mahasiswa + super_admin) — disimpulkan dari `reservation.create` di matriks RBAC + komentar kode (peminjam = diri sendiri). Penjaga route-nya tidak berhasil dibaca secara eksplisit saat penulisan dokumen ini.
 4. **`GET /organisasi` dan `GET /organisasi/:id`** — di kode tidak ada penjaga peran eksplisit (hanya login); penyaringan dilakukan di service. Bila service ternyata mengembalikan organisasi untuk pengelola fasilitas juga, itu perilaku service, bukan penjaga route.
 5. **Spesifikasi OpenAPI live sudah mendeklarasikan `securitySchemes`** (`cookieAuth` + `bearerAuth`) tetapi **belum punya `components.schemas`** — contoh di dokumen ini memakai bentuk respons yang terverifikasi dari live GET / skema route, bukan dari komponen OpenAPI.
+
+---
+
+## 13. GraphQL API v2
+
+> **Status: di-merge ke master (HEAD `4d2efc0`, 28 Nov 2026) — harness 1421/0, typecheck 0/0, `check:boundaries` LOLOS, CI hijau. BELUM di-deploy ke VPS** (backend live masih `ec39de9`, REST-only) — deploy mengikuti proses biasa (parent). REST v1 **tidak berubah** dan tetap hidup berdampingan: v2 hanya menambah satu endpoint, tidak mengganti satu pun perilaku v1 (angka REST tetap **133 path / 162 operasi**).
+
+Satu endpoint untuk semua modul — klien meminta tepat field yang dibutuhkan, tanpa banyak round-trip REST. Skema lengkap ada di kode (`apps/backend/src/graphql/schema.ts`, SDL via `buildSchema`, library `graphql` murni — tanpa server GraphQL tambahan) dan bisa diintrospeksi lewat POST (`{ __schema { ... } }`).
+
+### 13.1 Endpoint & cara memanggil
+
+- **Endpoint:** `POST https://api.ajsb.tech/api/v2/graphql` (hanya POST — `GET` ke path ini 404, sama seperti route tak dikenal).
+- **Body:** JSON `{ "query": "...", "variables": {...}, "operationName": "..." }`. Query dibatasi **10.000 karakter** (lebih dari itu → 400).
+- **Respons:** JSON `{ "data": {...}, "errors": [...], "request_id": "req_..." }` — `request_id` selalu top-level, sama seperti REST (§4). Bila ada error tapi sebagian data berhasil, respons tetap **200** dengan `data` parsial + `errors` (standar GraphQL). Bila operasi gagal total dan semua error punya satu status HTTP (mis. semua `FORBIDDEN`), status HTTP-nya mengikuti status itu (mis. 403).
+
+```bash
+# Query — dengan cookie sesi (sama seperti REST)
+curl -s https://api.ajsb.tech/api/v2/graphql \
+  -H 'content-type: application/json' \
+  -H "cookie: __Host-sid=$COOKIE" \
+  -d '{"query":"{ me { id nama activeRole } }"}'
+
+# Query — dengan kunci API (Bearer, sama seperti REST §3.2)
+curl -s https://api.ajsb.tech/api/v2/graphql \
+  -H 'content-type: application/json' \
+  -H 'authorization: Bearer spnj_...' \
+  -d '{"query":"{ ping }"}'
+# -> { "data": { "ping": "pong" }, "request_id": "req_..." }
+```
+
+### 13.2 Autentikasi & peran — sama persis seperti REST
+
+- **Auth:** cookie sesi `__Host-sid` ATAU Bearer kunci API `spnj_…` — mekanisme yang sama (§3.1–§3.2): kunci API memakai peran aktif user saat ini, **tidak bisa ganti peran**, tidak bisa dipakai untuk seed-reset. Tanpa kredensial → **401** envelope REST (`{ "error": { "code": "UNAUTHORIZED" }, "request_id" }`).
+- **RBAC:** setiap query/mutasi menegakkan peran yang sama dengan endpoint REST padanannya (§3.3, §7). Peran salah → error GraphQL dengan `errors[0].extensions.code = "FORBIDDEN"` (+ HTTP 403 bila data null). Scope/kepemilikan (mis. mahasiswa hanya melihat baris miliknya) ditegakkan service yang sama → 404, bukan 403 — sama seperti REST.
+- **Kode error** memakai daftar tertutup yang sama seperti REST (§5): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT_DETECTED` / `QUOTA_FULL` / `DUPLICATE` (409), `INVALID_TRANSITION` (422), `RATE_LIMITED` (429), `INTERNAL_ERROR` (500), `UPSTREAM_UNAVAILABLE` (503). Error parse → 400 `GRAPHQL_PARSE_FAILED`; error validasi skema (field tidak dikenal, dsb.) → 400 `GRAPHQL_VALIDATION_FAILED`; body tanpa `query` → 400 `VALIDATION_ERROR`.
+
+### 13.3 Contoh
+
+```graphql
+# Jadwal kuliah minggu ini (mahasiswa hanya kelasnya — scope di service)
+query {
+  jadwalKuliah(page: 1, perPage: 20) {
+    items { id mataKuliahNama dosenNama ruanganId hari jamMulai jamSelesai }
+    meta { page perPage total totalPages }
+  }
+}
+
+# Detail kelas + anggota (anggota organisasi juga bersarang: organisasiById { anggota { ... } })
+query {
+  kelas(id: "…") {
+    id nama prodi angkatan
+    waliKelas { id nama nidn }
+    mahasiswa { id nama nim }
+  }
+}
+
+# Mutasi — pinjam fasilitas (mahasiswa saja; bentrok -> 409 CONFLICT_DETECTED + alternatives)
+mutation {
+  createPeminjaman(input: {
+    fasilitasId: "77777777-7777-4777-8777-777777777777"
+    tanggal: "2026-12-01" jamMulai: "13:00" jamSelesai: "15:00"
+    keperluan: "Rapat BEM" jumlahOrang: 20
+  }) { id status tanggal jamMulai jamSelesai }
+}
+
+# Mutasi — buat laporan pengaduan (mahasiswa saja)
+mutation {
+  createReport(input: {
+    kategori: kerusakan_fasilitas lokasi: "Gedung A Lt. 2"
+    deskripsi: "AC ruang 201 mati"
+  }) { id status createdAt }
+}
+
+# Mutasi — daftar event (mahasiswa; penuh -> waiting_list, bukan error)
+mutation {
+  registerForEvent(eventId: "…") { id status posisiAntrean }
+}
+
+# Error — peran salah
+# { "data": { "createJadwal": null },
+#   "errors": [{ "message": "…", "extensions": { "code": "FORBIDDEN" } }],
+#   "request_id": "req_..." }   (HTTP 403)
+```
+
+### 13.4 Konvensi
+
+- **Paginasi:** semua query list memakai argumen `page: Int = 1, perPage: Int = 20` dan mengembalikan `{ items: [...], meta: PageMeta! }` dengan `PageMeta { page, perPage, total, totalPages }` — cermin envelope REST `{ data, meta }` (§4).
+- **Penamaan:** field GraphQL camelCase (`fasilitasId`, `jamMulai`, `tanggalJatuhTempo`); nilai enum memakai nama persis seperti REST (mis. `LaporanStatus`: `diajukan | diverifikasi | ditindaklanjuti | selesai | ditolak`). Pengecualian: `nilaiHuruf` tetap `String` (nilai mengandung `-`/`+`, mis. `A-`, `B+`); jawaban kuis dikirim sebagai JSON `String` (GraphQL tidak punya map arbitrer).
+- **Rate limit mutasi:** setiap mutasi memakai satu slot write-throttle scope `graphql` — maks **100 mutasi/menit/user** (§6), lebih dari itu → 429 `RATE_LIMITED`. Query tidak di-throttle.
+- **Idempotensi mutasi:** kirim header `Idempotency-Key: <kunci-unik>` pada mutasi — respons sukses disimpan 24 jam dan pemanggilan ulang dengan kunci sama mengembalikan respons tersimpan tanpa menjalankan mutasi lagi. Untuk `createPeminjaman`, `createReport`, dan `registerForEvent`, kunci diteruskan ke service REST yang sama (satu penyimpanan, tidak ganda).
+
+### 13.5 Cakupan vs REST
+
+**69 query + 57 mutasi** (dihitung dari SDL). Resolver memanggil service yang sama dengan REST — tidak ada logika bisnis baru.
+
+| Modul | Query | Mutasi |
+|---|---|---|
+| Core | `ping`, `me`, `kalender`, `konflikKalender`, `dashboard`, `search`, `notifikasi`, `notifikasiUnreadCount` | `tandaiNotifikasiDibaca`, `tandaiSemuaNotifikasiDibaca` |
+| A — Akademik | `jadwalKuliah`, `kelas`, `mataKuliah`, `tugas`, `pengumuman` | `createJadwal`, `updateJadwal`, `createTugas`, `setTugasStatus`, `createPengumuman` |
+| B — Fasilitas | `fasilitas`, `fasilitasById`, `fasilitasAvailability`, `peminjaman`, `peminjamanById` | `createPeminjaman`, `decidePeminjaman`, `handoverPeminjaman`, `returnPeminjaman`, `cancelPeminjaman` |
+| C — Pengaduan | `laporan`, `laporanById`, `laporanAnalitik` | `createReport`, `changeLaporanStatus`, `addLaporanUpdate` |
+| D — Organisasi | `organisasi`, `organisasiById` (berisi `anggota`), `proker`, `prokerById` | `addMember`, `updateMember`, `createProker`, `updateProker`, `createTugasProker`, `updateTugasProkerStatus`, `submitProposal`, `decideProposal`, `createDokumentasi` |
+| E — Event | `events`, `eventById`, `registrasiEvent`, `qrToken`, `rekapEvent`, `sertifikatSaya`, `sertifikatUnduhUrl` | `createEvent`, `updateEvent`, `publishEvent`, `registerForEvent`, `cancelRegistration`, `recordAttendance`, `createQrToken`, `rotateQrToken`, `revokeQrToken`, `issueCertificates` |
+| F — Perpustakaan | `buku`, `bukuById`, `pinjamanBuku`, `pinjamanBukuById`, `usulanBuku` | `createBook`, `borrowBook`, `returnBook`, `markLostBook`, `suggestBook`, `decideSuggestion` |
+| G — Academia | `presensiSesi`, `presensiSaya`, `nilaiSaya`, `nilaiKelas`, `transkrip`, `edomSaya`, `edomDosen`, `wisudaSaya`, `wisuda` | `recordPresensi`, `inputNilai`, `submitEdom`, `daftarWisuda`, `decideWisuda` |
+| H — Repository | `karya`, `karyaSaya`, `karyaById`, `karyaUnduhUrl` (presigned URL) | `kurasiKarya` |
+| I — E-Learning | `kursus`, `kursusDetail`, `materiKursus`, `kuisKursus`, `kuisById`, `hasilKuis`, `labKursus`, `labById`, `pengumpulanLab` | `createKursus`, `createMateri`, `jawabKuis`, `kumpulkanLab` |
+| Surat (B7) | `suratSaya`, `suratList`, `suratById` | `ajukanSurat`, `putuskanSurat` |
+| Beasiswa (C2) | `beasiswa`, `beasiswaById`, `pengajuanBeasiswaSaya`, `pengajuanBeasiswa` | `ajukanBeasiswa`, `putuskanPengajuanBeasiswa` |
+| Dokumen | `dokumen`, `dokumenById` | `createDokumen`, `updateDokumen`, `deleteDokumen` |
+| Admin | `accessLogs` | — |
+
+**Tipe utama (137 tipe objek, 28 enum di SDL):** `Me`, `PageMeta`, `JadwalPola`, `KelasDetail`, `Tugas`, `Pengumuman`, `Fasilitas`, `Peminjaman`, `Laporan`, `OrganisasiDetail` (+ `AnggotaOrganisasi`, `Proker`), `Event` (+ `Registrasi`, `QrToken`, `Sertifikat`), `Buku`, `PeminjamanBuku`, `UsulanBuku`, `Presensi`, `Nilai`, `Transkrip`, `Edom`, `Wisuda`, `Karya`, `KursusDetail`, `Kuis`, `Lab`, `PengumpulanLab`, `Surat`, `Beasiswa`, `PengajuanBeasiswa`, `Dokumen`, `Notifikasi`, `AccessLog`, `Dashboard`, `SearchResults`, `KalenderItem`. Enum mengikuti nilai REST, mis. `EventStatus { draft publikasi berlangsung selesai dibatalkan }`, `SuratStatus { diajukan diproses selesai ditolak }`, `OrganisasiJenis { MPM BEM HMJ UKM KSM BO SMPK }`.
+
+### 13.6 Yang BELUM tercakup (jujur)
+
+- **Query publik tanpa auth** (daftar event publik, verifikasi sertifikat): pra-cek `app.ts` mewajibkan auth di route `/api/v2/graphql` — keduanya tetap **REST-only** (`GET /api/v1/public/events`, `GET /api/v1/verify/...`).
+- **Mutasi login/logout/switch-role/me dan manajemen kunci API** — tetap REST-only (dan cookie-only, §3.1–§3.2).
+- **Upload file** (`createKarya` dengan file, foto pengaduan) dan **stream unduhan** (PDF surat/sertifikat, CSV rekap, lampiran laporan) — tidak ada padanan GraphQL; pengecualian `karyaUnduhUrl` (mengembalikan presigned URL, bukan stream). Laporan hanya membawa `fotoUrl` (key), tanpa field lampiran.
+- **E-Learning sebagian:** `createKuis`, `createLab`, dan `nilaiPengumpulan` belum ada di v2 (baru `createKursus`, `createMateri`, `jawabKuis`, `kumpulkanLab`).
+- **Jalur throttle 429 mutasi sengaja tidak dites** — menguji 101 mutasi akan menghabiskan kuota write-throttle user tes dan memperlambat harness; logikanya sama dengan scope lain yang sudah teruji.
+- **Tes:** 49 tes GraphQL (8 spike transport/auth + 41 mutasi, di `apps/backend/src/graphql/graphql.test.ts` + `graphql-mutations.test.ts`) — query/mutasi per kelompok modul, RBAC 403, Bearer, replay idempotensi. Tes memakai sesi yang dibuat langsung di DB (bukan login HTTP — limiter login 10/menit/IP dipakai bersama semua file test).
 
 ---
 
