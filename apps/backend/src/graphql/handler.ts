@@ -13,7 +13,14 @@
 //   HTTP 200 (perilaku GraphQL standar).
 // Setiap respons membawa `request_id` top-level, sama seperti REST.
 
-import { graphql, getOperationAST, parse, validate, specifiedRules, type GraphQLError } from 'graphql'
+import { graphql, getOperationAST, parse, validate, specifiedRules } from 'graphql'
+import type {
+  DocumentNode,
+  FragmentDefinitionNode,
+  GraphQLError,
+  OperationDefinitionNode,
+  SelectionSetNode,
+} from 'graphql'
 import { AppError } from '../errors'
 import { env } from '../env'
 import { idempotencyGet, idempotencyPutBestEffort } from '../core/idempotency'
@@ -28,6 +35,39 @@ const MAX_QUERY_LENGTH = 10_000
  *  (klaim di dalam tx) — handler TIDAK boleh double-store untuk ketiganya;
  *  kunci diteruskan ke service lewat ctx.idempotencyKey. */
 const SERVICE_IDEMPOTENT_FIELDS = new Set(['createPeminjaman', 'createReport', 'registerForEvent'])
+
+/** Kumpulkan nama field mutasi top-level dari sebuah operation, menembus
+ *  FragmentSpread (`...F`) dan InlineFragment (`... on Mutation { ... }`).
+ *  Urutan dokumen dipertahankan dan tanpa dedup — alias berbeda = respons
+ *  berbeda, jadi dokumen yang sama persis (urutan + alias sama) tetap
+ *  replay, himpunan field berbeda tidak pernah berbagi resourceId.
+ *  Guard `visited` melindungi dari fragment siklik (validasi sudah
+ *  menolaknya, tapi handler tidak boleh loop selamanya). */
+function collectMutationFields(document: DocumentNode, operation: OperationDefinitionNode): string[] {
+  const fragments = new Map<string, FragmentDefinitionNode>()
+  for (const def of document.definitions) {
+    if (def.kind === 'FragmentDefinition') fragments.set(def.name.value, def)
+  }
+  const fields: string[] = []
+  const visited = new Set<string>()
+  const walk = (selectionSet: SelectionSetNode): void => {
+    for (const sel of selectionSet.selections) {
+      if (sel.kind === 'Field') {
+        fields.push(sel.name.value)
+      } else if (sel.kind === 'InlineFragment') {
+        walk(sel.selectionSet)
+      } else if (sel.kind === 'FragmentSpread') {
+        const name = sel.name.value
+        if (visited.has(name)) continue
+        visited.add(name)
+        const frag = fragments.get(name)
+        if (frag) walk(frag.selectionSet)
+      }
+    }
+  }
+  walk(operation.selectionSet)
+  return fields
+}
 
 export interface GqlRequestBody {
   query?: unknown
@@ -137,19 +177,28 @@ export async function handleGraphQL({ body, ctx }: GqlHandlerInput): Promise<{
   // --- Mutasi: replay idempotensi + throttle tulis (sebelum eksekusi) ---
   const operation = getOperationAST(document, (operationName as string | undefined) ?? undefined)
   const isMutation = operation?.operation === 'mutation'
-  // Nama field mutasi pertama — penentu apakah idempotensi ditangani
-  // service (createPeminjaman/createReport/registerForEvent) atau handler.
-  const mutationField =
-    isMutation && operation?.selectionSet.selections[0]?.kind === 'Field'
-      ? operation.selectionSet.selections[0].name.value
-      : null
+  // SEMUA nama field mutasi top-level — penentu resourceId replay dan
+  // apakah idempotensi ditangani service atau handler. Dulu hanya field
+  // pertama yang dibaca: dokumen fragment-first jatuh ke 'mutation:unknown'
+  // (tabrakan antar-mutasi berbeda — putaran 29 security, TERBUKTI live),
+  // dan dokumen multi-field dengan field service-handled di posisi pertama
+  // mematikan replay handler-level untuk field lain (putaran 29 backend:
+  // retry mengeksekusi ulang field kedua, mis. createEvent -> duplikat).
+  const mutationFields = isMutation && operation ? collectMutationFields(document, operation) : []
   const idempotencyKey = ctx.idempotencyKey?.trim() ? ctx.idempotencyKey.trim() : null
-  // resourceId HARUS memuat nama field mutasi: semua mutasi handler-level
-  // berbagi satu endpoint + satu scope 'graphql' — kunci yang sama tanpa
-  // operationName akan bertabrakan antar-mutasi berbeda (Fase 4: mutasi
-  // kedua mengembalikan respons mutasi pertama tanpa dieksekusi).
-  const resourceId = `mutation:${mutationField ?? 'unknown'}`
-  const handlerIdempotent = isMutation && idempotencyKey !== null && !SERVICE_IDEMPOTENT_FIELDS.has(mutationField ?? '')
+  // resourceId HARUS memuat SEMUA nama field mutasi: semua mutasi
+  // handler-level berbagi satu endpoint + satu scope 'graphql' — kunci yang
+  // sama tanpa operationName akan bertabrakan antar-mutasi berbeda (Fase 4).
+  // Dokumen yang sama persis -> resourceId sama -> replay; himpunan field
+  // berbeda -> resourceId berbeda -> dieksekusi sendiri.
+  const resourceId = `mutation:${mutationFields.length > 0 ? mutationFields.join('+') : 'unknown'}`
+  // Handler menyimpan replay bila dokumen mengandung field handler-level
+  // APA PUN (bukan hanya field pertama): bila field pertama service-handled
+  // dan field kedua handler-level, retry tanpa simpanan handler akan
+  // mengeksekusi ulang field kedua. Dokumen yang SEMUA field-nya
+  // service-handled tetap diserahkan ke service (tidak double-store).
+  const handlerIdempotent =
+    isMutation && idempotencyKey !== null && mutationFields.some((f) => !SERVICE_IDEMPOTENT_FIELDS.has(f))
 
   if (handlerIdempotent && idempotencyKey) {
     const stored = await idempotencyGet('graphql', ctx.user.id, resourceId, idempotencyKey)

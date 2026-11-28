@@ -789,4 +789,61 @@ describe('GraphQL v2 — access-logs + core', () => {
     const cek = await gqlData(cookies.panitia, `query { eventById(id: "${created.createEvent.id}") { id judul } }`)
     expect(cek.eventById.judul).toBe(judul)
   })
+
+  test('idempotensi handler: mutasi fragment-first BERBEDA + kunci sama -> keduanya jalan', async () => {
+    // Regresi putaran 29 security (TERBUKTI live): resourceId dulu hanya
+    // membaca seleksi pertama bila kind === 'Field' — dokumen fragment-first
+    // jatuh ke 'mutation:unknown' dan bertabrakan antar-mutasi berbeda.
+    const key = `gql-mut-frag-${uniq()}`
+    const a = await gqlData(
+      cookies.mhs,
+      `mutation { ...F1 } fragment F1 on Mutation { tandaiSemuaNotifikasiDibaca { updated } }`,
+      undefined,
+      { 'idempotency-key': key },
+    )
+    expect(typeof a.tandaiSemuaNotifikasiDibaca.updated).toBe('number')
+    // Mutasi BERBEDA yang juga diawali fragment spread, kunci SAMA -> harus
+    // dieksekusi sendiri, bukan mengembalikan respons A yang tersimpan.
+    const b = await gqlData(
+      cookies.mhs,
+      `mutation { ...F2 } fragment F2 on Mutation { tandaiNotifikasiDibaca(id: "12121212-1212-4121-8121-121212121228") { id sudahDibaca } }`,
+      undefined,
+      { 'idempotency-key': key },
+    )
+    expect(b.tandaiNotifikasiDibaca).toBeDefined()
+    expect(b.tandaiNotifikasiDibaca.sudahDibaca).toBe(true)
+    expect(b.tandaiSemuaNotifikasiDibaca).toBeUndefined()
+  })
+
+  test('idempotensi handler: dokumen multi-field (service-handled pertama) + retry -> tidak ada eksekusi ulang', async () => {
+    // Regresi putaran 29 backend: handlerIdempotent dulu hanya ditentukan
+    // field PERTAMA — bila field pertama service-handled (createPeminjaman),
+    // handler tidak menyimpan apa pun dan retry mengeksekusi ulang field
+    // kedua (ajukanSurat) sehingga surat duplikat.
+    const key = `gql-mut-multi-${uniq()}`
+    const keperluan = `Keperluan multi ${uniq()}`
+    const sebelum = await gqlData(cookies.mhs, `query { suratSaya { meta { total } } }`)
+    const totalAwal = sebelum.suratSaya.meta.total
+    const doc = `mutation($pinjam: PeminjamanInput!, $surat: SuratInput!) { createPeminjaman(input: $pinjam) { id status } ajukanSurat(input: $surat) { id jenis status } }`
+    const vars = {
+      // Senin 2027-02-08 (BUKAN Kamis/Jumat): peminjaman menulis reservasi
+      // ruangan Aula — fixture A03 academic.contract.test.ts membuat jadwal
+      // segar Kamis/Jumat di Aula yang sama; tanggal Jumat (2027-02-05)
+      // membuat fixture itu gagal 201 dengan FIXTURE BENTROK.
+      pinjam: { fasilitasId: SEED.aula, tanggal: '2027-02-08', jamMulai: '08:00', jamSelesai: '09:00', keperluan: 'Uji multi-field', jumlahOrang: 5 },
+      surat: { jenis: 'aktif', keperluan },
+    }
+    const first = await gqlData(cookies.mhs, doc, vars, { 'idempotency-key': key })
+    expect(first.createPeminjaman.status).toBe('menunggu')
+    expect(first.ajukanSurat.status).toBe('diajukan')
+    const sesudah1 = await gqlData(cookies.mhs, `query { suratSaya { meta { total } } }`)
+    expect(sesudah1.suratSaya.meta.total).toBe(totalAwal + 1)
+    // Retry kunci sama -> respons tersimpan utuh (id peminjaman + surat sama),
+    // dan TIDAK ada surat kedua yang terbuat.
+    const second = await gqlData(cookies.mhs, doc, vars, { 'idempotency-key': key })
+    expect(second.createPeminjaman.id).toBe(first.createPeminjaman.id)
+    expect(second.ajukanSurat.id).toBe(first.ajukanSurat.id)
+    const sesudah2 = await gqlData(cookies.mhs, `query { suratSaya { meta { total } } }`)
+    expect(sesudah2.suratSaya.meta.total).toBe(totalAwal + 1)
+  })
 })
