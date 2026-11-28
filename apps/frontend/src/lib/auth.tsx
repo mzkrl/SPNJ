@@ -20,7 +20,7 @@ import {
 } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { ROUTES } from '@/lib/routes'
-import { ApiError, api } from '@/api/client'
+import { ApiError, api, onSessionExpired } from '@/api/client'
 import type { User } from '@/api/types'
 import type { Role } from '@superpnj/shared'
 
@@ -146,7 +146,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (msg.type === 'logout') setMe(null)
       void refresh()
     })
-    return close ?? undefined
+    // Sesi mati di tengah pemakaian (Fase 4): request() yang mendapat 401 lalu
+    // revalidasi gagal memberi tahu lewat sini — me=null membuat RequireAuth
+    // mengarahkan ke /login (dengan state.from) alih-alih halaman menampilkan
+    // "Sesi tidak valid" + tombol "Coba lagi" yang mustahil berhasil.
+    // Tidak ada loop: refresh() sendiri memanggil /auth/me yang dikecualikan
+    // dari notifikasi (isAuthEndpoint di api/client.ts).
+    const unsubscribeSessionExpired = onSessionExpired(() => setMe(null))
+    return () => {
+      unsubscribeSessionExpired()
+      close?.()
+    }
   }, [refresh])
 
   const login = useCallback(

@@ -8,6 +8,13 @@
 //   Dev lokal: http://localhost:3000.
 // - Cookie session __Host-sid: credentials: 'include' SELALU (SameSite=Lax,
 //   same-site app./api.). JANGAN PERNAH simpan token di localStorage.
+// - 401 sesi mati (Fase 4): request() merevalidasi sesi SEKALI via
+//   GET /api/v1/auth/me mentah; bila sesi hidup, request diulang sekali.
+//   Bila sesi mati, AuthProvider diberitahu (onSessionExpired) supaya me=null
+//   dan RequireAuth mengarahkan ke /login (dengan state.from) — halaman tidak
+//   lagi menampilkan "Sesi tidak valid" + tombol "Coba lagi" yang mustahil
+//   berhasil. 401 dari /auth/me, /auth/login, /auth/logout TIDAK memicu ini
+//   (keadaan normal: belum login / password salah / logout sesi mati).
 // - Error: SATU bentuk { error: { code, message, details?, alternatives? } }
 //   (OpenAPI §1.4). request_id tampil di halaman error sebagai "Kode laporan" (tanpa prefiks req_, tanpa error_code mentah).
 // - Setiap request mengirim X-Request-Id (korelasi log, observabilitas §2k);
@@ -112,7 +119,67 @@ function parseErrorBody(body: unknown, status: number): {
   return { code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan. Coba lagi nanti.' }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/**
+ * Pemberitahuan "sesi mati" untuk AuthProvider (Fase 4, perbaikan jalan buntu
+ * "Sesi tidak valid" di /library). client.ts TIDAK mengimpor auth.tsx (akan
+ * jadi impor sirkular) — AuthProvider yang berlangganan ke sini.
+ */
+export type SessionExpiredListener = () => void
+const sessionExpiredListeners = new Set<SessionExpiredListener>()
+
+export function onSessionExpired(listener: SessionExpiredListener): () => void {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
+function notifySessionExpired(): void {
+  for (const listener of [...sessionExpiredListeners]) {
+    try {
+      listener()
+    } catch {
+      // Listener yang gagal tidak boleh memecahkan request yang sedang jalan.
+    }
+  }
+}
+
+/** Endpoint auth yang 401-nya TIDAK memicu revalidasi/notifikasi (keadaan normal). */
+function isAuthEndpoint(path: string): boolean {
+  return (
+    path === '/api/v1/auth/me' || path === '/api/v1/auth/login' || path === '/api/v1/auth/logout'
+  )
+}
+
+type RevalidationResult = 'alive' | 'dead' | 'unknown'
+let sessionRevalidation: Promise<RevalidationResult> | null = null
+
+/**
+ * Revalidasi sesi SEKALI via GET /api/v1/auth/me mentah (bukan request() —
+ * menghindari rekursi). 'alive' = sesi masih hidup; 'dead' = 401 (sesi
+ * dicabut/kedaluwarsa, mis. login lain sebagai user yang sama — rotasi
+ * single-session backend, by design); 'unknown' = jaringan mati / status
+ * lain (keadaan sesi tak diketahui — jangan beri tahu). Panggilan bersamaan
+ * berbagi satu promise revalidasi.
+ */
+async function revalidateSession(): Promise<RevalidationResult> {
+  if (sessionRevalidation) return sessionRevalidation
+  sessionRevalidation = (async (): Promise<RevalidationResult> => {
+    try {
+      const res = await fetch(`${API_URL}/api/v1/auth/me`, { credentials: 'include' })
+      if (res.ok) return 'alive'
+      if (res.status === 401) return 'dead'
+      return 'unknown'
+    } catch {
+      return 'unknown'
+    }
+  })()
+  const result = await sessionRevalidation
+  sessionRevalidation = null
+  return result
+}
+
+async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const clientRequestId = newRequestId()
   let res: Response
   try {
@@ -150,7 +217,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       body && typeof body === 'object' && 'request_id' in body
         ? (body as ApiErrorBody).request_id
         : undefined
-    throw new ApiError(
+    const apiError = new ApiError(
       res.status,
       parsed.code,
       bodyRequestId ?? requestId,
@@ -159,6 +226,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       parsed.alternatives,
       Number.isNaN(retryAfter) ? undefined : retryAfter,
     )
+    // 401 sesi mati (Fase 4): jangan langsung lempar — sesi mungkin hanya
+    // sesaat (revalidasi hidup → ulangi request sekali), atau memang mati
+    // (revalidasi 401 → beri tahu AuthProvider supaya me=null dan RequireAuth
+    // mengarahkan ke /login, bukan halaman menampilkan "Sesi tidak valid" +
+    // tombol "Coba lagi" yang mustahil berhasil karena cookie-nya sama).
+    // 'unknown' (jaringan mati/status lain): jangan beri tahu — biarkan
+    // halaman menampilkan error + retry seperti biasa.
+    if (res.status === 401 && !retried && !isAuthEndpoint(path)) {
+      const state = await revalidateSession()
+      if (state === 'alive') return request<T>(path, init, true)
+      if (state === 'dead') notifySessionExpired()
+    }
+    throw apiError
   }
   return body as T
 }

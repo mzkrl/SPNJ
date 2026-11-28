@@ -4,7 +4,7 @@
 // X-Request-Id, amplop { data }, 204, dan kegagalan jaringan. fetch di-mock
 // per test; tidak ada request HTTP sungguhan.
 import { afterEach, describe, expect, test } from 'bun:test'
-import { ApiError, api, unwrapData } from './client'
+import { ApiError, api, onSessionExpired, unwrapData } from './client'
 import { isApiErrorBody } from '@superpnj/shared'
 
 const originalFetch = globalThis.fetch
@@ -231,5 +231,116 @@ describe('api — amplop { data }', () => {
   test('204 No Content → null', async () => {
     mockFetch(new Response(null, { status: 204 }))
     expect(await api.del('/api/v1/x')).toBeNull()
+  })
+})
+
+describe('api — penanganan 401 sesi mati (Fase 4)', () => {
+  // Antrean respons fetch berurutan (request asli → revalidasi → retry).
+  function mockFetchQueue(responses: Response[]): Array<{ url: string; init?: RequestInit }> {
+    const calls: Array<{ url: string; init?: RequestInit }> = []
+    let i = 0
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      const res = responses[Math.min(i, responses.length - 1)]
+      i += 1
+      return res
+    }) as typeof fetch
+    return calls
+  }
+
+  function unauthorizedResponse(): Response {
+    return jsonResponse(
+      { error: { code: 'UNAUTHORIZED', message: 'Sesi tidak valid' }, request_id: 'req_sesi' },
+      401,
+    )
+  }
+
+  const unsubscribers: Array<() => void> = []
+  function subscribe(counter: { n: number }): void {
+    unsubscribers.push(onSessionExpired(() => {
+      counter.n += 1
+    }))
+  }
+
+  afterEach(() => {
+    while (unsubscribers.length > 0) unsubscribers.pop()?.()
+  })
+
+  test('401 pada endpoint data + revalidasi gagal → subscriber diberitahu + ApiError 401', async () => {
+    const counter = { n: 0 }
+    subscribe(counter)
+    const calls = mockFetchQueue([unauthorizedResponse(), unauthorizedResponse()])
+    try {
+      await api.get('/api/v1/perpustakaan/buku')
+      expect.unreachable()
+    } catch (e) {
+      expect(e).toBeInstanceOf(ApiError)
+      expect((e as ApiError).status).toBe(401)
+      expect((e as ApiError).code).toBe('UNAUTHORIZED')
+    }
+    expect(counter.n).toBe(1)
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.url).toContain('/api/v1/perpustakaan/buku')
+    expect(calls[1]?.url).toContain('/api/v1/auth/me')
+  })
+
+  test('401 + revalidasi sukses → request diulang sekali dan berhasil, tanpa notifikasi', async () => {
+    const counter = { n: 0 }
+    subscribe(counter)
+    const calls = mockFetchQueue([
+      unauthorizedResponse(),
+      jsonResponse({ data: { id: 'u1', nama: 'Rani' } }),
+      jsonResponse({ data: { ok: true } }),
+    ])
+    const result = await api.get<{ data: { ok: boolean } }>('/api/v1/x')
+    expect(result.data.ok).toBe(true)
+    expect(counter.n).toBe(0)
+    expect(calls).toHaveLength(3)
+    expect(calls[1]?.url).toContain('/api/v1/auth/me')
+    expect(calls[2]?.url).toContain('/api/v1/x')
+  })
+
+  test('401 pada /auth/me → tanpa revalidasi, tanpa notifikasi', async () => {
+    const counter = { n: 0 }
+    subscribe(counter)
+    const calls = mockFetchQueue([unauthorizedResponse()])
+    try {
+      await api.getData('/api/v1/auth/me')
+      expect.unreachable()
+    } catch (e) {
+      expect((e as ApiError).status).toBe(401)
+    }
+    expect(counter.n).toBe(0)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('401 pada /auth/login → tanpa revalidasi, tanpa notifikasi', async () => {
+    const counter = { n: 0 }
+    subscribe(counter)
+    const calls = mockFetchQueue([unauthorizedResponse()])
+    try {
+      await api.post('/api/v1/auth/login', { email: 'a@b.c', password: 'salah' })
+      expect.unreachable()
+    } catch (e) {
+      expect((e as ApiError).status).toBe(401)
+    }
+    expect(counter.n).toBe(0)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('unsubscribe menghentikan notifikasi', async () => {
+    const counter = { n: 0 }
+    const unsub = onSessionExpired(() => {
+      counter.n += 1
+    })
+    unsub()
+    mockFetchQueue([unauthorizedResponse(), unauthorizedResponse()])
+    try {
+      await api.get('/api/v1/x')
+      expect.unreachable()
+    } catch (e) {
+      expect((e as ApiError).status).toBe(401)
+    }
+    expect(counter.n).toBe(0)
   })
 })

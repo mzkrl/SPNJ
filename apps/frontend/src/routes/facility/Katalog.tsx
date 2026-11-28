@@ -123,7 +123,7 @@ export default function KatalogFasilitas() {
                         {f.status === 'maintenance' ? 'Perawatan — tidak bisa dipinjam.' : 'Nonaktif — tidak bisa dipinjam.'}
                       </p>
                     ) : null}
-                    <div className="mt-4 flex gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <Link to={fasilitasDetail(f.id)}>
                         <Button variant="outline" size="sm">
                           Lihat ketersediaan
