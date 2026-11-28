@@ -56,9 +56,25 @@ describe('GET /api/v1/health/ready — readiness live (DB + MinIO)', () => {
     // Putaran 15 — isolasi jendela limiter readiness: IP test sendiri
     // (TEST-NET-3) supaya tidak berbagi jendela `ready:unknown` dengan
     // banjir round10 (tanpa ini, tes ini bisa 429).
-    const { status, body } = await reqJson('/api/v1/health/ready', {
-      headers: { 'x-real-ip': '203.0.113.96' },
-    })
+    //
+    // Putaran 26 — retry terbatas (pola yang sama seperti round4-fixes):
+    // /ready memakai timeout cek DB 400 ms di sisi server (core/health.ts
+    // CHECK_TIMEOUT_MS); satu probe bisa transient 503 padahal DB sehat
+    // (flake putaran 25 di tes round4: gagal 1 dari 3 run harness).
+    // Readiness memang transient: retry membedakan "lambat sesaat" dari
+    // "benar-benar down" tanpa mengubah perilaku produk. Limiter /ready
+    // 60/menit/IP — 5 probe dari IP test ini jauh di bawah batas.
+    let status = 0
+    let body: unknown
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await reqJson('/api/v1/health/ready', {
+        headers: { 'x-real-ip': '203.0.113.96' },
+      })
+      status = res.status
+      body = res.body
+      if (status === 200) break
+      await Bun.sleep(200)
+    }
     expect(status).toBe(200)
     expect(body).toEqual({ ok: true, db: 'ok', minio: 'ok' })
   })
