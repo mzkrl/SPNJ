@@ -9,6 +9,17 @@ aktif terverifikasi, 63 host di bawah pnj.ac.id terdaftar) menjadi **satu portal
 (Akademik, Fasilitas, Pengaduan, Organisasi, Event). Satu `bun.lock`
 (pin exact semua versi — Bun 1.4.4 menulis lockfile teks `bun.lock`).
 
+Password (semua akun): Demo1234!
+
+Mahasiswa — mahasiswa@demo.pnj.ac.id
+Dosen — dosen@demo.pnj.ac.id
+Super Admin — admin@demo.pnj.ac.id
+Admin Jurusan — adminjurusan@demo.pnj.ac.id
+Pengelola Fasilitas — fasilitas@demo.pnj.ac.id
+Pengurus Ormawa — ormawa@demo.pnj.ac.id
+Panitia Event — panitia@demo.pnj.ac.id
+Petugas — petugas@demo.pnj.ac.id
+
 ## Stack
 
 | Lapisan | Pilihan |
