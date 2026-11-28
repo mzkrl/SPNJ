@@ -1,8 +1,20 @@
 // B-06 — Detail Peminjaman + riwayat status (UC-21) + aksi transisi:
 // - B-04 batal (peminjam, status menunggu — konfirmasi dulu; disetujui hanya
 //   lewat pengelola, EDGE-06).
-// - B-03/B-08 serah-terima disetujui -> dipakai; B-09 kembalikan dipakai ->
+// - B-07 keputusan pengelola (menunggu -> disetujui/ditolak; tolak WAJIB alasan
+//   — catatan_pengelola, divalidasi server; tombol hanya untuk
+//   pengelola_fasilitas + super_admin, sesuai guard PENGELOLA backend).
+// - B-03/B-08 serah-terima disetujui -> dipakai; B09 kembalikan dipakai ->
 //   selesai dengan kondisi_kembali wajib.
+// CATATAN IDENTITAS PEMINJAM: `peminjam_id` di DTO adalah mahasiswa.id,
+// BUKAN users.id (backend service.resolveMahasiswaId) — bandingkan
+// me.id === peminjam_id TIDAK PERNAH cocok, itu sebabnya tombol Batal
+// pemilik tidak pernah tampil (walkthrough 28 Nov, mahasiswa D6). Sebagai
+// gantinya: backend getPeminjaman mengembalikan 404 untuk peran
+// mahasiswa/pengurus_ormawa/panitia_event bila BUKAN miliknya — jadi bila
+// halaman ini berhasil dimuat dengan salah satu peran itu, pinjaman ini
+// PASTI milik pemanggil. Peran dosen/admin/pengelola/super bisa melihat
+// semua, jadi mereka bukan peminjam.
 // CATATAN PERAN: alur B-03 menugaskan "Mulai pakai"/"Kembalikan" ke peminjam,
 // sementara OpenAPI §2 menulis peran B08/B09 = Pengelola Fasilitas (dan B-07
 // mencatat pengelola boleh mencatat pengembalian atas nama peminjam). Layar ini
@@ -16,6 +28,7 @@ import { useAuth } from '@/lib/auth'
 import {
   FacilityApiError,
   batalkanPeminjaman,
+  decidePeminjaman,
   getPeminjaman,
   kembalikan,
   serahTerima,
@@ -36,6 +49,8 @@ export default function PeminjamanDetail() {
   const [kondisi, setKondisi] = useState('')
   const [alasanBatal, setAlasanBatal] = useState('')
   const [confirmBatal, setConfirmBatal] = useState(false)
+  const [catatanKeputusan, setCatatanKeputusan] = useState('')
+  const [confirmTolak, setConfirmTolak] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -84,8 +99,16 @@ export default function PeminjamanDetail() {
     )
   }
 
-  const isPeminjam = me?.id === item.peminjam_id
+  // Lihat catatan identitas di header file: peminjam_id = mahasiswa.id,
+  // jadi kepemilikan disimpulkan dari peran + keberhasilan load (backend
+  // mengembalikan 404 untuk peran peminjam bila bukan miliknya).
+  const isPeminjam =
+    me?.role_aktif === 'mahasiswa' ||
+    me?.role_aktif === 'pengurus_ormawa' ||
+    me?.role_aktif === 'panitia_event'
   const isPengelola = me?.role_aktif === 'pengelola_fasilitas'
+  // B07: guard backend PENGELOLA = pengelola_fasilitas + super_admin.
+  const bisaPutuskan = isPengelola || me?.role_aktif === 'super_admin'
   const bisaAksiPakai = isPeminjam || isPengelola
 
   const riwayat = item.riwayat ?? [
@@ -168,6 +191,39 @@ export default function PeminjamanDetail() {
           <p className="text-sm text-slate-600">
             Peminjaman sudah disetujui — untuk membatalkan, hubungi Pengelola Fasilitas.
           </p>
+        ) : null}
+
+        {bisaPutuskan && item.status === 'menunggu' ? (
+          confirmTolak ? (
+            <span className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <span className="text-sm font-medium">Tolak pengajuan {item.fasilitas_nama ?? ''}, {formatTanggal(item.tanggal)} {formatRentangJam(item.jam_mulai, item.jam_selesai)}?</span>
+              <input
+                value={catatanKeputusan}
+                onChange={(e) => setCatatanKeputusan(e.target.value)}
+                placeholder="Alasan penolakan (wajib)"
+                className="h-11 rounded-lg border border-slate-300 bg-white px-3"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || !catatanKeputusan.trim()}
+                title={catatanKeputusan.trim() ? undefined : 'Penolakan wajib disertai alasan'}
+                onClick={() => void runAction(() => decidePeminjaman(id, { keputusan: 'ditolak', catatan_pengelola: catatanKeputusan.trim() }), 'Pengajuan ditolak dengan alasan tercatat.')}
+              >
+                Ya, tolak pengajuan
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => { setConfirmTolak(false); setCatatanKeputusan('') }}>Tidak</Button>
+            </span>
+          ) : (
+            <>
+              <Button disabled={busy} onClick={() => void runAction(() => decidePeminjaman(id, { keputusan: 'disetujui' }), 'Peminjaman disetujui — jadwal terblokir di kalender.')}>
+                Setujui
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirmTolak(true)}>
+                Tolak
+              </Button>
+            </>
+          )
         ) : null}
 
         {bisaAksiPakai && item.status === 'disetujui' ? (
