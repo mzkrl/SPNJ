@@ -39,7 +39,7 @@
 - Walkthrough browser organik 12:36–12:38 WIB (read-only, demo mahasiswa): Dashboard/Peminjaman/Pengaduan/Profile render benar, docs link buka Scalar UI; /library "Sesi tidak valid" sesi pertama → normal setelah login ulang — akar: rotasi single-session (login kedua sbg akun demo yang sama mencabut sesi pertama; BY DESIGN, jangan dilemahkan).
 - CI: hijau berturut-turut sejak perbaikan spike 6x (46110361462 + 46111810325 + 46112196920 + 46112755670 + 46113775014 + 46113883351); run 46113750256 (`52e0b41`) cancelled — superseded, bukan kegagalan.
 - Deploy: backend di-deploy ulang ke VPS ~12.53 WIB (git pull `0059634`, tanpa migrasi baru, PM2 restart; /ready 200, spec live 133/162 tanpa graphql, fix tabrakan idempotensi live terverifikasi: mutasi B jalan sendiri, replay mutasi sama tetap replay), live kini `0059634`.
-- Dokumen (commit ini): segmen fixer Fase 4 di 5 dokumen status + label deployment → `0059634` + "Keadaan saat ini" → 0059634/173/CI 6x sejak spike; klaim "rangkaian 13x" → 14x (6 lokasi + 1 di kronologi Fase 3); zip di-rebuild (21 file, 569.835 byte).
+- Dokumen (commit ini): segmen fixer Fase 4 di 5 dokumen status + label deployment → `0059634` + "Keadaan saat ini" → 0059634/173/CI 6x sejak spike; klaim "rangkaian 13x" → 14x (6 lokasi + 1 di kronologi Fase 3); zip di-rebuild (21 file, 569.838 byte).
 - Putaran 29 (verifikasi pasca-fixer) sedang jalan.
 
 ### 28 Nov 2026 ~12.35 WIB — HEAD `0cf401f` (170 commit) — Fase 3: GraphQL API v2 SELESAI + di-deploy
