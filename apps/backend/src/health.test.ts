@@ -53,7 +53,12 @@ describe('GET /api/v1/health — liveness publik (live)', () => {
 
 describe('GET /api/v1/health/ready — readiness live (DB + MinIO)', () => {
   test.skipIf(skipDb)('200 { ok: true, db: ok, minio: ok } bila stack test sehat', async () => {
-    const { status, body } = await reqJson('/api/v1/health/ready')
+    // Putaran 15 — isolasi jendela limiter readiness: IP test sendiri
+    // (TEST-NET-3) supaya tidak berbagi jendela `ready:unknown` dengan
+    // banjir round10 (tanpa ini, tes ini bisa 429).
+    const { status, body } = await reqJson('/api/v1/health/ready', {
+      headers: { 'x-real-ip': '203.0.113.96' },
+    })
     expect(status).toBe(200)
     expect(body).toEqual({ ok: true, db: 'ok', minio: 'ok' })
   })

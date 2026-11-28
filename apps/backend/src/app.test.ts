@@ -26,7 +26,15 @@ describe('route emas (E-01)', () => {
   test('GET /api/v1/health/ready -> 503 bila DB tidak terjangkau (env test)', async () => {
     // Di env test, DATABASE_URL dummy -> pingDb gagal -> readiness 503.
     // Di VPS (DB jalan), endpoint yang sama harus 200.
-    const res = await app.handle(new Request('http://localhost/api/v1/health/ready'))
+    // Putaran 15 — isolasi jendela limiter readiness: IP test sendiri
+    // (TEST-NET-3) supaya tidak berbagi jendela `ready:unknown` dengan
+    // banjir round10 (tanpa ini, tes ini bisa 429 — cacat yang sama
+    // seperti kontrol default-deny di CI 46095558937).
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/health/ready', {
+        headers: { 'x-real-ip': '203.0.113.97' },
+      }),
+    )
     expect([200, 503]).toContain(res.status)
   })
 

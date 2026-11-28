@@ -120,17 +120,24 @@ afterAll(async () => {
 // ---------------------------------------------------------------------------
 describe('R10 security #1 — limiter /health/ready', () => {
   test.skipIf(skipDb)('banjir /ready dari satu IP -> 429 RATE_LIMITED + Retry-After', async () => {
-    // RELATIF, bukan absolut: limiter in-memory dipakai BERSAMA seluruh
-    // suite (bun test berbagi proses antar file) — file lain (app.test.ts,
-    // default-deny) sudah memakai beberapa slot sebelum file ini jalan,
-    // jadi posisi 429 bergeser. Yang ditegaskan: (a) request-request awal
-    // TIDAK 429, (b) 429 PERTAMA muncul dalam 61 request pertama, (c)
-    // bodinya RATE_LIMITED + header Retry-After. Bila dijalankan sendiri,
-    // 429 muncul di request ke-61 (60/menit/IP).
+    // Putaran 15 — banjir ini memakai IP test sendiri (TEST-NET-3) supaya
+    // TIDAK menghabiskan jendela `ready:unknown` yang dipakai bersama
+    // seluruh suite: sebelumnya 61 request tanpa header IP memakan window
+    // bersama, sehingga kontrol whitelist default-deny (dan tes /ready lain)
+    // bisa 429 bila jalan setelah banjir ini dalam jendela 60 detik yang
+    // sama (CI 46095558937). Dengan IP sendiri, jendela banjir ini segar:
+    // 60 request pertama lolos, request ke-61 → 429.
+    // Yang ditegaskan: (a) request-request awal TIDAK 429, (b) 429 PERTAMA
+    // muncul dalam 61 request pertama, (c) bodinya RATE_LIMITED + header
+    // Retry-After.
     const statuses: number[] = []
     let first429 = -1
     for (let i = 0; i < 61; i++) {
-      const res = await app.handle(new Request(`${BASE}/api/v1/health/ready`))
+      const res = await app.handle(
+        new Request(`${BASE}/api/v1/health/ready`, {
+          headers: { 'x-real-ip': '203.0.113.98' },
+        }),
+      )
       statuses.push(res.status)
       await res.text().catch(() => {})
       if (res.status === 429 && first429 === -1) first429 = i
@@ -138,7 +145,11 @@ describe('R10 security #1 — limiter /health/ready', () => {
     expect(first429).toBeGreaterThanOrEqual(0)
     expect(first429).toBeLessThan(61)
     expect(statuses.slice(0, first429).every((s) => s !== 429)).toBe(true)
-    const probe = await app.handle(new Request(`${BASE}/api/v1/health/ready`))
+    const probe = await app.handle(
+      new Request(`${BASE}/api/v1/health/ready`, {
+        headers: { 'x-real-ip': '203.0.113.98' },
+      }),
+    )
     expect(probe.status).toBe(429)
     const body = (await probe.json().catch(() => null)) as Json | null
     expect(body?.error?.code).toBe('RATE_LIMITED')

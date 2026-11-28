@@ -110,7 +110,15 @@ describe('default-deny — semua route non-whitelist tanpa token -> 401', () => 
   })
 
   test('kontrol whitelist: GET /api/v1/health/ready tanpa token -> 200/503 (bukan 401)', async () => {
-    const res = await app.handle(new Request('http://localhost/api/v1/health/ready'))
+    // Putaran 15 — isolasi jendela limiter readiness: pakai IP test sendiri
+    // (TEST-NET-3) supaya kontrol ini tidak berbagi jendela `ready:unknown`
+    // dengan banjir round10 — tanpa ini, kontrol ini bisa 429 bila jalan
+    // setelah flood test dalam jendela 60 detik yang sama (CI 46095558937).
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/health/ready', {
+        headers: { 'x-real-ip': '203.0.113.99' },
+      }),
+    )
     expect([200, 503]).toContain(res.status)
   })
 
