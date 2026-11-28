@@ -11,15 +11,25 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~10.38 WIB
+## Keadaan saat ini — 28 Nov 2026 ~10.48 WIB
 
-- HEAD `c2fd233`, 151 commit; CI HIJAU PENUH enam kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1 — perbaikan gitleaks `GITHUB_TOKEN` terverifikasi pertama kali), run 46103172277 (HEAD `c2fd233`, hijau attempt 1): kedua job sukses di keenamnya, harness 1371 pass / 0 fail, 66 file. Push freeze dicabut ~10.29 WIB oleh Ichika ("sok dah lanjut"); 2 commit fixer putaran 21 (`80b1f5a` + `c2fd233`) di-push ~10.32 WIB, remote sinkron HEAD `c2fd233`.
+- HEAD `a90dce2`, 154 commit; CI HIJAU PENUH tujuh kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1 — perbaikan gitleaks `GITHUB_TOKEN` terverifikasi pertama kali), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1): kedua job sukses di ketujuhnya, harness 1371 pass / 0 fail, 66 file. 3 commit fixer putaran 22 (`0d731b8` + `f73330b` + `a90dce2`) di-push ~10.40 WIB, remote sinkron HEAD `a90dce2`.
 - OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `c2fd233` — deploy backend `eb4ed47+` selesai ~10.35 WIB, GET `/api/v1/status` kini disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–21).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–22).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~10.40 WIB — HEAD `a90dce2` (154 commit)
+
+- Backend: 1 RENDAH (putaran 22) — wildcard LIKE tidak di-escape di 2 situs yang terlewat putaran 20/21 (`listBooks` perpustakaan + `listKarya` repository); diperbaiki `f73330b` (escapeLikePattern di kedua situs; grep `%${` repo-wide kini tanpa pola mentah — satu-satunya kemunculan tersisa, `calendar-view.ts:566`, meng-escape inline via `.replace()`); harness 1371 pass / 0 fail (66 file).
+- Security: NOL temuan (323 tes keamanan 0 fail).
+- Frontend (`0d731b8`): 5 RENDAH — guard tanggal Dashboard yang melempar RangeError + label jenis di ProkerDetail + 3 klaim README usang (academic, complaint, facility); typecheck 0/0, tes 144/0, build OK + sanity guard.
+- Data/docs: 1 SEDANG (CHANGELOG usang — "Keadaan saat ini" masih HEAD `c2fd233`/151 commit/CI 6x) + 6 RENDAH (angka 134/163 pasca-deploy di 6 lokasi — diperbaiki `a90dce2`).
+- Dokumen (`a90dce2`): segmen putaran 21 di 5 dokumen status + sinkronisasi 133/162 pasca-deploy; `docs/API.md` tabel Event: 3 baris GET baca (registrasi, qr-token, rekap) diperbaiki "Pan, SA" → "Pan, Adm, SA" (guard `PANITIA_READ_ROLES`, `routes.ts:167`); zip di-rebuild (21 file, 560.865 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 7x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1).
+- 3 commit fixer putaran 22 (`0d731b8` + `f73330b` + `a90dce2`) di-push ~10.40 WIB, remote sinkron HEAD `a90dce2`.
 
 ### 28 Nov 2026 ~10.35 WIB — HEAD `c2fd233` (151 commit)
 

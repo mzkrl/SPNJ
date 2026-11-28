@@ -570,13 +570,13 @@ Event kampus: panitia membuat event, mahasiswa mendaftar, presensi memakai QR (a
 | POST | `/api/v1/events/:id/publish` | Pan, SA | `draft` → `publikasi`. |
 | POST | `/api/v1/events/:id/registrasi` | Mhs | Daftar ke event. Kuota penuh → `waiting_list`. |
 | DELETE | `/api/v1/events/:id/registrasi` | Mhs | Batalkan pendaftaran saya. |
-| GET | `/api/v1/events/:id/registrasi` | Pan, SA | Daftar pendaftar event itu (mahasiswa tidak bisa melihat daftar pendaftar event). |
+| GET | `/api/v1/events/:id/registrasi` | Pan, Adm, SA | Daftar pendaftar event itu (mahasiswa tidak bisa melihat daftar pendaftar event). |
 | POST | `/api/v1/events/:id/presensi` | Mhs, Pan, SA | Presensi — mahasiswa check-in sendiri (QR/kode) atau panitia yang menandai. |
-| GET | `/api/v1/events/:id/qr-token` | Pan, SA | QR + kode manual 6 karakter untuk check-in (ditampilkan di halaman detail panitia). |
+| GET | `/api/v1/events/:id/qr-token` | Pan, Adm, SA | QR + kode manual 6 karakter untuk check-in (ditampilkan di halaman detail panitia). |
 | POST | `/api/v1/events/:id/qr-token/rotate` | Pan, SA | Rotate token QR: token lama kedaluwarsa, token baru dibuat (`201`). Hanya panitia pembuat (+ super_admin). |
 | POST | `/api/v1/events/:id/qr-token/revoke` | Pan, SA | Cabut token QR aktif (`200`); GET sesudahnya → `404`. Hanya panitia pembuat (+ super_admin). |
 | POST | `/api/v1/events/:id/sertifikat/terbitkan` | Pan, SA | Terbitkan sertifikat PDF untuk peserta yang hadir. |
-| GET | `/api/v1/events/:id/rekap` | Pan, SA | Rekap: terdaftar, hadir, waiting list. |
+| GET | `/api/v1/events/:id/rekap` | Pan, Adm, SA | Rekap: terdaftar, hadir, waiting list. |
 | GET | `/api/v1/sertifikat/me` | Mhs | Sertifikat saya (yang sudah terbit). |
 | GET | `/api/v1/sertifikat/:id/unduh` | Mhs, Pan, SA | Unduh sertifikat — default JSON `{data: Sertifikat}` (berisi `file_url` + `kode_verifikasi`); `?format=pdf` untuk file PDF. Hanya pemilik / panitia pembuat; di luar itu 404 (mahasiswa lain) atau 403 (dosen). |
 | POST | `/api/v1/attendance/checkin` | Mhs | Check-in tanpa event id — event dikenali dari kode QR/kode manual-nya. Body sama dengan presensi per-event. Dipakai halaman `/attend`. |
