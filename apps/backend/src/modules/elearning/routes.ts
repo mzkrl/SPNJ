@@ -41,10 +41,12 @@
 //   didokumentasikan di sini supaya wiring tidak kaget.
 
 import { Elysia, t } from 'elysia'
-import { forbiddenResponse } from '../../lib/error-responses'
+import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { elearningService } from './service'
+import { ErrorResponse } from '../../lib/response-schemas'
 import {
   DataEnvelope,
   HasilKuis,
@@ -709,9 +711,16 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
           detail: { tags: ['E-Learning'], summary: 'I09 — Jawab kuis (nilai otomatis)' },
           params: IdParam,
           body: JawabBody,
-          response: { 200: DataEnvelope(PercobaanHasil) },
+          response: { 200: DataEnvelope(PercobaanHasil), 429: ErrorResponse },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
+          // jawaban/menit/user — selebihnya 429, user lain tidak terdampak.
+          const throttle = takeWriteSlot(user.id, 'kuis-jawab')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak jawaban kuis, coba lagi sebentar.'))
+          }
           const hasil = await elearningService.jawabKuis(
             { userId: user.id, activeRole },
             params.id,
@@ -726,9 +735,16 @@ export const elearningRoutes = new Elysia({ name: 'elearning-routes' })
           detail: { tags: ['E-Learning'], summary: 'I14 — Kumpulkan kode lab' },
           params: IdParam,
           body: KumpulkanBody,
-          response: { 200: DataEnvelope(PengumpulanLab) },
+          response: { 200: DataEnvelope(PengumpulanLab), 429: ErrorResponse },
         },
-        async ({ user, activeRole, params, body }) => {
+        async ({ user, activeRole, params, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
+          // pengumpulan/menit/user — selebihnya 429, user lain tidak terdampak.
+          const throttle = takeWriteSlot(user.id, 'lab-kumpulkan')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengumpulan lab, coba lagi sebentar.'))
+          }
           const hasil = await elearningService.kumpulkanLab(
             { userId: user.id, activeRole },
             params.id,

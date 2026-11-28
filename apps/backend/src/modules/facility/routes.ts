@@ -103,12 +103,14 @@ import { facilityService } from './service'
 import {
   Availability,
   DataEnvelope,
+  ErrorResponse,
   Fasilitas,
   Maintenance,
   PagedEnvelope,
   Peminjaman,
 } from '../../lib/response-schemas'
-import { forbiddenResponse } from '../../lib/error-responses'
+import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (diasumsikan — mirror OpenAPI §3 components)
@@ -478,9 +480,16 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B05 — Ajukan peminjaman (gerbang bentrok)' },
           headers: t.Object({ 'idempotency-key': t.Optional(t.String({ format: 'uuid' })) }),
           body: PeminjamanCreateBody,
-          response: { 201: DataEnvelope(Peminjaman) },
+          response: { 201: DataEnvelope(Peminjaman), 429: ErrorResponse },
         },
-        async ({ user, activeRole, body, headers, set }) => {
+        async ({ user, activeRole, body, headers, set, request, status }) => {
+          // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
+          // peminjaman/menit/user — selebihnya 429, user lain tidak terdampak.
+          const throttle = takeWriteSlot(user.id, 'peminjaman')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pengajuan peminjaman, coba lagi sebentar.'))
+          }
           assertJamOrder(body.jam_mulai, body.jam_selesai)
           const created = await facilityService.createPeminjaman(
             { userId: user.id, activeRole },

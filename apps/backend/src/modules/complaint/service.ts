@@ -208,6 +208,23 @@ async function stafUserIdOf(stafId: string): Promise<string | null> {
 // Service
 // ---------------------------------------------------------------------------
 
+/**
+ * Putaran 11 (SEDANG-2) — salinan lokal dari `isInternalObjectKey` di
+ * routes.ts (service TIDAK boleh mengimpor routes — batas modul; predikatnya
+ * kecil dan diduplikasi sengaja, sama seperti pola duplikasi yang
+ * didokumentasikan di repo). `foto_url` HANYA boleh object key MinIO
+ * internal (`laporan/<uuid>.jpg`); URL eksternal tidak pernah boleh
+ * diperlakukan sebagai S3 key di `getLampiran`.
+ */
+function isInternalObjectKey(value: string): boolean {
+  if (!value || value.trim() !== value) return false
+  if (value.startsWith('/') || value.startsWith('\\') || value.startsWith('//')) return false
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return false
+  if (/[\s\\?#]/.test(value)) return false
+  if (value.split('/').includes('..')) return false
+  return true
+}
+
 export const complaintService: ComplaintService = {
   async listReports(args) {
     const sql = getSql()
@@ -637,6 +654,18 @@ export const complaintService: ComplaintService = {
     // SEMUA peran (sebelumnya admin_jurusan mendapat 'Laporan tidak
     // ditemukan' di kondisi yang sama — pesan menyesatkan, laporan-nya ada).
     if (!lap.foto_url) throw notFound('Lampiran')
+    // Putaran 11 (SEDANG-2): pintu masuk (routes resolveAttachment) sudah
+    // menolak URL eksternal dengan 400, tapi JANGAN pernah memperlakukan
+    // nilai yang lolos sebagai S3 key bila bentuknya URL — baris lama yang
+    // menyimpan URL eksternal (sebelum perbaikan) harus ditolak 400 di sini,
+    // bukan di-stream dari MinIO dengan key `https://…`.
+    if (!isInternalObjectKey(lap.foto_url)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Lampiran tersimpan bukan object key MinIO internal',
+      )
+    }
     const key = lap.foto_url
     const ext = key.split('.').pop()?.toLowerCase() ?? ''
     const mimeByExt: Record<string, string> = {

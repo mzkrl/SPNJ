@@ -125,8 +125,8 @@ async function setupBerlangsungWithRegistrant() {
   expect(reg.status).toBe(201)
   expect(dataOf(reg.json)?.status).toBe('terdaftar')
   const registrasiId = dataOf(reg.json)?.id as string
-  const qr = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-  expect(qr.status).toBe(200)
+  const qr = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+  expect(qr.status).toBe(201)
   const qd = dataOf(qr.json)
   expect(typeof qd?.token).toBe('string')
   expect((qd?.token as string).length).toBeGreaterThan(0)
@@ -229,8 +229,8 @@ describe('POST /api/v1/attendance/checkin — check-in tanpa event id (UC-36)', 
     const id = await createPublished({ tanggal: win.tanggal, jam_mulai: win.jam_mulai, jam_selesai: win.jam_selesai })
     const reg = await call('POST', `/api/v1/events/${id}/registrasi`, { role: 'mahasiswa' })
     expect(reg.status).toBe(201)
-    const qr = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    expect(qr.status).toBe(200)
+    const qr = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(qr.status).toBe(201)
     const { status, json } = await call('POST', CHECKIN, {
       role: 'mahasiswa',
       body: { token_qr: dataOf(qr.json)?.token },

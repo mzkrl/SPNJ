@@ -47,14 +47,62 @@ export const MAX_KEY_TTL_MS = 365 * 24 * 3600_000
 /**
  * Validasi expires_at opsional (putaran 10, temuan security #3 — kolom
  * expires_at ada + dicek di core/api-keys-auth.ts, tapi create tidak
- * pernah mengisinya). null/undefined = tidak pernah kedaluwarsa (key lama
- * tanpa expires_at tetap berlaku — keputusan desain). Bila diisi: harus
- * tanggal valid, di masa depan, dan maks 1 tahun dari sekarang — selain
- * itu 400 VALIDATION_ERROR. Kembalikan ISO string atau null.
+ * pernah mengisinya; putaran 11, LOW-5 — Date.parse longgar DICABUT).
+ * null/undefined = tidak pernah kedaluwarsa (key lama tanpa expires_at
+ * tetap berlaku — keputusan desain). Bila diisi: harus ISO 8601 KETAT —
+ * `YYYY-MM-DD` (date-only) ATAU datetime lengkap DENGAN zona (`Z` atau
+ * `±HH:MM`); format lain (`tomorrow`, `2026/12/31`, `31-12-2026`,
+ * datetime tanpa zona) -> 400 VALIDATION_ERROR. Date-only ditafsirkan
+ * sebagai AKHIR HARI WIB 23:59:59+07:00 (bukan UTC midnight = 07:00 WIB —
+ * perangkap lama Date.parse). Harus di masa depan dan maks 1 tahun dari
+ * sekarang — selain itu 400 VALIDATION_ERROR. Kembalikan ISO string
+ * (UTC, `Z`) atau null.
  */
+const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const ISO_DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/
+
+function isRealCalendarDate(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1) return false
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] as number
+  return d <= daysInMonth
+}
+
 export function validateExpiresAt(expiresAt: string | null | undefined): string | null {
   if (expiresAt === undefined || expiresAt === null || expiresAt === '') return null
-  const ms = Date.parse(expiresAt)
+  const input = String(expiresAt)
+  let ms: number
+  const dateOnly = ISO_DATE_ONLY_RE.exec(input)
+  if (dateOnly) {
+    // Date-only = akhir hari WIB 23:59:59+07:00 (bukan UTC midnight).
+    const y = Number(dateOnly[1])
+    const m = Number(dateOnly[2])
+    const d = Number(dateOnly[3])
+    if (!isRealCalendarDate(y, m, d)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'expires_at harus tanggal ISO 8601 yang valid (YYYY-MM-DD)')
+    }
+    ms = Date.parse(`${input}T23:59:59+07:00`)
+  } else {
+    const dt = ISO_DATETIME_RE.exec(input)
+    if (!dt) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'expires_at harus ISO 8601: YYYY-MM-DD (diartikan akhir hari WIB 23:59:59) atau datetime lengkap dengan zona (mis. 2026-12-31T23:59:59Z)',
+      )
+    }
+    const y = Number(dt[1])
+    const m = Number(dt[2])
+    const d = Number(dt[3])
+    const hh = Number(dt[4])
+    const mm = Number(dt[5])
+    const ss = dt[6] === undefined ? 0 : Number(dt[6])
+    if (!isRealCalendarDate(y, m, d) || hh > 23 || mm > 59 || ss > 59) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'expires_at harus tanggal ISO 8601 yang valid')
+    }
+    ms = Date.parse(input)
+  }
   if (Number.isNaN(ms)) {
     throw new AppError(400, 'VALIDATION_ERROR', 'expires_at harus tanggal ISO 8601 yang valid')
   }

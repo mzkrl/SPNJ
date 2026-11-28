@@ -35,8 +35,9 @@ import { Elysia, t } from 'elysia'
 import { auth, type Role } from '../../core/auth'
 import { notFound } from '../../errors'
 import { libraryService } from './service'
-import { Buku, DataEnvelope, PagedEnvelope, PeminjamanBuku, UsulanBuku } from '../../lib/response-schemas'
-import { forbiddenResponse } from '../../lib/error-responses'
+import { Buku, DataEnvelope, ErrorResponse, PagedEnvelope, PeminjamanBuku, UsulanBuku } from '../../lib/response-schemas'
+import { forbiddenResponse, rateLimitedResponseBody } from '../../lib/error-responses'
+import { takeWriteSlot } from '../../lib/write-throttle'
 
 // ---------------------------------------------------------------------------
 // DTO + kontrak service (mirror response-schemas.ts)
@@ -327,9 +328,16 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
         {
           detail: { tags: ['Perpustakaan'], summary: 'F04 — Pinjam buku' },
           body: PinjamBody,
-          response: { 201: DataEnvelope(PeminjamanBuku) },
+          response: { 201: DataEnvelope(PeminjamanBuku), 429: ErrorResponse },
         },
-        async ({ user, activeRole, body, set }) => {
+        async ({ user, activeRole, body, set, request, status }) => {
+          // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
+          // pinjaman/menit/user — selebihnya 429, user lain tidak terdampak.
+          const throttle = takeWriteSlot(user.id, 'pinjaman-buku')
+          if (!throttle.allowed) {
+            set.headers['retry-after'] = String(throttle.retryAfterSec)
+            return status(429, rateLimitedResponseBody(request, 'Terlalu banyak pinjaman buku, coba lagi sebentar.'))
+          }
           const created = await libraryService.borrowBook({ userId: user.id, activeRole }, { buku_id: body.buku_id })
           set.status = 201
           return { data: created }

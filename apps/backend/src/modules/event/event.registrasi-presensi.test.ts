@@ -183,8 +183,9 @@ async function setupBerlangsungWithRegistrant() {
   expect(reg.status).toBe(201)
   expect(dataOf(reg.json)?.status).toBe('terdaftar')
   const registrasiId = dataOf(reg.json)?.id as string
-  const qr = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-  expect(qr.status).toBe(200)
+  // Putaran 11 (RENDAH-1): token dibuat lewat POST (GET kini read-only).
+  const qr = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+  expect(qr.status).toBe(201)
   const qd = dataOf(qr.json)
   expect(typeof qd?.token).toBe('string')
   expect((qd?.token as string).length).toBeGreaterThan(0)
@@ -431,7 +432,7 @@ describe('E07 DELETE /api/v1/events/{id}/registrasi (UC-35)', () => {
 })
 
 // ---------------------------------------------------------------- E10: qr-token
-describe('E10 GET /api/v1/events/{id}/qr-token (UC-36)', () => {
+describe('E10 GET+POST /api/v1/events/{id}/qr-token (UC-36, putaran 11: GET read-only, POST buat)', () => {
   test('tanpa login -> 401', async () => {
     const { status, json } = await call('GET', `/api/v1/events/${crypto.randomUUID()}/qr-token`)
     expect(status).toBe(401)
@@ -460,11 +461,21 @@ describe('E10 GET /api/v1/events/{id}/qr-token (UC-36)', () => {
     expectError(json, 'NOT_FOUND')
   })
 
-  test('panitia pembuat -> 200 token acak + masa berlaku + status aktif', async () => {
+  test('panitia pembuat: GET tanpa token -> 404; POST -> 201 + token; GET sesudah POST -> 200 token sama', async () => {
     const id = await createPublished()
-    const { status, json } = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    expect(status).toBe(200)
-    const d = dataOf(json)
+    const empty = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(empty.status).toBe(404)
+    expectError(empty.json, 'NOT_FOUND')
+    const empty2 = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(empty2.status).toBe(404)
+    // GET read-only (putaran 11, RENDAH-1): dua GET tanpa token TIDAK
+    // membuat baris qr_token_event.
+    const sql = getSql()
+    const rows = (await sql`SELECT count(*)::int AS n FROM qr_token_event WHERE event_id = ${id}`) as Array<{ n: number }>
+    expect(rows[0]?.n).toBe(0)
+    const created = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(created.status).toBe(201)
+    const d = dataOf(created.json)
     expect(typeof d?.token).toBe('string')
     expect((d?.token as string).length).toBeGreaterThan(0)
     expect(d?.token).not.toBe(id) // token BUKAN id event (fondasi: tidak bisa ditebak)
@@ -475,14 +486,24 @@ describe('E10 GET /api/v1/events/{id}/qr-token (UC-36)', () => {
     if (d?.kode_manual !== undefined) {
       expect(MANUAL_CODE_RE.test(d.kode_manual as string)).toBe(true)
     }
+    const read = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(read.status).toBe(200)
+    expect(dataOf(read.json)?.token).toBe(d?.token)
   })
 
-  test('panggil dua kali -> token aktif yang SAMA (ambil/buat, bukan token baru tiap panggil)', async () => {
+  test('POST dua kali -> token aktif yang SAMA; GET dua kali -> token yang sama (read-only)', async () => {
     const id = await createPublished()
-    const first = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    const second = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    expect(second.status).toBe(200)
+    const first = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(first.status).toBe(201)
+    const second = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(second.status).toBe(201)
     expect(dataOf(second.json)?.token).toBe(dataOf(first.json)?.token)
+    const g1 = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    const g2 = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(g1.status).toBe(200)
+    expect(g2.status).toBe(200)
+    expect(dataOf(g2.json)?.token).toBe(dataOf(g1.json)?.token)
+    expect(dataOf(g1.json)?.token).toBe(dataOf(first.json)?.token)
   })
 })
 
@@ -588,8 +609,8 @@ describe('E09 POST /api/v1/events/{id}/presensi (UC-36)', () => {
     const win = windowSatuHari(-3 * 60 * 60 * 1000, -60 * 60 * 1000)
     const id = await createPublished({ tanggal: win.tanggal, jam_mulai: win.jam_mulai, jam_selesai: win.jam_selesai })
     await register(id)
-    const qr = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    expect(qr.status).toBe(200)
+    const qr = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(qr.status).toBe(201)
     const { status, json } = await call('POST', `/api/v1/events/${id}/presensi`, {
       role: 'mahasiswa',
       body: { token_qr: dataOf(qr.json)?.token },
@@ -614,8 +635,8 @@ describe('E09 POST /api/v1/events/{id}/presensi (UC-36)', () => {
   test('event belum berlangsung (masih publikasi, tanggal future) -> 422 INVALID_TRANSITION', async () => {
     const id = await createPublished() // tanggal +7 hari, jam 10.00-12.00
     await register(id)
-    const qr = await call('GET', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
-    expect(qr.status).toBe(200)
+    const qr = await call('POST', `/api/v1/events/${id}/qr-token`, { role: 'panitia' })
+    expect(qr.status).toBe(201)
     const { status, json } = await call('POST', `/api/v1/events/${id}/presensi`, {
       role: 'mahasiswa',
       body: { token_qr: dataOf(qr.json)?.token },

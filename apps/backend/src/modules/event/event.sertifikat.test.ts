@@ -174,8 +174,8 @@ async function setupHadir() {
   })
   const reg = await call('POST', `/api/v1/events/${eventId}/registrasi`, { role: 'mahasiswa' })
   expect(reg.status).toBe(201)
-  const qr = await call('GET', `/api/v1/events/${eventId}/qr-token`, { role: 'panitia' })
-  expect(qr.status).toBe(200)
+  const qr = await call('POST', `/api/v1/events/${eventId}/qr-token`, { role: 'panitia' })
+  expect(qr.status).toBe(201)
   const pres = await call('POST', `/api/v1/events/${eventId}/presensi`, {
     role: 'mahasiswa',
     body: { token_qr: dataOf(qr.json)?.token },

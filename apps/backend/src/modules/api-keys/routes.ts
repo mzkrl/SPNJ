@@ -149,8 +149,10 @@ export const apiKeysRoutes = new Elysia({ name: 'api-keys-routes' })
         tags: ['Kunci API'],
         summary: 'Buat kunci API baru (key lengkap hanya tampil sekali di sini)',
         description:
-          'Body: { nama, expires_at? }. expires_at (ISO 8601, opsional): tanggal kedaluwarsa key — harus ' +
+          'Body: { nama, expires_at? }. expires_at (ISO 8601 KETAT, opsional): tanggal kedaluwarsa key — harus ' +
           'masa depan dan maks 1 tahun dari sekarang; key yang kedaluwarsa ditolak 401 di verifikasi. ' +
+          'Format: YYYY-MM-DD (diartikan akhir hari WIB 23:59:59) ATAU datetime lengkap dengan zona ' +
+          '(mis. 2026-12-31T23:59:59Z); format lain (mis. tanpa zona, 2026/12/31) ditolak 400. ' +
           'Bila tidak diisi, key TIDAK PERNAH kedaluwarsa (key lama tanpa expires_at tetap berlaku).',
         security: [{ cookieAuth: [] }],
       },

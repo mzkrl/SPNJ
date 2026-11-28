@@ -30,16 +30,7 @@ import {
 } from '../lib/error-responses'
 import { rateLimitedResponse } from '../lib/rate-limit'
 import { requirePerm } from '../core/rbac'
-import {
-  RATE_WINDOW_MAX_ENTRIES as EVENT_CAP,
-  rateWindowEntryCount as eventWindowCount,
-  takeFromWindow as takeFromEventWindow,
-} from '../modules/event/routes'
-import {
-  RATE_WINDOW_MAX_ENTRIES as ATT_CAP,
-  rateWindowEntryCount as attWindowCount,
-  takeFromWindow as takeFromAttWindow,
-} from '../modules/event/attendance'
+import { RATE_WINDOW_MAX_ENTRIES, createRateWindow } from '../lib/rate-window'
 
 const dbAvailable = await pingDb()
 const mhsCookie = Bun.env.SUPERPNJ_TEST_COOKIE_MAHASISWA ?? ''
@@ -124,22 +115,35 @@ describe('round4 — rateLimitedResponse', () => {
 })
 
 // ---------- (7) Cap takeFromWindow ----------
-
 describe('round4 — takeFromWindow dibatasi keras', () => {
-  test.each([
-    ['routes.ts (presensi/publik)', takeFromEventWindow, eventWindowCount, EVENT_CAP],
-    ['attendance.ts (check-in)', takeFromAttWindow, attWindowCount, ATT_CAP],
-  ])('%s: isi melebihi cap -> jumlah entri == cap, entri terlama ter-evict', (_label, take, count, cap) => {
+  // Putaran 11 (SEDANG-3): evict-oldest DICABUT — entri AKTIF tidak pernah
+  // di-evict demi kunci baru. Bila store penuh berisi entri aktif, kunci
+  // baru DITOLAK (bukan mengambil alih slot entri lama); kunci lama yang
+  // masih dalam jendelanya tetap ter-limit. Evict hanya untuk entri yang
+  // sudah kedaluwarsa (diuji di round11-fixes.test.ts).
+  //
+  // PENTING: test ini memakai store FRESH dari createRateWindow(), BUKAN
+  // store modul event/attendance. Store modul dipakai route presensi/check-in
+  // yang hidup (30/menit/user) — mengisinya sampai cap 5000 di sini akan
+  // mencemari proses test bersama: dengan semantik putaran 11, kunci
+  // presensi baru sesudahnya DITOLAK 429 (store penuh tanpa entri
+  // kedaluwarsa) dan semua test presensi file lain yang jalan sesudahnya
+  // ikut merah. Cap adalah sifat factory-nya, jadi store fresh menguji
+  // kode yang sama tanpa polusi.
+  test('isi melebihi cap -> jumlah entri == cap, entri aktif TIDAK ter-evict, kunci baru ditolak', () => {
+    const store = createRateWindow()
+    const { takeFromWindow: take, rateWindowEntryCount: count } = store
+    const cap = RATE_WINDOW_MAX_ENTRIES
     expect(cap).toBe(5000)
-    const prefix = `r4cap-${_label.length}-${Date.now()}-`
+    const prefix = `r4cap-${Date.now()}-`
     for (let i = 0; i < cap + 200; i++) {
       take(`${prefix}${i}`, 1, 60_000)
     }
     expect(count()).toBe(cap)
-    // Kunci pertama sudah ter-evict: limit 1 -> boleh lagi (jendela baru).
-    expect(take(`${prefix}0`, 1, 60_000).allowed).toBe(true)
-    // ...dan kunci itu kini terhitung lagi (pemakaian kedua langsung ditolak).
+    // Kunci pertama MASIH ada (tidak ter-evict): limit 1 -> langsung ditolak.
     expect(take(`${prefix}0`, 1, 60_000).allowed).toBe(false)
+    // Kunci baru di luar cap -> ditolak (bukan meng-evict entri aktif).
+    expect(take(`${prefix}baru`, 1, 60_000).allowed).toBe(false)
     expect(count()).toBe(cap)
   })
 })

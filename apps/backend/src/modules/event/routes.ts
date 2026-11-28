@@ -41,7 +41,10 @@
 //       `berlangsung` (toleransi) + belum pernah hadir; scan kedua -> 409 DUPLICATE.
 //       mahasiswaId: mode self = resolveMahasiswaId(userId); mode panitia =
 //       getMahasiswaIdByRegistrasi(registrasi_id) — keduanya diekspor service.
-//   getOrCreateQrToken(actor, id): Promise<QrTokenOut> — token = kode manual 6 karakter.
+//   getQrToken(actor, id): Promise<QrTokenOut> — READ-ONLY (putaran 11,
+//     RENDAH-1): token aktif yang ada, 404 bila tidak ada (tanpa INSERT/audit).
+//   createQrToken(actor, id): Promise<QrTokenOut> — POST: token aktif yang
+//     ada, atau buat baru. getOrCreateQrToken = alias createQrToken (kompat).
 //   listMyCertificates(mahasiswaId): Promise<SertifikatOut[]> — paginasi di-memory.
 //   issueCertificatesForEvent(actor, id): Promise<{ diterbitkan, sudahAda, gagal }>
 //     — hanya untuk registrasi `hadir` yang belum punya sertifikat; gerbang `hadir`
@@ -704,18 +707,36 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           })
           return { data: toSnakePresensi(result) }
         })
-      // E10 — ambil/buat token QR event (panitia pembuat + admin jurusan baca). Token + kode manual
-      // ditampilkan berdampingan di layar panitia (§2i butir 1).
+      // E10 — baca token QR event (READ-ONLY, putaran 11 RENDAH-1: GET
+      // tidak lagi membuat token + audit; token dibuat lewat POST di bawah).
+      // Panitia pembuat + admin jurusan baca.
       .get(
         '/:id/qr-token',
         {
           role: PANITIA_READ_ROLES,
           params: IdParams,
-          detail: { summary: 'Ambil/buat token QR event', tags: ['Event'] },
+          detail: { summary: 'Baca token QR event (read-only)', tags: ['Event'] },
           response: { 200: DataEnvelope(QrToken) },
         },
         async ({ user, activeRole, params }) => {
-          const result = await eventService.getOrCreateQrToken(toActor(user, activeRole), params.id)
+          const result = await eventService.getQrToken(toActor(user, activeRole), params.id)
+          return { data: toSnakeQrToken(result) }
+        })
+      // E10b — buat token QR event (POST, putaran 11 RENDAH-1): membuat
+      // token baru bila belum ada token aktif, atau mengembalikan token
+      // aktif yang ada. Hanya panitia pembuat (+ super_admin); admin
+      // jurusan baca saja (GET) dan tidak boleh membuat token.
+      .post(
+        '/:id/qr-token',
+        {
+          role: PANITIA_ROLES,
+          params: IdParams,
+          detail: { summary: 'Buat token QR event', tags: ['Event'] },
+          response: { 201: DataEnvelope(QrToken) },
+        },
+        async ({ user, activeRole, params, set }) => {
+          const result = await eventService.createQrToken(toActor(user, activeRole), params.id)
+          set.status = 201
           return { data: toSnakeQrToken(result) }
         })
       // E12 — terbitkan sertifikat untuk semua `hadir` yang belum punya

@@ -251,7 +251,9 @@ const ListQuerySchema = t.Object({
 /**
  * C102 — JSON (OpenAPI LaporanCreate) ATAU multipart. `foto` = file upload
  * (t.File() polos — JANGAN t.File({ type }); validasi manual di handler).
- * `foto_url` = URL/key yang sudah ada (hanya bila tanpa file `foto`).
+ * `foto_url` = object key MinIO internal (bukan URL — putaran 11, SEDANG-2:
+ * format `uri` dihapus karena key internal `laporan/<uuid>.jpg` bukan URI;
+ * validasi key ada di `resolveAttachment`/`isInternalObjectKey`).
  */
 const CreateBodySchema = t.Object({
   kategori: KategoriSchema,
@@ -259,7 +261,7 @@ const CreateBodySchema = t.Object({
   fasilitas_id: t.Optional(UuidSchema),
   deskripsi: t.String({ minLength: 1, maxLength: 5000 }),
   foto: t.Optional(t.File()),
-  foto_url: t.Optional(t.String({ format: 'uri', maxLength: 500 })),
+  foto_url: t.Optional(t.String({ maxLength: 500 })),
 })
 
 const StatusBodySchema = t.Object({
@@ -275,7 +277,7 @@ const UpdateBodySchema = t.Object({
   pesan: t.String({ minLength: 1, maxLength: 2000 }),
   eta: t.Optional(t.String({ format: 'date-time' })),
   foto: t.Optional(t.File()),
-  lampiran_url: t.Optional(t.String({ format: 'uri', maxLength: 500 })),
+  lampiran_url: t.Optional(t.String({ maxLength: 500 })),
 })
 
 // ---------------------------------------------------------------------------
@@ -333,9 +335,28 @@ async function uploadFoto(file: File, prefix: 'laporan' | 'laporan-updates'): Pr
 }
 
 /**
+ * Putaran 11 (SEDANG-2): `foto_url`/`lampiran_url` HANYA boleh object key
+ * MinIO internal (yang dihasilkan `uploadFoto`, mis. `laporan/<uuid>.jpg`).
+ * URL eksternal (`https://evil.example/x.png`) sebelumnya lolos begitu saja
+ * dan disimpan sebagai `foto_url`, lalu `getLampiran` memperlakukannya
+ * sebagai S3 key — bypass allowlist upload (tipe/ukuran/magic bytes) dan
+ * SSRF-adjacent. Tolak apa pun yang punya skema (`http:`, `https:`, `s3:`,
+ * …), diawali `//` atau `/`, mengandung spasi/backslash/`..`/query/fragment.
+ */
+export function isInternalObjectKey(value: string): boolean {
+  if (!value || value.trim() !== value) return false
+  if (value.startsWith('/') || value.startsWith('\\') || value.startsWith('//')) return false
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return false
+  if (/[\s\\?#]/.test(value)) return false
+  if (value.split('/').includes('..')) return false
+  return true
+}
+
+/**
  * Selesaikan sumber foto/lampiran dari body: file `foto` (upload) ATAU
  * URL string (`foto_url`/`lampiran_url`) ATAU tidak ada. Keduanya diisi
- * bersamaan → 400. Return url + key yang ter-upload (untuk rollback orphan).
+ * bersamaan → 400. URL string WAJIB object key MinIO internal (SEDANG-2) —
+ * URL eksternal → 400. Return url + key yang ter-upload (untuk rollback orphan).
  */
 async function resolveAttachment(
   body: {
@@ -352,6 +373,9 @@ async function resolveAttachment(
   if (body.foto) {
     const key = await uploadFoto(body.foto, prefix)
     return { url: key, uploadedKey: key }
+  }
+  if (urlField && !isInternalObjectKey(urlField)) {
+    throw badInput('foto_url/lampiran_url harus object key MinIO internal (mis. laporan/<uuid>.jpg), bukan URL eksternal')
   }
   return { url: urlField ?? null, uploadedKey: null }
 }
@@ -507,9 +531,16 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               body: StatusBodySchema,
               detail: { tags: ['Pengaduan'], summary: 'C104 — Ubah status laporan' },
-              response: { 200: DataEnvelope(Laporan) },
+              response: { 200: DataEnvelope(Laporan), 429: ErrorResponse },
             },
-            async ({ user, activeRole, params, body }) => {
+            async ({ user, activeRole, params, body, set, request, status }) => {
+              // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
+              // perubahan status/menit/user — selebihnya 429.
+              const throttle = takeWriteSlot(user.id, 'laporan-status')
+              if (!throttle.allowed) {
+                set.headers['retry-after'] = String(throttle.retryAfterSec)
+                return status(429, rateLimitedResponseBody(request, 'Terlalu banyak perubahan status laporan, coba lagi sebentar.'))
+              }
               const pesan = requireText(body.pesan, 'pesan')
               // Syarat kondisional (fondasi §1.3.4 + CHECK DB C-11) —
               // dicek di routes (validasi input); transisi maju saja dicek
@@ -594,9 +625,16 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               body: UpdateBodySchema,
               detail: { tags: ['Pengaduan'], summary: 'C105 — Tambah update penanganan' },
-              response: { 201: DataEnvelope(LaporanUpdate) },
+              response: { 201: DataEnvelope(LaporanUpdate), 429: ErrorResponse },
             },
-            async ({ user, activeRole, params, body, status }) => {
+            async ({ user, activeRole, params, body, status, set, request }) => {
+              // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
+              // update/menit/user — selebihnya 429, user lain tidak terdampak.
+              const throttle = takeWriteSlot(user.id, 'laporan-update')
+              if (!throttle.allowed) {
+                set.headers['retry-after'] = String(throttle.retryAfterSec)
+                return status(429, rateLimitedResponseBody(request, 'Terlalu banyak update laporan, coba lagi sebentar.'))
+              }
               const pesan = requireText(body.pesan, 'pesan')
               const { url: lampiranUrl, uploadedKey } = await resolveAttachment(body, 'laporan-updates')
               try {

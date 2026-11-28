@@ -192,9 +192,14 @@ describe('RBAC-FIX P3 — admin_jurusan membaca registrasi/rekap/qr-token', () =
     const { status } = await call('GET', `/api/v1/events/${EVENT_SEED}/rekap`, 'ADMIN_JURUSAN')
     expect(status).toBe(200)
   })
-  test.skipIf(!HAS_HARNESS)('AJ GET /events/:id/qr-token -> 200', async () => {
-    const { status } = await call('GET', `/api/v1/events/${EVENT_SEED}/qr-token`, 'ADMIN_JURUSAN')
+  test.skipIf(!HAS_HARNESS)('AJ GET /events/:id/qr-token -> 200 (token dibuat dulu via POST panitia — GET kini read-only, putaran 11)', async () => {
+    // EVENT_SEED dibuat seed tanpa token: POST dulu sebagai penyelenggara,
+    // baru AJ boleh membaca token yang sama lewat GET.
+    const created = await call('POST', `/api/v1/events/${EVENT_SEED}/qr-token`, 'PANITIA')
+    expect(created.status).toBe(201)
+    const { status, body } = await call('GET', `/api/v1/events/${EVENT_SEED}/qr-token`, 'ADMIN_JURUSAN')
     expect(status).toBe(200)
+    expect(body?.data?.token).toBe(created.body?.data?.token)
   })
   test.skipIf(!HAS_HARNESS)('dosen tetap 403 di /events/:id/registrasi', async () => {
     const { status } = await call('GET', `/api/v1/events/${EVENT_SEED}/registrasi`, 'DOSEN')

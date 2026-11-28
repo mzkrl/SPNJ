@@ -1428,9 +1428,10 @@ async function expireOldTokens(sql: Sql | Tx, eventId: string): Promise<void> {
  * Ambil token aktif yang masih berlaku; bila tidak ada, buat baru.
  * Token = string acak 6 karakter (bukan urutan, bukan ID event) — dipakai
  * sebagai isi QR SEKALIGUS kode manual (satu validasi, §2i butir 2).
- * E10 adalah GET (baca/buat) — audit hanya saat token BARU dibuat.
+ * Dipakai route POST /:id/qr-token (pembuatan token adalah MUTASI, jadi
+ * harus POST — putaran 11, RENDAH-1). Audit hanya saat token BARU dibuat.
  */
-export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
+export async function createQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
   assertActor(actor)
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
@@ -1451,6 +1452,28 @@ export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise
     ORDER BY created_at DESC LIMIT 1`) as unknown as QrTokenRow[]
   if (existing[0]) return toQrTokenOut(existing[0])
   return createQrTokenRow(actor, ev)
+}
+
+/** Alias lama (dipakai sebelum putaran 11): sama dengan createQrToken. */
+export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
+  return createQrToken(actor, eventId)
+}
+
+/**
+ * READ-ONLY (putaran 11, RENDAH-1): kembalikan token aktif yang ada, 404
+ * bila tidak ada — TANPA INSERT, TANPA audit, TANPA expireOldTokens
+ * (UPDATE status pun mutasi — GET tidak boleh menulis apa pun). Dipakai
+ * route GET /:id/qr-token. Bila event selesai/dibatalkan dan token masih
+ * aktif, token tetap dikembalikan (validitas ditegakkan saat presensi).
+ */
+export async function getQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
+  assertActor(actor)
+  const sql = getSql()
+  const ev = await getEventOr404(sql, eventId)
+  assertEventReadable(ev, actor)
+  const existing = await fetchActiveQrToken(eventId)
+  if (!existing) throw notFound('Token QR')
+  return existing
 }
 
 async function fetchActiveQrToken(eventId: string): Promise<QrTokenOut | null> {
@@ -1512,6 +1535,12 @@ async function createQrTokenRow(actor: Actor, ev: EventRow): Promise<QrTokenOut>
  * grace 30 detik dicabut. Bila grace kelak dibutuhkan lagi, butuh status
  * token baru (mis. 'grace') + validasi presensi yang mengenalinya — bukan
  * sekadar mengembalikan kode lama.
+ *
+ * LOW-1 (putaran 11): rotate dulu 500 bila token lama sudah kedaluwarsa —
+ * token aktif yang sudah lewat tetap berstatus 'aktif', sehingga INSERT
+ * token baru menabrak partial-unique (event_id) WHERE status='aktif'
+ * (23505, 5x retry lalu 500). `expireOldTokens` di awal rotate menandai
+ * token lewat itu `kedaluwarsa` dulu, jadi INSERT berikutnya lolos.
  */
 export async function rotateQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
   assertActor(actor)
@@ -1521,6 +1550,7 @@ export async function rotateQrToken(actor: Actor, eventId: string): Promise<QrTo
   if (ev.status === 'selesai' || ev.status === 'dibatalkan') {
     throw new AppError(409, 'CONFLICT_DETECTED', `Event berstatus ${ev.status} — token QR tidak bisa di-rotate`)
   }
+  await expireOldTokens(sql, eventId)
   await sql.begin(async (tx) => {
     const t = asTx(tx)
     const lama = (await tx`
@@ -1977,12 +2007,16 @@ export async function getEventRecap(actor: Actor, eventId: string): Promise<Even
   }
 }
 
-/** CSV rekap (dipakai route E14 `?format=csv`). Tanpa NIM/email — hanya nama + status. */
+/** CSV rekap (dipakai route E14 `?format=csv`). Tanpa NIM/email — hanya nama + status.
+ * Putaran 11 (RENDAH-2): cegah formula injection — field string yang diawali
+ * `=`, `+`, `-`, `@` atau tab di-prefix `'` (kutip tunggal) supaya spreadsheet
+ * tidak mengeksekusinya sebagai formula. Berlaku untuk SEMUA kolom string. */
 export function buildRecapCsv(recap: EventRecap): string {
-  const esc = (v: string | null): string => `"${(v ?? '').replace(/"/g, '""')}"`
+  const formulaSafe = (v: string): string => (/^[=+\-@\t]/.test(v) ? `'${v}` : v)
+  const esc = (v: string | null): string => `"${formulaSafe(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     'nama_peserta,status,registered_at',
-    ...recap.pendaftar.map((p) => `${esc(p.namaPeserta)},${p.status},${p.registeredAt ?? ''}`),
+    ...recap.pendaftar.map((p) => `${esc(p.namaPeserta)},${formulaSafe(p.status)},${p.registeredAt ?? ''}`),
   ]
   return `${lines.join('\n')}\n`
 }

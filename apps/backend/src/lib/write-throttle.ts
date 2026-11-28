@@ -30,7 +30,21 @@
 import { createRateWindow } from './rate-window'
 
 /** Scope tulis yang di-throttle — satu kunci jendela per scope. */
-export type WriteScope = 'laporan' | 'surat' | 'beasiswa' | 'registrasi-event'
+export type WriteScope =
+  | 'laporan'
+  | 'surat'
+  | 'beasiswa'
+  | 'registrasi-event'
+  // Putaran 11 (SEDANG-1): throttle tulis diperluas ke semua handler tulis
+  // yang sebelumnya tanpa batas — satu scope per handler supaya banjir di
+  // satu jalur tidak memblokir jalur lain, dan supaya batas 100/menit/user
+  // tidak mematahkan suite kontrak (tiap scope dihitung terpisah).
+  | 'peminjaman'
+  | 'pinjaman-buku'
+  | 'kuis-jawab'
+  | 'lab-kumpulkan'
+  | 'laporan-status'
+  | 'laporan-update'
 
 /** Batas tulis per user per scope per menit (lihat komentar desain di atas). */
 export const WRITE_THROTTLE_LIMIT_PER_MINUTE = 100

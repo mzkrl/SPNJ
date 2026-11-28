@@ -379,10 +379,13 @@ async function findConflict(
     return { reservationId: r.id, source, label, mulai: fmtJam(r.start_at), selesai: fmtJam(r.end_at) }
   }
   // Maintenance tidak ada di room_reservations — cek tabelnya sendiri.
+  // LOW-3 (putaran 11): filter deleted_at IS NULL supaya konsisten dengan
+  // predikat EXCLUDE migrasi 017 (status='aktif' AND deleted_at IS NULL) —
+  // maintenance yang sudah dihapus (soft-delete) tidak boleh memblokir slot.
   const mrows = await db<Array<{ jam_mulai: string; jam_selesai: string; alasan: string }>>`
     SELECT jam_mulai::text AS jam_mulai, jam_selesai::text AS jam_selesai, alasan
     FROM jadwal_maintenance
-    WHERE fasilitas_id = ${roomId} AND status = 'aktif' AND tanggal = ${tanggal}
+    WHERE fasilitas_id = ${roomId} AND status = 'aktif' AND deleted_at IS NULL AND tanggal = ${tanggal}
       AND jam_mulai < ${jamSelesai} AND jam_selesai > ${jamMulai}
     ORDER BY jam_mulai ASC
     LIMIT 1`
@@ -801,6 +804,30 @@ export const facilityService: FacilityService = {
                   `Fasilitas berstatus ${facLocked[0].status} — tidak bisa dipinjam`,
                 )
               }
+              // LOW-2 (putaran 11, race B05 vs B11): pre-check findConflict
+              // di LUAR tx (di atas) bisa basi — slot maintenance yang dibuat
+              // B11 di antara pre-check dan INSERT akan lolos (maintenance
+              // tidak ada di room_reservations, jadi EXCLUDE INSERT reservasi
+              // tidak menangkapnya) dan peminjaman 'menunggu' terbentuk di
+              // slot maintenance. Re-check DI DALAM tx, setelah row lock
+              // fasilitas — bentrok -> 409 + alternatives, baris TIDAK
+              // tersimpan. (Pola yang sama seperti re-check B07/B11.)
+              const conflictTx = await findConflict(
+                tx,
+                input.fasilitas_id,
+                input.tanggal,
+                input.jam_mulai,
+                input.jam_selesai,
+              )
+              if (conflictTx) {
+                await throwRoomConflict(
+                  tx,
+                  input.fasilitas_id,
+                  input.tanggal,
+                  input.jam_mulai,
+                  input.jam_selesai,
+                )
+              }
               const inserted = (await tx`
                 INSERT INTO peminjaman (fasilitas_id, peminjam_id, tanggal, jam_mulai, jam_selesai, keperluan, jumlah_orang, status)
                 VALUES (${input.fasilitas_id}, ${mahasiswaId}, ${input.tanggal}, ${input.jam_mulai}, ${input.jam_selesai},
@@ -1086,24 +1113,38 @@ export const facilityService: FacilityService = {
       await tx`
         UPDATE room_reservations SET status = 'batal', updated_at = now()
         WHERE peminjaman_id = ${id} AND status IN ('menunggu', 'disetujui')`
-      await writeAudit(asAuditTx(tx), {
-        actor: auth.userId,
-        role: auth.activeRole,
-        action: 'ROOM_RETURNED',
-        entity: 'peminjaman',
-        entityId: id,
-        meta: { dari: 'dipakai', ke: 'selesai', kondisi_kembali: input.kondisi_kembali, rusak },
-        sebelum: { status: 'dipakai' },
-      })
+      // LOW-4 (putaran 11): INSERT maintenance di bawah bisa kena 23P01
+      // (EXCLUDE migrasi 017) bila slot itu sudah ada maintenance aktif —
+      // mis. pengelola sudah menjadwalkan maintenance untuk slot yang sama
+      // sebelum pengembalian rusak. Pengembalian TETAP sukses (peminjaman
+      // selesai + reservasi dibatalkan + fasilitas dikunci `maintenance`);
+      // maintenance yang bentrok dilewati dan dicatat di audit.
+      // PENTING: INSERT dibungkus `tx.savepoint` — error query di dalam
+      // `sql.begin` postgres.js MEMBATALKAN seluruh transaksi meski sudah
+      // di-catch (tanpa savepoint, catch 23P01 lalu lanjut query = tx
+      // abort + 23P01 tetap lolos ke pemanggil). Dengan savepoint, catch
+      // memicu ROLLBACK TO SAVEPOINT dan tx lanjut normal.
+      let maintenanceDilewati = false
       if (rusak) {
         // Fasilitas rusak: JANGAN tetap `tersedia` — kunci + catat maintenance.
         await tx`
           UPDATE fasilitas SET status = 'maintenance', updated_at = ${nowIso}
           WHERE id = ${row.fasilitas_id}`
-        await tx`
-          INSERT INTO jadwal_maintenance (fasilitas_id, tanggal, jam_mulai, jam_selesai, alasan, dibuat_oleh, status)
-          VALUES (${row.fasilitas_id}, ${row.tanggal}, ${row.jam_mulai}, ${row.jam_selesai},
-                  ${`Kondisi kembali: ${input.kondisi_kembali}`}, ${auth.userId}, 'aktif')`
+        try {
+          await tx.savepoint(async (sp) => {
+            await sp`
+              INSERT INTO jadwal_maintenance (fasilitas_id, tanggal, jam_mulai, jam_selesai, alasan, dibuat_oleh, status)
+              VALUES (${row.fasilitas_id}, ${row.tanggal}, ${row.jam_mulai}, ${row.jam_selesai},
+                      ${`Kondisi kembali: ${input.kondisi_kembali}`}, ${auth.userId}, 'aktif')`
+          })
+        } catch (e) {
+          if ((e as { code?: string })?.code === '23P01') {
+            // Slot sudah punya maintenance aktif — lewati, jangan gagalkan return.
+            maintenanceDilewati = true
+          } else {
+            throw e
+          }
+        }
         const info = await resolvePeminjamInfo(tx, row.peminjam_id)
         await dispatchDomainEvent(asTx(tx), {
           type: 'PeminjamanKembaliRusak',
@@ -1114,6 +1155,24 @@ export const facilityService: FacilityService = {
           actorId: auth.userId,
         })
       }
+      // Audit ROOM_RETURNED ditulis SETELAH blok rusak supaya meta bisa
+      // mencatat maintenance yang dilewati karena bentrok (LOW-4) — tetap
+      // dalam tx yang sama, jadi tetap atomik dengan pengembalian.
+      await writeAudit(asAuditTx(tx), {
+        actor: auth.userId,
+        role: auth.activeRole,
+        action: 'ROOM_RETURNED',
+        entity: 'peminjaman',
+        entityId: id,
+        meta: {
+          dari: 'dipakai',
+          ke: 'selesai',
+          kondisi_kembali: input.kondisi_kembali,
+          rusak,
+          ...(maintenanceDilewati ? { maintenance_dilewati_bentrok: true } : {}),
+        },
+        sebelum: { status: 'dipakai' },
+      })
       return updatedRows[0] ? toPeminjamanDTO({ ...updatedRows[0], fasilitas_nama: row.fasilitas_nama }) : null
     })
     return updated
