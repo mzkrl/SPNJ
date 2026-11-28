@@ -91,7 +91,7 @@ export default function OrganizationList() {
               jenis === j ? 'border-primary-700 bg-primary-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            {j}
+            {ORGANISASI_JENIS_LABEL[j] ?? j}
           </button>
         ))}
       </div>

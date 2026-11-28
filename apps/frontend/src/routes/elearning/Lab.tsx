@@ -238,7 +238,7 @@ export default function Lab() {
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{lab.judul}</h1>
       <p className="mt-1 text-sm text-gray-600">
         {lab.kursus_judul} · Bahasa: {BAHASA_LABEL[lab.bahasa] ?? 'Tidak diketahui'}
-        {lab.deadline ? ` · Batas waktu: ${new Date(lab.deadline).toLocaleString('id-ID')}` : ''}
+        {lab.deadline ? ` · Batas waktu: ${Number.isNaN(new Date(lab.deadline).getTime()) ? 'Tanggal tidak valid' : new Date(lab.deadline).toLocaleString('id-ID')}` : ''}
       </p>
       {lab.deskripsi ? <p className="mt-2 text-gray-700">{lab.deskripsi}</p> : null}
       <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">

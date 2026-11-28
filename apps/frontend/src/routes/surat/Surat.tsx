@@ -188,7 +188,7 @@ export default function SuratPage() {
                   <p className="mt-1 text-sm text-slate-600">Catatan Admin Jurusan: {s.catatan_admin}</p>
                 ) : null}
                 <p className="mt-1 text-xs text-slate-500">
-                  Diajukan {new Date(s.created_at).toLocaleString('id-ID')}
+                  Diajukan {Number.isNaN(new Date(s.created_at).getTime()) ? 'Tanggal tidak valid' : new Date(s.created_at).toLocaleString('id-ID')}
                 </p>
                 <Link to={suratDetail(s.id)} className="mt-2 inline-block text-sm font-medium text-blue-700 underline">
                   Lihat detail

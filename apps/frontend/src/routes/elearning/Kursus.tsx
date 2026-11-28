@@ -533,7 +533,7 @@ function DetailKursus({ id }: { id: string }) {
                   </Link>
                   <p className="text-sm text-gray-600">
                     Bahasa: {BAHASA_LABEL[l.bahasa] ?? 'Tidak diketahui'}
-                    {l.deadline ? ` · Batas waktu: ${new Date(l.deadline).toLocaleString('id-ID')}` : ''}
+                    {l.deadline ? ` · Batas waktu: ${Number.isNaN(new Date(l.deadline).getTime()) ? 'Tanggal tidak valid' : new Date(l.deadline).toLocaleString('id-ID')}` : ''}
                   </p>
                 </div>
               </li>

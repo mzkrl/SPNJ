@@ -339,7 +339,7 @@ export default function PresensiPage() {
                       <tr key={p.id} className="border-t border-slate-200">
                         <td className="px-4 py-2">{p.mahasiswa_nama ?? 'Nama belum tersedia'}</td>
                         <td className="px-4 py-2">{STATUS_PRESENSI_LABEL[p.status]}</td>
-                        <td className="px-4 py-2">{new Date(p.waktu_presensi).toLocaleString('id-ID')}</td>
+                        <td className="px-4 py-2">{Number.isNaN(new Date(p.waktu_presensi).getTime()) ? 'Tanggal tidak valid' : new Date(p.waktu_presensi).toLocaleString('id-ID')}</td>
                         <td className="px-4 py-2">{p.dicatat_oleh_nama ?? '—'}</td>
                         <td className="px-4 py-2">{p.catatan ?? '—'}</td>
                       </tr>

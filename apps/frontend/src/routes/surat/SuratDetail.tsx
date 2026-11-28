@@ -122,7 +122,7 @@ export default function SuratDetailPage() {
               </div>
               <div className="flex gap-2">
                 <dt className="w-32 shrink-0 font-medium text-slate-600">Diajukan</dt>
-                <dd>{new Date(surat.created_at).toLocaleString('id-ID')}</dd>
+                <dd>{Number.isNaN(new Date(surat.created_at).getTime()) ? 'Tanggal tidak valid' : new Date(surat.created_at).toLocaleString('id-ID')}</dd>
               </div>
               {surat.diputuskan_oleh_nama ? (
                 <div className="flex gap-2">

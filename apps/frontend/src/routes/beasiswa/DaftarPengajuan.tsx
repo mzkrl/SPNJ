@@ -154,11 +154,13 @@ export default function DaftarPengajuan() {
                       </Link>
                       <p className="mt-1 text-sm text-slate-600">
                         {p.pemohon_nama ?? 'Mahasiswa'} · diajukan{' '}
-                        {new Date(p.created_at).toLocaleDateString('id-ID', {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                        })}
+                        {Number.isNaN(new Date(p.created_at).getTime())
+                          ? 'Tanggal tidak valid'
+                          : new Date(p.created_at).toLocaleDateString('id-ID', {
+                              day: 'numeric',
+                              month: 'long',
+                              year: 'numeric',
+                            })}
                       </p>
                       {p.catatan_admin ? (
                         <p className="mt-1 text-sm text-slate-700">

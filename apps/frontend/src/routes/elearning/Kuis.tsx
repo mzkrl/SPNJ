@@ -102,7 +102,7 @@ export default function Kuis() {
       <p className="mt-1 text-sm text-gray-600">
         {kuis.kursus_judul} · {STATUS_KUIS_LABEL[kuis.status] ?? 'Status tidak diketahui'}
         {kuis.durasi_menit ? ` · ${kuis.durasi_menit} menit` : ''}
-        {kuis.ditutup_at ? ` · Ditutup: ${new Date(kuis.ditutup_at).toLocaleString('id-ID')}` : ''}
+        {kuis.ditutup_at ? ` · Ditutup: ${Number.isNaN(new Date(kuis.ditutup_at).getTime()) ? 'Tanggal tidak valid' : new Date(kuis.ditutup_at).toLocaleString('id-ID')}` : ''}
       </p>
       {kuis.deskripsi ? <p className="mt-2 text-gray-700">{kuis.deskripsi}</p> : null}
 
