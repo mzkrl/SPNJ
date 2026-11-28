@@ -352,7 +352,7 @@ export const app = new Elysia()
   .options('/*', ({ set }) => {
     set.status = 204
     set.headers['access-control-allow-methods'] = 'GET, POST, PATCH, DELETE, OPTIONS'
-    set.headers['access-control-allow-headers'] = 'Content-Type, Authorization, X-Request-Id'
+    set.headers['access-control-allow-headers'] = 'Content-Type, Authorization, X-Request-Id, Idempotency-Key'
     set.headers['access-control-max-age'] = '86400'
     return ''
   })
