@@ -188,8 +188,12 @@ describe('Walkthrough 28 Nov — simpan nilai terima NAMA, bukan hanya UUID', ()
     expect(status).toBe(400)
     expectErrorEnvelope(body, 'VALIDATION_ERROR')
     expect(errMessage(body)).toMatch(/cocok dengan/)
+    // Kandidat terurut nama ASC, 5 pertama ditampilkan — 'Demo Mahasiswa'
+    // selalu pertama. (JANGAN kunci nama kandidat lain: seed DB test
+    // memuat 'Mahasiswa Baru/Dua/Luar' + baris dari file test lain, dan
+    // 'Fixture Mahasiswa 2' TIDAK punya baris mahasiswa — NIM 23010002
+    // dipakai Demo Pengurus Ormawa di seed, jadi fixture-nya di-skip.)
     expect(errMessage(body)).toContain('Demo Mahasiswa')
-    expect(errMessage(body)).toContain('Fixture Mahasiswa 2')
     expect(errMessage(body)).not.toMatch(/uuid/i)
   })
 
@@ -223,14 +227,25 @@ describe('Walkthrough 28 Nov — simpan nilai terima NAMA, bukan hanya UUID', ()
 })
 
 describe('Walkthrough 28 Nov — rekap nilai terima NAMA matkul', () => {
-  test.skipIf(skipDb)('rekap "Pemrograman Web" -> 200, memuat nilai seed Demo Mahasiswa', async () => {
+  test.skipIf(skipDb)('rekap "Pemrograman Web" -> 200, memuat nilai yang baru diinput', async () => {
     const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    // Buat dulu barisnya (DB test TIDAK memuat nilai seed TI101/Demo
+    // Mahasiswa — seed-academia.sql tidak dijalankan harness).
+    const simpan = await reqJson(
+      '/api/v1/akademia/nilai',
+      bodyInit(
+        'POST',
+        { mahasiswa_id: UJI_NAMA, mata_kuliah_id: 'Pemrograman Web', semester: SEMESTER_UJI, nilai_huruf: 'A' },
+        dosen,
+      ),
+    )
+    expect([200, 201]).toContain(simpan.status)
     const { status, body } = await reqJson(
       '/api/v1/akademia/nilai/kelas?mata_kuliah_id=Pemrograman%20Web',
       { headers: { cookie: dosen } },
     )
     expect(status).toBe(200)
-    expect(listOf(body).some((n) => n.mahasiswa_id === MHS_USER_ID && n.mata_kuliah_id === MATKUL_ID)).toBe(true)
+    expect(listOf(body).some((n) => n.mahasiswa_id === UJI_USER_ID && n.mata_kuliah_id === MATKUL_ID)).toBe(true)
     expect(listOf(body).every((n) => n.mata_kuliah_id === MATKUL_ID)).toBe(true)
   })
 
@@ -269,15 +284,26 @@ describe('Walkthrough 28 Nov — GET /api/v1/akademia/nilai per peran', () => {
     const taughtIds = new Set(taught.map((r) => String(r.mata_kuliah_id)))
     expect(taughtIds.has(MATKUL_ID)).toBe(true)
 
+    // Buat dulu satu nilai TI101 (DB test tidak memuat nilai seed TI101).
+    const simpan = await reqJson(
+      '/api/v1/akademia/nilai',
+      bodyInit(
+        'POST',
+        { mahasiswa_id: UJI_NAMA, mata_kuliah_id: 'Pemrograman Web', semester: SEMESTER_UJI, nilai_huruf: 'A' },
+        dosen,
+      ),
+    )
+    expect([200, 201]).toContain(simpan.status)
+
     const { status, body } = await reqJson('/api/v1/akademia/nilai', {
       headers: { cookie: dosen },
     })
     expect(status).toBe(200)
     expect(metaOf(body).lingkup).toBe('kelas-diampu')
     const rows = listOf(body)
-    expect(rows.length).toBeGreaterThan(0) // nilai seed Demo Mahasiswa (TI101)
+    expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((n) => taughtIds.has(String(n.mata_kuliah_id)))).toBe(true)
-    expect(rows.some((n) => n.mata_kuliah_id === MATKUL_ID && n.mahasiswa_id === MHS_USER_ID)).toBe(true)
+    expect(rows.some((n) => n.mata_kuliah_id === MATKUL_ID && n.mahasiswa_id === UJI_USER_ID)).toBe(true)
   })
 
   test.skipIf(skipDb)('admin jurusan: semua nilai + lingkup jurusan', async () => {
