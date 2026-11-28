@@ -17,6 +17,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { ManualCodeInput } from '@/components/qr/ManualCodeInput'
+import { eventApi } from '@/routes/event/api'
 import {
   buildCheckinBody,
   checkinPath,
@@ -39,25 +40,58 @@ type PageState = 'idle' | 'submitting' | 'success'
 export default function AttendPage() {
   const [searchParams] = useSearchParams()
   const [qrCode, setQrCode] = useState<string | null>(null)
+  /** Dari mana kode di atas berasal: hasil pindai/URL (?c=) atau kode live
+   *  event yang sedang berlangsung (diambil dari server). */
+  const [codeSource, setCodeSource] = useState<'url' | 'live' | null>(null)
   const [eventId, setEventId] = useState<string | null>(null)
+  const [liveLoading, setLiveLoading] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [cameraBanner, setCameraBanner] = useState<string | null>(null)
   const [pageState, setPageState] = useState<PageState>('idle')
   const [error, setError] = useState<MappedCheckinError | null>(null)
 
   // Baca ?c= sekali saat mount (GET murni — tanpa mutasi). Bila tidak ada,
-  // pulihkan kode yang tersimpan saat sesi habis sebelumnya.
+  // pulihkan kode yang tersimpan saat sesi habis sebelumnya. Bila tetap tidak
+  // ada dan ?event= terisi, ambil kode live event yang sedang berlangsung
+  // (putaran perbaikan 2): sebelumnya /attend?event=… SELALU "Belum ada kode
+  // QR" meski acara sudah Berlangsung dan tokennya ada — halaman ini tidak
+  // pernah mengambil token. Gagal ambil (acara belum mulai / belum login /
+  // belum ada token) bukan error: tetap tampil "Belum ada kode QR" + input
+  // manual, karena kode dari layar panitia tetap bisa diketik.
   useEffect(() => {
     const fromUrl = parseAttendQuery(searchParams.toString())
     if (fromUrl) {
       setQrCode(fromUrl)
+      setCodeSource('url')
       return
     }
     try {
       const saved = window.sessionStorage.getItem(PENDING_CODE_KEY)
-      if (saved && isValidManualCode(saved)) setQrCode(saved)
+      if (saved && isValidManualCode(saved)) {
+        setQrCode(saved)
+        setCodeSource('url')
+        return
+      }
     } catch {
       // sessionStorage tidak tersedia (mode privat ketat) — lanjut tanpa pulihan.
+    }
+    const e = searchParams.get('event')
+    if (e) {
+      setEventId(e)
+      setLiveLoading(true)
+      eventApi
+        .getQrTokenLive(e)
+        .then((t) => {
+          if (t.token && isValidManualCode(t.token)) {
+            setQrCode(t.token)
+            setCodeSource('live')
+          }
+        })
+        .catch(() => {
+          // Acara belum berlangsung / belum ada token / belum login — biarkan
+          // pesan "Belum ada kode QR" + input manual yang tampil.
+        })
+        .finally(() => setLiveLoading(false))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -98,6 +132,7 @@ export default function AttendPage() {
 
   const handleScan = useCallback((code: string) => {
     setQrCode(code)
+    setCodeSource('url')
     setScannerOpen(false)
   }, [])
 
@@ -139,11 +174,17 @@ export default function AttendPage() {
         </p>
       ) : null}
 
-      {/* Kode dari QR (?c= atau hasil pindai) + SATU tombol Konfirmasi Hadir (POST). */}
+      {/* Kode dari QR (?c= atau hasil pindai) / kode live event yang sedang
+          berlangsung + SATU tombol Konfirmasi Hadir (POST). */}
       {qrCode ? (
         <section aria-label="Kode QR yang dipindai" className="mt-6 flex flex-col items-center gap-4 rounded-xl bg-slate-50 p-6">
-          <p className="text-sm font-medium tracking-wide text-slate-500">KODE DARI QR</p>
+          <p className="text-sm font-medium tracking-wide text-slate-500">
+            {codeSource === 'live' ? 'KODE PRESENSI ACARA INI' : 'KODE DARI QR'}
+          </p>
           <p className="font-mono text-4xl font-bold tracking-[0.35em] text-slate-900 sm:text-5xl">{qrCode}</p>
+          {codeSource === 'live' ? (
+            <p className="text-base text-slate-600">Acara sedang berlangsung — kode di atas sama dengan yang tampil di layar panitia.</p>
+          ) : null}
           <Button
             size="lg"
             onClick={() => void confirm(qrCode, 'qr')}
@@ -152,6 +193,10 @@ export default function AttendPage() {
             {pageState === 'submitting' ? 'Mencatat…' : 'Konfirmasi Hadir'}
           </Button>
         </section>
+      ) : liveLoading ? (
+        <p className="mt-6 rounded-lg bg-slate-50 px-4 py-3 text-base text-slate-600" aria-live="polite">
+          Memuat kode presensi acara…
+        </p>
       ) : (
         <p className="mt-6 rounded-lg bg-slate-50 px-4 py-3 text-base text-slate-600">
           Belum ada kode QR — pindai QR di layar panitia dengan kamera bawaan HP, atau ketik kode

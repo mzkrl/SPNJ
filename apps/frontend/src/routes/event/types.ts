@@ -64,6 +64,8 @@ export interface Sertifikat {
   /** Snapshot (database-schema.sql): nama tidak boleh berubah setelah terbit. */
   nama_peserta_snapshot?: string
   nama_event_snapshot?: string
+  /** Nama peserta seperti yang dikirim backend (toSnakeSertifikat: `nama_peserta`). */
+  nama_peserta?: string | null
   /** Alias longgar bila backend mengirim nama event di field lain. */
   nama_event?: string
   event_judul?: string

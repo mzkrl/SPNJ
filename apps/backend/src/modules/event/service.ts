@@ -1580,6 +1580,33 @@ export async function getQrToken(actor: Actor, eventId: string): Promise<QrToken
 }
 
 /**
+ * Baca token QR untuk PRESENSI (/attend — putaran perbaikan 2, walkthrough
+ * 28 Nov 2026): akar masalahnya BUKAN backend — "Mulai acara" SUDAH membuat
+ * token (terverifikasi live pada event test panitia) — melainkan tidak ada
+ * OrganizerDashboard tidak pernah memanggil GET qr-token dan AttendPage
+ * tidak pernah mengambil token untuk `?event=`, padahal komponen QrDisplay
+ * sudah ada dan tidak dipakai di mana pun.
+ *
+ * Jalur ini dipakai /attend saat event sedang BERLANGSUNG, untuk SEMUA peran * yang login (bukan hanya penyelenggara): peserta yang membuka
+ * /attend?event=<id> harus melihat kode yang sama dengan layar panitia.
+ * Gerbangnya adalah status `berlangsung` — sebelum mulai / sesudah selesai
+ * tetap 404 ("Belum ada kode QR"). Membaca kode TIDAK sama dengan check-in:
+ * recordAttendance tetap menegakkan registrasi `terdaftar` + jendela
+ * presensi + token aktif, jadi non-pendaftar yang melihat kode tetap tidak
+ * bisa mencatat kehadiran. Token memang didesain tampil di layar proyektor
+ * — kerahasiaannya bukan penegak presensi.
+ */
+export async function getQrTokenForAttendance(actor: Actor, eventId: string): Promise<QrTokenOut> {
+  assertActor(actor)
+  const sql = getSql()
+  const ev = await getEventOr404(sql, eventId)
+  if (ev.status !== 'berlangsung') throw notFound('Token QR')
+  const existing = await fetchActiveQrToken(eventId)
+  if (!existing) throw notFound('Token QR')
+  return existing
+}
+
+/**
  * Token 'aktif' terbaru untuk satu event — TANPA filter jendela waktu
  * (lihat getQrToken: GET harus mengembalikan token yang baru dibuat POST,
  * dan scan-lah yang menegakkan kedaluwarsa, bukan baca). Dipakai getQrToken
@@ -2025,6 +2052,39 @@ export async function listMyCertificates(mahasiswaId: string): Promise<Sertifika
     JOIN registrasi_event r ON r.id = s.registrasi_id
     WHERE r.mahasiswa_id = ${mahasiswaId}
     ORDER BY s.diterbitkan_at DESC`) as unknown as Array<SertifikatRow & { event_id: string }>
+  return rows.map((r) => toSertifikatOut(r, r.event_id))
+}
+
+/**
+ * E11b — Sertifikat event yang diselenggarakan pemanggil (putaran perbaikan
+ * 2, walkthrough 28 Nov 2026): `GET /sertifikat/me` di-gate MAHASISWA_ROLES
+ * saja, jadi panitia selalu 403 "peran panitia_event tidak berhak" di
+ * /event/sertifikat — padahal halaman itu satu-satunya jalan panitia melihat
+ * sertifikat event-nya. Panitia mendapat sertifikat SEMUA event yang
+ * penyelenggara_id-nya dirinya; Super Admin mendapat semuanya (pengawasan).
+ * Unduh tetap lewat E13 yang sudah mengizinkan panitia pembuat.
+ */
+export async function listCertificatesForOrganizer(actor: Actor): Promise<SertifikatOut[]> {
+  assertActor(actor)
+  const sql = getSql()
+  const rows = (
+    isSuperAdmin(actor)
+      ? ((await sql`
+          SELECT s.id, s.registrasi_id, s.kode_verifikasi, s.file_url,
+                 s.nama_peserta_snapshot, s.nama_event_snapshot, s.diterbitkan_at, r.event_id
+          FROM sertifikat s
+          JOIN registrasi_event r ON r.id = s.registrasi_id
+          JOIN event e ON e.id = r.event_id
+          ORDER BY s.diterbitkan_at DESC`) as unknown as Array<SertifikatRow & { event_id: string }>)
+      : ((await sql`
+          SELECT s.id, s.registrasi_id, s.kode_verifikasi, s.file_url,
+                 s.nama_peserta_snapshot, s.nama_event_snapshot, s.diterbitkan_at, r.event_id
+          FROM sertifikat s
+          JOIN registrasi_event r ON r.id = s.registrasi_id
+          JOIN event e ON e.id = r.event_id
+          WHERE e.penyelenggara_id = ${actor.userId}
+          ORDER BY s.diterbitkan_at DESC`) as unknown as Array<SertifikatRow & { event_id: string }>)
+  ) as Array<SertifikatRow & { event_id: string }>
   return rows.map((r) => toSertifikatOut(r, r.event_id))
 }
 

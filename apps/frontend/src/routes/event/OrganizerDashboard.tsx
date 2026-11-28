@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { QrDisplay } from '@/components/qr/QrDisplay'
 import { useAuth } from '@/lib/auth'
 import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
@@ -32,6 +33,13 @@ export default function OrganizerDashboard() {
   const [busy, setBusy] = useState(false)
   const [alasanBatal, setAlasanBatal] = useState('')
   const [showCancel, setShowCancel] = useState(false)
+  // Kode QR presensi (putaran perbaikan 2): token SUDAH dibuat backend saat
+  // "Mulai acara", tapi tidak ada layar yang menampilkannya — dashboard ini
+  // tidak pernah memanggil GET qr-token. Diambil saat acara Berlangsung.
+  const [qrToken, setQrToken] = useState<{ token: string; berlaku_sampai?: string } | null>(null)
+  const [qrState, setQrState] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'error'>('idle')
+  const [qrBusy, setQrBusy] = useState(false)
+  const [showRotate, setShowRotate] = useState(false)
 
   const load = useCallback(async () => {
     // Tanpa :id (mis. tautan lama /event/panitia) JANGAN mentok di loading:
@@ -74,6 +82,72 @@ export default function OrganizerDashboard() {
   const counts = rekap ?? computeCounts(regs)
   const hadirCount = counts.hadir
   const isOrganizer = me?.role_aktif === 'panitia_event' || me?.role_aktif === 'super_admin'
+  // Admin jurusan boleh membaca token (GET qr-token) tapi tidak membuat /
+  // memutarnya — tombol tulis tetap khusus isOrganizer.
+  const canSeeQr = isOrganizer || me?.role_aktif === 'admin_jurusan'
+
+  const loadQr = useCallback(async () => {
+    if (!id) return
+    setQrState('loading')
+    try {
+      const t = await eventApi.getQrToken(id)
+      setQrToken(t)
+      setQrState('ready')
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        setQrToken(null)
+        setQrState('missing')
+      } else {
+        setQrToken(null)
+        setQrState('error')
+      }
+    }
+  }, [id])
+
+  // Ambil kode QR begitu acara Berlangsung (termasuk tepat setelah
+  // "Mulai acara" — load() di runAction mengubah status event).
+  useEffect(() => {
+    if (event?.status === 'berlangsung' && canSeeQr) {
+      void loadQr()
+    } else {
+      setQrToken(null)
+      setQrState('idle')
+      setShowRotate(false)
+    }
+  }, [event?.status, canSeeQr, loadQr])
+
+  async function handleCreateQr() {
+    if (!id) return
+    setQrBusy(true)
+    setActionError(null)
+    try {
+      const t = await eventApi.createQrToken(id)
+      setQrToken(t)
+      setQrState('ready')
+      setActionMsg('Kode presensi dibuat — tampilkan QR di pintu masuk.')
+    } catch (e) {
+      setActionError(e)
+    } finally {
+      setQrBusy(false)
+    }
+  }
+
+  async function handleRotateQr() {
+    if (!id) return
+    setQrBusy(true)
+    setActionError(null)
+    try {
+      const t = await eventApi.rotateQrToken(id)
+      setQrToken(t)
+      setQrState('ready')
+      setShowRotate(false)
+      setActionMsg('Kode baru dibuat — kode lama langsung tidak berlaku.')
+    } catch (e) {
+      setActionError(e)
+    } finally {
+      setQrBusy(false)
+    }
+  }
 
   async function runAction(fn: () => Promise<unknown>, okMsg: string) {
     setBusy(true)
@@ -205,6 +279,67 @@ export default function OrganizerDashboard() {
               ) : null}
             </div>
           </section>
+
+          {/* Kode QR presensi — tampil saat acara Berlangsung (putaran
+              perbaikan 2): sebelumnya tidak ada layar yang menampilkan kode,
+              meski token sudah dibuat saat "Mulai acara". */}
+          {event.status === 'berlangsung' && canSeeQr ? (
+            <section aria-label="Kode QR presensi" className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-lg font-semibold text-slate-900">Kode QR presensi</h2>
+              <p className="mt-1 text-base text-slate-600">
+                Tampilkan di pintu masuk — peserta memindai dengan kamera HP atau mengetik kode 6 huruf di halaman presensi.
+              </p>
+              {qrState === 'loading' ? (
+                <p className="mt-4 text-base text-slate-600" aria-live="polite">Memuat kode QR…</p>
+              ) : qrState === 'ready' && qrToken ? (
+                <>
+                  <div className="mt-4">
+                    <QrDisplay code={qrToken.token} eventName={event.judul} />
+                  </div>
+                  {qrToken.berlaku_sampai ? (
+                    <p className="mt-3 text-base text-slate-600">Kode berlaku sampai {formatWaktu(qrToken.berlaku_sampai)}.</p>
+                  ) : null}
+                  {isOrganizer ? (
+                    <div className="mt-4">
+                      {!showRotate ? (
+                        <Button variant="outline" onClick={() => setShowRotate(true)} disabled={qrBusy}>
+                          Buat kode baru
+                        </Button>
+                      ) : (
+                        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+                          <p className="text-base text-amber-900">Buat kode baru? Kode lama langsung tidak berlaku — peserta yang belum memindai harus memakai kode baru.</p>
+                          <div className="mt-3 flex gap-2">
+                            <Button onClick={() => void handleRotateQr()} disabled={qrBusy}>
+                              {qrBusy ? 'Membuat…' : 'Ya, buat kode baru'}
+                            </Button>
+                            <Button variant="ghost" onClick={() => setShowRotate(false)} disabled={qrBusy}>Tidak jadi</Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </>
+              ) : qrState === 'missing' ? (
+                <div className="mt-4">
+                  <p className="text-base text-slate-600">Kode presensi belum terbentuk untuk acara ini — padahal acara sudah berlangsung.</p>
+                  {isOrganizer ? (
+                    <Button className="mt-3" onClick={() => void handleCreateQr()} disabled={qrBusy}>
+                      {qrBusy ? 'Membuat…' : 'Buat kode presensi'}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <p className="text-base text-slate-600">Kode QR gagal dimuat.</p>
+                  <Button variant="outline" className="mt-3" onClick={() => void loadQr()}>Coba lagi</Button>
+                </div>
+              )}
+            </section>
+          ) : event.status === 'publikasi' && isOrganizer ? (
+            <p className="mb-6 rounded-xl border border-slate-200 bg-white p-5 text-base text-slate-600">
+              Kode QR presensi muncul di sini setelah Anda menekan “Mulai acara”.
+            </p>
+          ) : null}
 
           <section aria-label="Daftar peserta" className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-semibold text-slate-900">Daftar peserta ({regs.length})</h2>

@@ -43,9 +43,15 @@
 //       getMahasiswaIdByRegistrasi(registrasi_id) — keduanya diekspor service.
 //   getQrToken(actor, id): Promise<QrTokenOut> — READ-ONLY (putaran 11,
 //     RENDAH-1): token aktif yang ada, 404 bila tidak ada (tanpa INSERT/audit).
+//   getQrTokenForAttendance(actor, id): Promise<QrTokenOut> — READ-ONLY
+//     (putaran perbaikan 2): token aktif HANYA bila event `berlangsung`,
+//     untuk semua peran yang login (dipakai /attend); di luar itu 404.
 //   createQrToken(actor, id): Promise<QrTokenOut> — POST: token aktif yang
 //     ada, atau buat baru. getOrCreateQrToken = alias createQrToken (kompat).
 //   listMyCertificates(mahasiswaId): Promise<SertifikatOut[]> — paginasi di-memory.
+//   listCertificatesForOrganizer(actor): Promise<SertifikatOut[]> —
+//     sertifikat event yang diselenggarakan pemanggil (panitia); Super Admin
+//     mendapat semuanya (putaran perbaikan 2).
 //   issueCertificatesForEvent(actor, id): Promise<{ diterbitkan, sudahAda, gagal }>
 //     — hanya untuk registrasi `hadir` yang belum punya sertifikat; gerbang `hadir`
 //       ditegakkan service (+ trigger DB); bukan `hadir` -> 422 INVALID_TRANSITION.
@@ -800,6 +806,25 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           const result = await eventService.getQrToken(toActor(user, activeRole), params.id)
           return { data: toSnakeQrToken(result) }
         })
+      // E10-live — baca token QR untuk PRESENSI (putaran perbaikan 2):
+      // /attend?event=<id> menampilkan kode acara yang sedang berlangsung
+      // untuk SEMUA peran yang login (bukan hanya penyelenggara). Gerbangnya
+      // status `berlangsung` (service): sebelum mulai / sesudah selesai ->
+      // 404, jadi /attend tetap "Belum ada kode QR" di luar acara. Membaca
+      // kode tidak sama dengan check-in — recordAttendance tetap menegakkan
+      // registrasi + jendela + token aktif.
+      .get(
+        '/:id/qr-token-live',
+        {
+          role: ALL_ROLES,
+          params: IdParams,
+          detail: { summary: 'Baca token QR event yang sedang berlangsung (untuk /attend)', tags: ['Event'] },
+          response: { 200: DataEnvelope(QrToken), 404: ErrorResponse },
+        },
+        async ({ user, activeRole, params }) => {
+          const result = await eventService.getQrTokenForAttendance(toActor(user, activeRole), params.id)
+          return { data: toSnakeQrToken(result) }
+        })
       // E10b — buat token QR event (POST, putaran 11 RENDAH-1; putaran 12
       // RENDAH-7): 200 bila token aktif sudah ada (tidak membuat baru),
       // 201 bila baru dibuat. Hanya panitia pembuat (+ super_admin); admin
@@ -957,6 +982,27 @@ export const certificateRoutes = new Elysia({ name: 'event-sertifikat', prefix: 
           const actor = toActor(user, activeRole)
           const mahasiswaId = await mahasiswaIdOf(actor.userId)
           const all = await eventService.listMyCertificates(mahasiswaId)
+          const page = query.page ?? 1
+          const perPage = Math.min(query.per_page ?? 20, 100)
+          const { data, meta } = paginate(all.map(toSnakeSertifikat), page, perPage)
+          return { data, meta }
+        })
+      // E11b — sertifikat event yang saya selenggarakan (putaran perbaikan
+      // 2): panitia (+ Super Admin) membuka /event/sertifikat tanpa 403.
+      // Panitia hanya melihat sertifikat event miliknya; Super Admin
+      // melihat semuanya. Peran lain tetap 403 di guard — frontend
+      // menampilkan pesan peran yang jelas tanpa memanggil endpoint ini.
+      .get(
+        '/panitia',
+        {
+          role: PANITIA_ROLES,
+          query: PaginationQuery,
+          detail: { summary: 'Sertifikat event yang saya selenggarakan', tags: ['Event'] },
+          response: { 200: PagedEnvelope(Sertifikat) },
+        },
+        async ({ user, activeRole, query }) => {
+          const actor = toActor(user, activeRole)
+          const all = await eventService.listCertificatesForOrganizer(actor)
           const page = query.page ?? 1
           const perPage = Math.min(query.per_page ?? 20, 100)
           const { data, meta } = paginate(all.map(toSnakeSertifikat), page, perPage)
