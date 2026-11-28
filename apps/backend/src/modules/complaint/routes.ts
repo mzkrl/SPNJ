@@ -95,6 +95,14 @@ export interface Laporan {
   foto_url: string | null
   status: LaporanStatus
   petugas_id: string | null
+  /** Nama petugas yang ditugaskan (users.nama via staf) — NULL bila belum
+   *  ditugaskan. Walkthrough 28 Nov 2026 #3: tanpa field ini detail
+   *  menampilkan 'Petugas belum tercatat' padahal petugas_id terisi. */
+  petugas_nama?: string | null
+  /** Nama pelapor (users.nama via mahasiswa) — NULL bila viewer tidak berhak
+   *  melihat (mask: hanya petugas/super_admin/admin_jurusan + pelapor
+   *  sendiri; lihat PELAPOR_NAMA_SEE_ROLES di service.ts). */
+  pelapor_nama?: string | null
   eta: string | null
   created_at: string
   updated_at: string
@@ -104,6 +112,8 @@ export interface LaporanUpdate {
   id: string
   laporan_id: string
   penulis_id: string
+  /** Nama penulis update (users.nama) — NULL bila tidak ter-resolve. */
+  penulis_nama?: string | null
   status_baru: LaporanStatus
   pesan: string
   lampiran_url?: string | null
@@ -237,6 +247,35 @@ const StatusTargetSchema = t.Union([
 const UuidSchema = t.String({ format: 'uuid' })
 
 const IdParamsSchema = t.Object({ id: UuidSchema })
+
+const NullableString = t.Union([t.String(), t.Null()])
+
+/**
+ * Skema respons Laporan/LaporanDetail (aditif, walkthrough 28 Nov 2026 #3).
+ * Elysia `normalize` (default `exactMirror`) MEMBUANG properti respons yang
+ * tidak ada di skema — `pelapor_nama`/`petugas_nama`/`penulis_nama` dari
+ * service TIDAK akan sampai ke klien bila skema di bawah tetap memakai
+ * `Laporan`/`LaporanDetail`/`LaporanUpdate` dari lib/response-schemas.ts.
+ * Karena lib/ di luar area modul ini, skema perluasan didefinisikan DI SINI
+ * (spread properti kanonik + field baru); lib/response-schemas.ts TIDAK
+ * diubah. Field baru opsional supaya badan replay Idempotency-Key yang
+ * tersimpan sebelum perbaikan ini tetap lolos validasi (TTL 24 jam).
+ */
+const LaporanOut = t.Object({
+  ...Laporan.properties,
+  petugas_nama: t.Optional(NullableString),
+  pelapor_nama: t.Optional(NullableString),
+})
+const LaporanUpdateOut = t.Object({
+  ...LaporanUpdate.properties,
+  penulis_nama: t.Optional(NullableString),
+})
+const LaporanDetailOut = t.Object({
+  ...LaporanDetail.properties,
+  petugas_nama: t.Optional(NullableString),
+  pelapor_nama: t.Optional(NullableString),
+  riwayat: t.Array(LaporanUpdateOut),
+})
 
 /** page/per_page sebagai string query — diparse + di-clamp di handler (§1.5). */
 const ListQuerySchema = t.Object({
@@ -451,7 +490,7 @@ export function createComplaintRoutes(service: ComplaintService) {
             {
               query: ListQuerySchema,
               detail: { tags: ['Pengaduan'], summary: 'C101 — Daftar laporan' },
-              response: { 200: PagedEnvelope(Laporan) },
+              response: { 200: PagedEnvelope(LaporanOut) },
             },
             async ({ user, activeRole, query }) => {
               const { page, perPage } = parsePagination(query)
@@ -491,7 +530,7 @@ export function createComplaintRoutes(service: ComplaintService) {
                 description:
                   'Throttle tulis per-user (putaran 10): maks 100 laporan/menit/user — selebihnya 429 RATE_LIMITED.',
               },
-              response: { 201: DataEnvelope(Laporan), 429: ErrorResponse },
+              response: { 201: DataEnvelope(LaporanOut), 429: ErrorResponse },
             },
             async ({ user, body, headers, status, request, set }) => {
               // RENDAH-9 (putaran 12): replay Idempotency-Key dicek SEBELUM
@@ -561,7 +600,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               body: StatusBodySchema,
               detail: { tags: ['Pengaduan'], summary: 'C104 — Ubah status laporan' },
-              response: { 200: DataEnvelope(Laporan), 429: ErrorResponse },
+              response: { 200: DataEnvelope(LaporanOut), 429: ErrorResponse },
             },
             async ({ user, activeRole, params, body, set, request, status }) => {
               // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100
@@ -624,7 +663,7 @@ export function createComplaintRoutes(service: ComplaintService) {
             {
               params: IdParamsSchema,
               detail: { tags: ['Pengaduan'], summary: 'C103 — Detail laporan + riwayat' },
-              response: { 200: DataEnvelope(LaporanDetail) },
+              response: { 200: DataEnvelope(LaporanDetailOut) },
             },
             async ({ user, activeRole, params }) => {
               // Ownership/scope (pelapor vs petugas yang ditugaskan) dicek
@@ -655,7 +694,7 @@ export function createComplaintRoutes(service: ComplaintService) {
               params: IdParamsSchema,
               body: UpdateBodySchema,
               detail: { tags: ['Pengaduan'], summary: 'C105 — Tambah update penanganan' },
-              response: { 201: DataEnvelope(LaporanUpdate), 429: ErrorResponse },
+              response: { 201: DataEnvelope(LaporanUpdateOut), 429: ErrorResponse },
             },
             async ({ user, activeRole, params, body, status, set, request }) => {
               // Throttle tulis per-user (putaran 11, SEDANG-1): maks 100

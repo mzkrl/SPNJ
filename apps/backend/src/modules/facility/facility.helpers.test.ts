@@ -110,9 +110,13 @@ async function ensureBaseFixtures(sql: SqlFn): Promise<void> {
     (${LAB_ID}, 'LAB-TI-01', 'Lab Komputer TI 1', 'lab', 'Gedung TI', 30, 'tersedia'),
     (${AULA_ID}, 'AULA-01', 'Aula Utama', 'aula', 'Gedung Utama', 200, 'tersedia')
     ON CONFLICT (kode) DO NOTHING`
+  // NIM 23010002 TIDAK dipakai lagi: seed (dfaa14e) memberikannya ke
+  // Demo Pengurus Ormawa, sehingga INSERT ... ON CONFLICT (nim) di sini
+  // no-op dan MHS2 tidak pernah punya baris mahasiswa -> B05 404
+  // 'Mahasiswa tidak ditemukan' (R11 + F5 gagal). 23010099 bebas.
   await sql`INSERT INTO mahasiswa (user_id, nim, prodi, kelas_id, angkatan) VALUES
     (${MHS_USER_ID}, '23010001', 'Teknik Informatika', ${KELAS_ID}, 2026),
-    (${MHS2_USER_ID}, '23010002', 'Teknik Informatika', ${KELAS_ID}, 2026)
+    (${MHS2_USER_ID}, '23010099', 'Teknik Informatika', ${KELAS_ID}, 2026)
     ON CONFLICT (nim) DO NOTHING`
   await sql`INSERT INTO dosen (user_id, nidn, prodi, bidang) VALUES
     (${DOSEN_USER_ID}, '0001018001', 'Teknik Informatika', 'Pemrograman Web')

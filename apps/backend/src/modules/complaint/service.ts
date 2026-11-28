@@ -133,6 +133,15 @@ interface LaporanRow {
   foto_url: string | null
   status: LaporanStatus
   petugas_id: string | null
+  /** Nama petugas (users.nama via staf) — NULL bila belum ditugaskan/tidak
+   *  ter-resolve. Walkthrough 28 Nov 2026 #3: tanpa field ini detail
+   *  menampilkan 'Petugas belum tercatat' padahal petugas_id terisi. */
+  petugas_nama?: string | null
+  /** Nama pelapor (users.nama via mahasiswa) — NULL bila mask (lihat
+   *  PELAPOR_NAMA_SEE_ROLES) atau tidak ter-resolve. */
+  pelapor_nama?: string | null
+  pelapor_id?: string
+  pelapor_user_id?: string | null
   eta: Date | string | null
   created_at: Date | string
   updated_at: Date | string
@@ -142,6 +151,8 @@ interface LaporanUpdateRow {
   id: string
   laporan_id: string
   penulis_id: string
+  /** Nama penulis update (users.nama) — NULL bila tidak ter-resolve. */
+  penulis_nama?: string | null
   status_baru: LaporanStatus
   pesan: string
   lampiran_url: string | null
@@ -151,7 +162,24 @@ interface LaporanUpdateRow {
 const iso = (v: Date | string | null): string | null =>
   v === null ? null : v instanceof Date ? v.toISOString() : new Date(v).toISOString()
 
-function toLaporan(r: LaporanRow): Laporan {
+/**
+ * Walkthrough 28 Nov 2026 #3 — siapa yang boleh melihat nama asli pelapor:
+ * petugas (pengelola_fasilitas — akun demo petugas@demo.pnj.ac.id sendiri
+ * ber-role admin_jurusan, jadi ketiganya tercakup), super_admin, dan
+ * admin_jurusan, PLUS pelapor sendiri (dicek via mahasiswa_id di pemanggil).
+ * Peran lain yang boleh membaca laporan (dosen, mahasiswa/pengurus ormawa
+ * bukan pemilik) mendapat `pelapor_nama: null` — mask, bukan 403/404.
+ * Aturan ini KONSERVATIF dan sengaja: nama pelapor adalah data pribadi;
+ * bila koordinator memutuskan dosen juga boleh melihat, tambahkan 'dosen'
+ * ke set ini (satu tempat).
+ */
+const PELAPOR_NAMA_SEE_ROLES: ReadonlySet<string> = new Set([
+  'pengelola_fasilitas',
+  'super_admin',
+  'admin_jurusan',
+])
+
+function toLaporan(r: LaporanRow, showPelaporNama: boolean): Laporan {
   return {
     id: r.id,
     kategori: r.kategori,
@@ -161,6 +189,11 @@ function toLaporan(r: LaporanRow): Laporan {
     foto_url: r.foto_url,
     status: r.status,
     petugas_id: r.petugas_id,
+    petugas_nama: r.petugas_nama ?? null,
+    // Mask: null (bukan string kosong) supaya frontend jatuh ke placeholder
+    // 'Pelapor (nama disembunyikan bila bukan petugas)' — perilaku yang
+    // memang diinginkan untuk viewer yang tidak berhak.
+    pelapor_nama: showPelaporNama ? (r.pelapor_nama ?? null) : null,
     eta: iso(r.eta),
     created_at: iso(r.created_at) as string,
     updated_at: iso(r.updated_at) as string,
@@ -172,11 +205,39 @@ function toLaporanUpdate(r: LaporanUpdateRow): LaporanUpdate {
     id: r.id,
     laporan_id: r.laporan_id,
     penulis_id: r.penulis_id,
+    penulis_nama: r.penulis_nama ?? null,
     status_baru: r.status_baru,
     pesan: r.pesan,
     lampiran_url: r.lampiran_url,
     created_at: iso(r.created_at) as string,
   }
+}
+
+/** users.id -> users.nama (satu baris). null bila user tidak ada. */
+async function userNameOf(userId: string): Promise<string | null> {
+  const rows = (await getSql()`SELECT nama FROM users WHERE id = ${userId} LIMIT 1`) as Array<{
+    nama: string
+  }>
+  return rows[0]?.nama ?? null
+}
+
+/** SELECT laporan + nama pelapor/petugas (dipakai detail + reread pasca-mutasi). */
+const LAPORAN_ENRICHED_SELECT = `
+  SELECT l.id, l.kategori, l.lokasi, l.fasilitas_id, l.deskripsi, l.foto_url,
+         l.status, l.petugas_id, l.eta, l.created_at, l.updated_at, l.pelapor_id,
+         up.nama AS pelapor_nama, ut.nama AS petugas_nama, m.user_id AS pelapor_user_id
+  FROM laporan l
+  LEFT JOIN mahasiswa m ON m.id = l.pelapor_id
+  LEFT JOIN users up ON up.id = m.user_id
+  LEFT JOIN staf s ON s.id = l.petugas_id
+  LEFT JOIN users ut ON ut.id = s.user_id`
+
+async function readLaporanEnriched(id: string): Promise<LaporanRow | null> {
+  const sql = getSql()
+  const rows = (await sql`
+    ${sql.unsafe(LAPORAN_ENRICHED_SELECT)}
+    WHERE l.id = ${id} LIMIT 1`) as unknown as LaporanRow[]
+  return rows[0] ?? null
 }
 
 // ---------------------------------------------------------------------------
@@ -261,16 +322,34 @@ export const complaintService: ComplaintService = {
         ? sql`AND lokasi ILIKE ${`%${escapeLikePattern(args.lokasi.trim())}%`}`
         : sql``
     const order =
-      args.sort === 'created_at' ? sql`created_at ASC` : sql`created_at DESC`
+      args.sort === 'created_at' ? sql`l.created_at ASC` : sql`l.created_at DESC`
     const offset = (args.page - 1) * args.perPage
     const totalRows = (await sql`
       SELECT COUNT(*)::int AS total FROM laporan
       WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byFasilitas} ${byLokasi}`) as Array<{ total: number }>
+    // SELECT diperkaya nama pelapor/petugas (JOIN, bukan N+1): kolom
+    // `pelapor_id` ikut di-SELECT untuk uji kepemilikan per baris (mask).
+    // ORDER BY dikualifikasi `l.` — JOIN ke users membuat `created_at`
+    // ambigu bila tidak dikualifikasi.
     const rows = (await sql`
-      SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at FROM laporan
+      SELECT l.id, l.kategori, l.lokasi, l.fasilitas_id, l.deskripsi, l.foto_url, l.status, l.petugas_id, l.eta, l.created_at, l.updated_at, l.pelapor_id,
+             up.nama AS pelapor_nama, ut.nama AS petugas_nama
+      FROM laporan l
+      LEFT JOIN mahasiswa m ON m.id = l.pelapor_id
+      LEFT JOIN users up ON up.id = m.user_id
+      LEFT JOIN staf s ON s.id = l.petugas_id
+      LEFT JOIN users ut ON ut.id = s.user_id
       WHERE 1 = 1 ${scope} ${byKategori} ${byStatus} ${byFasilitas} ${byLokasi}
       ORDER BY ${order} LIMIT ${args.perPage} OFFSET ${offset}`) as unknown as LaporanRow[]
-    return { items: rows.map(toLaporan), total: totalRows[0]?.total ?? 0 }
+    // Mask pelapor per baris: peran staf-trio + pelapor sendiri melihat nama
+    // asli; viewer lain (dosen, mahasiswa bukan pemilik) mendapat null.
+    const showByRole = PELAPOR_NAMA_SEE_ROLES.has(args.activeRole)
+    return {
+      items: rows.map((r) =>
+        toLaporan(r, showByRole || (mahasiswaId !== null && r.pelapor_id === mahasiswaId)),
+      ),
+      total: totalRows[0]?.total ?? 0,
+    }
   },
 
   async createReport(args) {
@@ -285,6 +364,10 @@ export const complaintService: ComplaintService = {
     dedupeCheck(fingerprint)
     const mahasiswaId = await mahasiswaIdOf(args.pelaporUserId)
     if (!mahasiswaId) throw notFound('Data mahasiswa')
+    // Nama pelapor untuk DTO + badan replay idempotency (pelapor selalu
+    // melihat namanya sendiri — tanpa lookup ini `pelapor_nama` NULL di
+    // respons create).
+    const namaPelapor = await userNameOf(args.pelaporUserId)
     if (args.fasilitasId) {
       const f = (await sql`SELECT id FROM fasilitas WHERE id = ${args.fasilitasId}`) as Array<{
         id: string
@@ -349,12 +432,12 @@ export const complaintService: ComplaintService = {
           if (key) {
             await idempotencyFillTx(tx, 'laporan', args.pelaporUserId, 'create', key, {
               status: 201,
-              body: toLaporan(lap),
+              body: toLaporan({ ...lap, pelapor_nama: namaPelapor, petugas_nama: null }, true),
             })
           }
           return lap
         })
-        const out = toLaporan(created)
+        const out = toLaporan({ ...created, pelapor_nama: namaPelapor, petugas_nama: null }, true)
         dedupeRemember(fingerprint)
         return out
       } catch (e) {
@@ -389,9 +472,8 @@ export const complaintService: ComplaintService = {
   async getReportDetail(args) {
     const sql = getSql()
     const rows = (await sql`
-      SELECT id, kategori, lokasi, fasilitas_id, deskripsi, foto_url, status, petugas_id, eta, created_at, updated_at, pelapor_id FROM laporan WHERE id = ${args.id}`) as unknown as Array<
-      LaporanRow & { pelapor_id: string }
-    >
+      ${sql.unsafe(LAPORAN_ENRICHED_SELECT)}
+      WHERE l.id = ${args.id}`) as unknown as Array<LaporanRow>
     const lap = rows[0]
     if (!lap) throw notFound('Laporan')
     // Scope detail (RBAC FIX 28 Nov 2026):
@@ -400,9 +482,11 @@ export const complaintService: ComplaintService = {
     //   fasilitas (fasilitas_id NOT NULL) — konsisten dengan scope list.
     // - dosen / admin_jurusan / super_admin: semua. Peran lain sudah
     //   ditahan guard routes.
+    // `viewerMhsId` dipakai ulang di bawah untuk uji kepemilikan mask.
+    let viewerMhsId: string | null = null
     if (args.activeRole === 'mahasiswa' || args.activeRole === 'pengurus_ormawa') {
-      const mahasiswaId = await mahasiswaIdOf(args.userId)
-      if (lap.pelapor_id !== mahasiswaId) throw notFound('Laporan')
+      viewerMhsId = await mahasiswaIdOf(args.userId)
+      if (lap.pelapor_id !== viewerMhsId) throw notFound('Laporan')
     } else if (args.activeRole === 'pengelola_fasilitas') {
       const stafId = await stafIdOf(args.userId)
       const ditugaskan = lap.petugas_id !== null && lap.petugas_id === stafId
@@ -410,10 +494,37 @@ export const complaintService: ComplaintService = {
       if (!ditugaskan && !terkaitFasilitas) throw notFound('Laporan')
     }
     const updates = (await sql`
-      SELECT id, laporan_id, penulis_id, status_baru, pesan, lampiran_url, created_at
-      FROM laporan_update WHERE laporan_id = ${args.id}
-      ORDER BY created_at ASC`) as unknown as LaporanUpdateRow[]
-    const detail: LaporanDetail = { ...toLaporan(lap), riwayat: updates.map(toLaporanUpdate) }
+      SELECT lu.id, lu.laporan_id, lu.penulis_id, u.nama AS penulis_nama,
+             lu.status_baru, lu.pesan, lu.lampiran_url, lu.created_at
+      FROM laporan_update lu
+      LEFT JOIN users u ON u.id = lu.penulis_id
+      WHERE lu.laporan_id = ${args.id}
+      ORDER BY lu.created_at ASC`) as unknown as LaporanUpdateRow[]
+    const showPelapor =
+      PELAPOR_NAMA_SEE_ROLES.has(args.activeRole) ||
+      (viewerMhsId !== null && viewerMhsId === lap.pelapor_id)
+    const riwayat = updates.map(toLaporanUpdate)
+    // Walkthrough 28 Nov 2026 #3 ('Lacak Status'): laporan seed 24242424
+    // berstatus 'diverifikasi' tapi SATU-SATUNYA baris laporan_update-nya
+    // ber-status_baru 'diverifikasi' — TIDAK ADA baris 'diajukan' — jadi
+    // frontend menampilkan 'Diajukan (menunggu)' padahal laporan sudah
+    // diverifikasi. Sintesis entri awal 'diajukan' (fakta: semua laporan
+    // lahir 'diajukan' di created_at-nya) bila riwayat tidak memuatnya.
+    // BUKAN fabrikasi transisi lain: langkah yang belum terjadi tetap
+    // '(menunggu)' / 'sedang diproses' dari status laporan saat ini.
+    if (!riwayat.some((u) => u.status_baru === 'diajukan')) {
+      riwayat.unshift({
+        id: `sintesis-diajukan-${lap.id}`,
+        laporan_id: lap.id,
+        penulis_id: lap.pelapor_user_id ?? '',
+        penulis_nama: showPelapor ? (lap.pelapor_nama ?? null) : null,
+        status_baru: 'diajukan',
+        pesan: 'Laporan dibuat.',
+        lampiran_url: null,
+        created_at: iso(lap.created_at) as string,
+      })
+    }
+    const detail: LaporanDetail = { ...toLaporan(lap, showPelapor), riwayat }
     return detail
   },
 
@@ -510,7 +621,19 @@ export const complaintService: ComplaintService = {
       })
       return after[0]
     })
-    return toLaporan(updated)
+    // Baca ulang lewat SELECT diperkaya supaya respons membawa nama pelapor
+    // (mask sesuai viewer) + nama petugas (RETURNING di atas tidak
+    // me-resolve nama). Fallback ke baris tx bila reread gagal.
+    const enriched = await readLaporanEnriched(args.id)
+    if (!enriched) return toLaporan(updated, PELAPOR_NAMA_SEE_ROLES.has(args.activeRole))
+    const viewerMhsId =
+      args.activeRole === 'mahasiswa' || args.activeRole === 'pengurus_ormawa'
+        ? await mahasiswaIdOf(args.userId)
+        : null
+    const showPelapor =
+      PELAPOR_NAMA_SEE_ROLES.has(args.activeRole) ||
+      (viewerMhsId !== null && viewerMhsId === enriched.pelapor_id)
+    return toLaporan(enriched, showPelapor)
   },
 
   async addUpdate(args) {
@@ -564,7 +687,9 @@ export const complaintService: ComplaintService = {
       })
       return ins[0]
     })
-    return toLaporanUpdate(created)
+    // Nama penulis update (walkthrough #3: 'oleh Pengguna' bila kosong).
+    const namaPenulis = await userNameOf(args.userId)
+    return toLaporanUpdate({ ...created, penulis_nama: namaPenulis })
   },
 
   async getAnalytics() {

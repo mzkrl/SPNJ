@@ -59,9 +59,12 @@ async function ensureFixtures(): Promise<void> {
   await sql`INSERT INTO fasilitas (id, kode, nama, jenis, gedung, kapasitas, status) VALUES
     (${ROOM_ID}, ${ROOM_KODE}, 'Ruang Uji Paralel F5', 'ruang_kelas', 'Gedung TI', 30, 'tersedia')
     ON CONFLICT (kode) DO NOTHING`
+  // NIM 23010002 TIDAK dipakai lagi: seed (dfaa14e) memberikannya ke
+  // Demo Pengurus Ormawa -> ON CONFLICT (nim) no-op, MHS2 tanpa baris
+  // mahasiswa, B05 404. 23010099 bebas.
   await sql`INSERT INTO mahasiswa (user_id, nim, prodi, kelas_id, angkatan) VALUES
     (${MHS_USER_ID}, '23010001', 'Teknik Informatika', ${KELAS_ID}, 2026),
-    (${MHS2_USER_ID}, '23010002', 'Teknik Informatika', ${KELAS_ID}, 2026)
+    (${MHS2_USER_ID}, '23010099', 'Teknik Informatika', ${KELAS_ID}, 2026)
     ON CONFLICT (nim) DO NOTHING`
 }
 

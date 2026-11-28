@@ -82,6 +82,7 @@ import type {
   MaintenanceDTO,
   PeminjamanDTO,
   PeminjamanStatus,
+  RiwayatPeminjamanEntry,
   ServiceAuth,
 } from './routes'
 
@@ -209,6 +210,11 @@ interface PeminjamanRow {
   fasilitas_id: string
   fasilitas_nama: string | null
   peminjam_id: string
+  /** Nama peminjam (users.nama via mahasiswa) — NULL bila baris mahasiswa/
+   *  user tidak ketemu (LEFT JOIN). Walkthrough 28 Nov 2026 #1: kolom ini
+   *  TIDAK PERNAH di-SELECT sebelumnya, jadi semua tampilan peminjam
+   *  jatuh ke fallback 'Nama tidak tersedia'. */
+  peminjam_nama?: string | null
   tanggal: string
   jam_mulai: string
   jam_selesai: string
@@ -218,7 +224,10 @@ interface PeminjamanRow {
   disetujui_oleh: string | null
   catatan_pengelola: string | null
   kondisi_kembali: string | null
+  diputuskan_at?: Date | string | null
+  updated_at?: Date | string
   created_at: Date | string
+  riwayat?: RiwayatPeminjamanEntry[]
 }
 
 interface MaintenanceRow {
@@ -253,6 +262,7 @@ function toPeminjamanDTO(r: PeminjamanRow): PeminjamanDTO {
     fasilitas_id: r.fasilitas_id,
     fasilitas_nama: r.fasilitas_nama,
     peminjam_id: r.peminjam_id,
+    peminjam_nama: r.peminjam_nama ?? null,
     tanggal: r.tanggal,
     jam_mulai: r.jam_mulai,
     jam_selesai: r.jam_selesai,
@@ -263,6 +273,7 @@ function toPeminjamanDTO(r: PeminjamanRow): PeminjamanDTO {
     catatan_pengelola: r.catatan_pengelola,
     kondisi_kembali: r.kondisi_kembali,
     created_at: iso(r.created_at) ?? '',
+    ...(r.riwayat !== undefined ? { riwayat: r.riwayat } : {}),
   }
 }
 
@@ -482,12 +493,101 @@ async function throwRoomConflict(
 
 const PEMINJAMAN_SELECT = `
   SELECT p.id, p.fasilitas_id, f.nama AS fasilitas_nama, p.peminjam_id,
+         u.nama AS peminjam_nama,
          p.tanggal::text AS tanggal, p.jam_mulai::text AS jam_mulai,
          p.jam_selesai::text AS jam_selesai, p.keperluan, p.jumlah_orang,
          p.status, p.disetujui_oleh, p.catatan_pengelola, p.kondisi_kembali,
-         p.created_at
+         p.diputuskan_at, p.updated_at, p.created_at
   FROM peminjaman p
-  LEFT JOIN fasilitas f ON f.id = p.fasilitas_id`
+  LEFT JOIN fasilitas f ON f.id = p.fasilitas_id
+  LEFT JOIN mahasiswa m ON m.id = p.peminjam_id
+  LEFT JOIN users u ON u.id = m.user_id`
+
+// ---------------------------------------------------------------------------
+// Riwayat status peminjaman (B06) — walkthrough 28 Nov 2026 #2.
+// Frontend membangun riwayat SYNTHETIC bila field `riwayat` tidak ada, dan
+// memakai status mentah 'Diajukan' (bukan enum) -> STATUS_LABEL tidak kenal
+// -> 'Status tidak diketahui'. Service kini mengembalikan riwayat dengan
+// nilai status ENUM kanonik (menunggu/disetujui/...), dibangun dari audit_log
+// (satu-satunya jejak transisi yang atomik dengan mutasi, P0-05).
+// Baris seed/lama tanpa audit mendapat entri sintetis yang JUJUR: 'menunggu'
+// di created_at (semua peminjaman lahir menunggu) + status saat ini di
+// diputuskan_at/updated_at — tanpa itu timeline kehilangan langkah awal.
+// ---------------------------------------------------------------------------
+
+/** audit_log.aksi -> status peminjaman (aksi di luar daftar ini diabaikan). */
+const RIWAYAT_ACTION_STATUS: Record<string, PeminjamanStatus> = {
+  ROOM_BOOKED: 'menunggu',
+  ROOM_APPROVED: 'disetujui',
+  ROOM_REJECTED: 'ditolak',
+  ROOM_CHECKED_OUT: 'dipakai',
+  ROOM_RETURNED: 'selesai',
+  ROOM_BOOKING_CANCELLED: 'batal',
+}
+
+async function buildRiwayat(db: Db, row: PeminjamanRow): Promise<RiwayatPeminjamanEntry[]> {
+  const rows = await db<Array<{
+    aksi: string
+    created_at: Date | string
+    oleh_nama: string | null
+    catatan: string | null
+  }>>`
+    SELECT a.aksi, a.created_at, u.nama AS oleh_nama, a.sesudah->>'catatan_pengelola' AS catatan
+    FROM audit_log a
+    LEFT JOIN users u ON u.id = a.aktor_id
+    WHERE a.entitas = 'peminjaman' AND a.entitas_id = ${row.id}
+    ORDER BY a.created_at ASC`
+  const entries: RiwayatPeminjamanEntry[] = []
+  for (const r of rows) {
+    const status = RIWAYAT_ACTION_STATUS[r.aksi]
+    if (!status) continue
+    entries.push({
+      status,
+      at: iso(r.created_at) ?? '',
+      oleh: r.oleh_nama ?? null,
+      catatan: r.catatan ?? null,
+    })
+  }
+  // Entri awal 'menunggu' WAJIB ada — baris seed/lama (dibuat sebelum audit
+  // P0-05 / tanpa audit) tidak punya ROOM_BOOKED; tanpa ini langkah pertama
+  // timeline hilang dan frontend jatuh ke fallback 'Diajukan'.
+  if (!entries.some((e) => e.status === 'menunggu')) {
+    entries.unshift({ status: 'menunggu', at: iso(row.created_at) ?? '', oleh: null, catatan: null })
+  }
+  // Status saat ini WAJIB tercermin — baris seed/lama tanpa audit (mis.
+  // seed 15151515 'disetujui' tanpa ROOM_APPROVED) tidak boleh menampilkan
+  // riwayat yang berhenti di 'menunggu'.
+  if (!entries.some((e) => e.status === row.status)) {
+    entries.push({
+      status: row.status,
+      at: iso(row.diputuskan_at ?? row.updated_at ?? row.created_at) ?? '',
+      oleh: null,
+      catatan: row.catatan_pengelola ?? null,
+    })
+  }
+  return entries
+}
+
+/**
+ * Baca SATU peminjaman lewat PEMINJAMAN_SELECT (ikut `peminjam_nama`) +
+ * riwayat status bila diminta. Satu-satunya jalan DTO tunggal keluar dari
+ * service — mutasi (B07/B08/B09/B10) membaca ulang lewat sini supaya respons
+ * mereka juga membawa nama peminjam + riwayat, bukan NULL.
+ */
+async function readPeminjamanDTO(
+  db: Db,
+  id: string,
+  withRiwayat: boolean,
+): Promise<PeminjamanDTO | null> {
+  const rows = await db<Array<PeminjamanRow>>`
+    ${db.unsafe(PEMINJAMAN_SELECT)}
+    WHERE p.id = ${id} LIMIT 1`
+  const row = rows[0]
+  if (!row) return null
+  const dto = toPeminjamanDTO(row)
+  if (withRiwayat) dto.riwayat = await buildRiwayat(db, row)
+  return dto
+}
 
 async function queryPeminjamanList(opts: {
   status?: PeminjamanStatus
@@ -684,12 +784,8 @@ export const facilityService: FacilityService = {
 
   // --- B06 — detail peminjaman (scope: mahasiswa/ormawa/panitia hanya miliknya) ---
   async getPeminjaman(auth, id) {
-    const sql = getSql()
-    const rows = await sql<Array<PeminjamanRow>>`
-      ${sql.unsafe(PEMINJAMAN_SELECT)}
-      WHERE p.id = ${id} LIMIT 1`
-    const row = rows[0]
-    if (!row) return null
+    const dto = await readPeminjamanDTO(getSql(), id, true)
+    if (!dto) return null
     // RBAC FIX 28 Nov 2026: ormawa/panitia sama seperti mahasiswa — di luar
     // miliknya -> null -> 404 (IDOR). Dosen/admin/pengelola/super: semua.
     if (
@@ -698,9 +794,9 @@ export const facilityService: FacilityService = {
       auth.activeRole === 'panitia_event'
     ) {
       const own = await resolveMahasiswaId(auth.userId)
-      if (!own || row.peminjam_id !== own) return null
+      if (!own || dto.peminjam_id !== own) return null
     }
-    return toPeminjamanDTO(row)
+    return dto
   },
 
   // --- B05 — ajukan peminjaman (mahasiswa saja; gerbang bentrok) ---
@@ -869,12 +965,10 @@ export const facilityService: FacilityService = {
                 actorId: auth.userId,
               })
               // Baca balik baris dalam tx yang sama (bentuk DTO persis
-              // getPeminjaman) supaya hasil replay tersimpan atomik bersama
-              // INSERT — tidak ada re-read pasca-commit.
-              const reread = (await tx`
-                ${tx.unsafe(PEMINJAMAN_SELECT)}
-                WHERE p.id = ${row.id} LIMIT 1`) as unknown as PeminjamanRow[]
-              const dto = reread[0] ? toPeminjamanDTO(reread[0]) : null
+              // getPeminjaman, lengkap dengan peminjam_nama + riwayat)
+              // supaya hasil replay tersimpan atomik bersama INSERT —
+              // tidak ada re-read pasca-commit.
+              const dto = await readPeminjamanDTO(tx, row.id, true)
               if (!dto) throw new Error('Peminjaman baru tidak ditemukan setelah INSERT')
               if (key) {
                 await idempotencyFillTx(tx, 'peminjaman', auth.userId, 'create', key, {
@@ -1052,7 +1146,10 @@ export const facilityService: FacilityService = {
         catatan: input.catatan_pengelola ?? null,
         actorId: auth.userId,
       })
-      return updatedRows[0] ? toPeminjamanDTO({ ...updatedRows[0], fasilitas_nama: fasilitasNama }) : null
+      // Baca ulang lewat SELECT kanonik supaya respons membawa
+      // peminjam_nama + riwayat (RETURNING di atas tidak me-resolve nama).
+      if (!updatedRows[0]) return null
+      return readPeminjamanDTO(tx, id, true)
     }).catch((e) => {
       // Putaran 13 (item 8): 55P03 (lock_timeout habis) -> 503 retryable
       // + 40P01 -> 409 via mapPgError — tanpa ini keduanya jatuh ke 500
@@ -1098,7 +1195,10 @@ export const facilityService: FacilityService = {
         meta: { dari: 'disetujui', ke: 'dipakai' },
         sebelum: { status: 'disetujui' },
       })
-      return updatedRows[0] ? toPeminjamanDTO({ ...updatedRows[0], fasilitas_nama: row.fasilitas_nama }) : null
+      // Baca ulang lewat SELECT kanonik supaya respons membawa
+      // peminjam_nama + riwayat (RETURNING di atas tidak me-resolve nama).
+      if (!updatedRows[0]) return null
+      return readPeminjamanDTO(tx, id, true)
     })
     return updated
   },
@@ -1202,7 +1302,10 @@ export const facilityService: FacilityService = {
         },
         sebelum: { status: 'dipakai' },
       })
-      return updatedRows[0] ? toPeminjamanDTO({ ...updatedRows[0], fasilitas_nama: row.fasilitas_nama }) : null
+      // Baca ulang lewat SELECT kanonik supaya respons membawa
+      // peminjam_nama + riwayat (RETURNING di atas tidak me-resolve nama).
+      if (!updatedRows[0]) return null
+      return readPeminjamanDTO(tx, id, true)
     })
     return updated
   },
@@ -1268,7 +1371,10 @@ export const facilityService: FacilityService = {
         olehPeminjam: true,
         actorId: auth.userId,
       })
-      return updatedRows[0] ? toPeminjamanDTO({ ...updatedRows[0], fasilitas_nama: row.fasilitas_nama }) : null
+      // Baca ulang lewat SELECT kanonik supaya respons membawa
+      // peminjam_nama + riwayat (RETURNING di atas tidak me-resolve nama).
+      if (!updatedRows[0]) return null
+      return readPeminjamanDTO(tx, id, true)
     })
     return updated
   },

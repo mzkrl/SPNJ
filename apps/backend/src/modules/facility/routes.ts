@@ -138,6 +138,10 @@ export interface PeminjamanDTO {
   fasilitas_id: string
   fasilitas_nama: string | null
   peminjam_id: string
+  /** Nama peminjam (users.nama via mahasiswa) — NULL bila tidak ter-resolve.
+   *  Walkthrough 28 Nov 2026 #1: field ini tidak pernah dikirim backend,
+   *  jadi detail/riwayat/antrean/dashboard selalu 'Nama tidak tersedia'. */
+  peminjam_nama: string | null
   tanggal: string // YYYY-MM-DD
   jam_mulai: string // HH:mm
   jam_selesai: string // HH:mm
@@ -148,6 +152,20 @@ export interface PeminjamanDTO {
   catatan_pengelola: string | null
   kondisi_kembali: string | null
   created_at: string // ISO 8601 UTC
+  /** Riwayat status (B06, aditif) — nilai status ENUM kanonik supaya label
+   *  frontend mengenalinya (walkthrough #2: tanpa field ini frontend
+   *  memakai status mentah 'Diajukan' -> 'Status tidak diketahui'). Hanya
+   *  diisi pada respons peminjaman TUNGGAL (detail + mutasi); daftar (B04/
+   *  B12) tidak membawanya (N query audit per baris). */
+  riwayat?: RiwayatPeminjamanEntry[]
+}
+
+/** Satu entri riwayat status peminjaman (B06). `at` ISO 8601 UTC. */
+export interface RiwayatPeminjamanEntry {
+  status: PeminjamanStatus
+  at: string
+  oleh?: string | null
+  catatan?: string | null
 }
 
 export interface AvailabilitySlot {
@@ -292,6 +310,36 @@ const MaintenanceBody = t.Object({
  * 'tersedia' ke fasilitas yang bukan 'maintenance' tetap 400 dari service. */
 const FasilitasStatusBody = t.Object({
   status: t.Literal('tersedia'),
+})
+
+const NullableString = t.Union([t.String(), t.Null()])
+
+/**
+ * Skema respons Peminjaman (aditif, walkthrough 28 Nov 2026 #1/#2).
+ * Elysia `normalize` (default `exactMirror`) MEMBUANG properti respons yang
+ * tidak ada di skema — `peminjam_nama`/`riwayat` dari service TIDAK akan
+ * sampai ke klien bila skema di bawah tetap memakai `Peminjaman` dari
+ * lib/response-schemas.ts. Karena lib/ di luar area modul ini, skema
+ * perluasan didefinisikan DI SINI (spread properti kanonik + field baru);
+ * lib/response-schemas.ts TIDAK diubah. Bila lib kelak menambah field ini,
+ * hapus duplikasi ini dan pakai lagi `Peminjaman` langsung.
+ */
+const PeminjamanOut = t.Object({
+  ...Peminjaman.properties,
+  // Opsional (bukan wajib): badan replay Idempotency-Key yang tersimpan
+  // SEBELUM perbaikan ini tidak punya field ini — respons replay lama
+  // harus tetap lolos validasi selama TTL 24 jam-nya.
+  peminjam_nama: t.Optional(NullableString),
+  riwayat: t.Optional(
+    t.Array(
+      t.Object({
+        status: PeminjamanStatusEnum,
+        at: t.String(),
+        oleh: t.Optional(NullableString),
+        catatan: t.Optional(NullableString),
+      }),
+    ),
+  ),
 })
 
 // ---------------------------------------------------------------------------
@@ -453,7 +501,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
-          response: { 200: PagedEnvelope(Peminjaman) },
+          response: { 200: PagedEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, query }) => {
           const { page, perPage } = pagination(query)
@@ -476,7 +524,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
         {
           detail: { tags: ['Fasilitas'], summary: 'B06 — Detail peminjaman + riwayat status' },
           params: IdParam,
-          response: { 200: DataEnvelope(Peminjaman) },
+          response: { 200: DataEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, params }) => {
           const peminjaman = await facilityService.getPeminjaman({ userId: user.id, activeRole }, params.id)
@@ -499,7 +547,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B05 — Ajukan peminjaman (gerbang bentrok)' },
           headers: t.Object({ 'idempotency-key': t.Optional(t.String({ format: 'uuid' })) }),
           body: PeminjamanCreateBody,
-          response: { 201: DataEnvelope(Peminjaman), 429: ErrorResponse },
+          response: { 201: DataEnvelope(PeminjamanOut), 429: ErrorResponse },
         },
         async ({ user, activeRole, body, headers, set, request, status }) => {
           // RENDAH-9 (putaran 12): replay Idempotency-Key dicek SEBELUM
@@ -554,7 +602,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B07 — Pengelola setujui / tolak peminjaman' },
           params: IdParam,
           body: KeputusanBody,
-          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, params, body, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
@@ -582,7 +630,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
         {
           detail: { tags: ['Fasilitas'], summary: 'B08 — Serah terima (disetujui → dipakai)' },
           params: IdParam,
-          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, params, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
@@ -602,7 +650,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B09 — Pengembalian + kondisi alat (dipakai → selesai)' },
           params: IdParam,
           body: KembalikanBody,
-          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, params, body, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
@@ -694,7 +742,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
           detail: { tags: ['Fasilitas'], summary: 'B10 — Peminjam batalkan (menunggu/disetujui → batal)' },
           params: IdParam,
           body: BatalBody,
-          response: { 429: ErrorResponse,  200: DataEnvelope(Peminjaman) },
+          response: { 429: ErrorResponse,  200: DataEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, params, body, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
@@ -731,7 +779,7 @@ export const facilityRoutes = new Elysia({ name: 'facility-routes' })
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
-          response: { 200: PagedEnvelope(Peminjaman) },
+          response: { 200: PagedEnvelope(PeminjamanOut) },
         },
         async ({ user, activeRole, params, query }) => {
           const { page, perPage } = pagination(query)
