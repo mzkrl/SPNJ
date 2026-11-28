@@ -24,7 +24,7 @@
 //   key untuk download (routes yang men-stream via streamFromMinio).
 import { createHash } from 'node:crypto'
 import { write as auditWrite, type AuditTx } from '../../core/audit'
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import {
   idempotencyClaimTx,
   idempotencyFillTx,
@@ -258,7 +258,7 @@ export const complaintService: ComplaintService = {
         : sql``
     const byLokasi =
       args.lokasi !== undefined && args.lokasi.trim() !== ''
-        ? sql`AND lokasi ILIKE ${`%${args.lokasi.trim()}%`}`
+        ? sql`AND lokasi ILIKE ${`%${escapeLikePattern(args.lokasi.trim())}%`}`
         : sql``
     const order =
       args.sort === 'created_at' ? sql`created_at ASC` : sql`created_at DESC`

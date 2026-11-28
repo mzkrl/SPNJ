@@ -50,6 +50,7 @@
 import postgres from 'postgres'
 import { AppError, forbidden, notFound } from '../../errors'
 import { writeAudit } from '../../core/audit'
+import { escapeLikePattern } from '../../core/db'
 import type { Role } from '../../core/auth'
 import { insertNotification } from '../../core/notifications'
 
@@ -608,7 +609,7 @@ export async function listOrganizations(
   const jenis = input.jenis !== undefined ? input.jenis : null
   if (jenis !== null && !ORGANISASI_JENIS.includes(jenis)) throw validation('jenis organisasi tidak valid')
   const jurusan = input.jurusan?.trim() ? input.jurusan.trim() : null
-  const q = input.q?.trim() ? `%${input.q.trim()}%` : null
+  const q = input.q?.trim() ? `%${escapeLikePattern(input.q.trim())}%` : null
   const rows = await db`
     SELECT o.id, o.nama, o.jenis, o.jurusan, o.deskripsi, o.logo_url,
            (SELECT COUNT(*)::int FROM anggota_organisasi a
@@ -646,7 +647,7 @@ export async function countOrganizations(
   const jenis = input.jenis !== undefined ? input.jenis : null
   if (jenis !== null && !ORGANISASI_JENIS.includes(jenis)) throw validation('jenis organisasi tidak valid')
   const jurusan = input.jurusan?.trim() ? input.jurusan.trim() : null
-  const q = input.q?.trim() ? `%${input.q.trim()}%` : null
+  const q = input.q?.trim() ? `%${escapeLikePattern(input.q.trim())}%` : null
   const rows = (await db`
     SELECT COUNT(*)::int AS total
     FROM organisasi o

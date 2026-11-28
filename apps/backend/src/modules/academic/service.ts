@@ -74,7 +74,7 @@
 import type { Sql, TransactionSql } from 'postgres'
 import { writeAudit } from '../../core/audit'
 import type { Role } from '../../core/auth'
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { log } from '../../core/logger'
 import { dispatchDomainEvent, type Tx } from '../../core/notifications'
 import { AppError, forbidden, mapPgError, notFound, roomConflict } from '../../errors'
@@ -819,7 +819,7 @@ export async function listMataKuliah(db: Sql, actor: AcademicActor, input: ListM
     throw forbidden('Mata kuliah prodi lain')
   }
   const prodi = prodiSendiri ?? optStr(input.prodi, 'prodi', 200)
-  const like = q ? `%${q}%` : null
+  const like = q ? `%${escapeLikePattern(q)}%` : null
   const rows = await db<MataKuliahItem[]>`
     SELECT id, kode, nama, sks, semester, prodi FROM mata_kuliah
     WHERE deleted_at IS NULL
