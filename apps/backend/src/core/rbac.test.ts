@@ -538,6 +538,13 @@ describe('default-deny — app nyata (sprint0)', () => {
       'GET /api/v1/calendar',
       'GET /api/v1/calendar/conflicts',
       'GET /api/v1/search',
+      // Fase 3 GraphQL v2 (28 Nov 2026) — POST /api/v2/graphql: auth via
+      // derive yang sama (cookie __Host-sid / Bearer spnj_…) + pra-cek
+      // onRequest app.ts (tanpa kredensial -> 401, dibuktikan
+      // graphql.test.ts) dan RBAC per-field di resolver (requireRole —
+      // 403 per query/mutasi, dibuktikan graphql.test.ts). Auditor statis
+      // tidak melihat derive maupun resolver, jadi dicatat di sini.
+      'POST /api/v2/graphql',
     ])
     const unknown = violations.filter((v) => !known.has(`${v.method} ${v.path}`))
     expect(unknown).toEqual([])

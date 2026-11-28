@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { app } from '../app'
 import { getSql } from '../core/db'
+import { sha256 } from '../core/auth'
 
 const req = (path: string, init?: RequestInit) =>
   app.handle(new Request(`http://localhost${path}`, init))
@@ -38,7 +39,16 @@ const TEMP = {
   password: 'Graphql-Spike-1',
 }
 
-async function loginTempMahasiswa(): Promise<string> {
+/**
+ * Cookie sesi untuk user sementara — dibuat LANGSUNG di DB (INSERT-only,
+ * pola facility.helpers.test.ts `sessionCookie`), BUKAN via HTTP login.
+ * Alasan: login HTTP dibatasi 10/menit/IP dan limiter-nya dipakai bersama
+ * seluruh file test yang jalan paralel di harness — 5x login di file ini
+ * membuat login ke-4/ke-5 kena 429 di CI (run 46109833607). Sesi langsung
+ * tidak memutar sesi lain (skema mengizinkan banyak sesi per user) dan
+ * tidak menyentuh limiter. Login HTTP sendiri sudah diuji auth.test.ts.
+ */
+async function cookieTempMahasiswa(): Promise<string> {
   const sql = getSql()
   const hash = await Bun.password.hash(TEMP.password, { algorithm: 'bcrypt', cost: 10 })
   await sql`
@@ -49,15 +59,11 @@ async function loginTempMahasiswa(): Promise<string> {
     INSERT INTO pengguna_peran (user_id, role, aktif)
     VALUES (${TEMP.id}, 'mahasiswa', true)
     ON CONFLICT DO NOTHING`
-  const login = await req('/api/v1/auth/login', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: TEMP.email, password: TEMP.password }),
-  })
-  expect(login.status).toBe(200)
-  const cookie = login.headers.get('set-cookie') ?? ''
-  expect(cookie).toContain('__Host-sid')
-  return cookie
+  const token = crypto.randomUUID()
+  await sql`
+    INSERT INTO sessions (user_id, token_hash, active_role, ip, device, expires_at)
+    VALUES (${TEMP.id}, ${sha256(token)}, 'mahasiswa', NULL, NULL, now() + interval '24 hours')`
+  return `__Host-sid=${token}`
 }
 
 async function cleanupTemp(): Promise<void> {
@@ -65,7 +71,7 @@ async function cleanupTemp(): Promise<void> {
   // audit_log IMMUTABLE (trigger tolak_ubah_audit melarang DELETE/UPDATE)
   // dan aktor_id-nya RESTRICT — baris user TIDAK BOLEH dihapus setelah login
   // menulis LOGIN_SUCCESS. Yang dihapus hanya sesi + key + peran; baris
-  // user dibiarkan (harness me-reset DB tiap run; loginTempMahasiswa
+  // user dibiarkan (harness me-reset DB tiap run; cookieTempMahasiswa
   // memakai ON CONFLICT sehingga pemakaian ulang antar-test dalam satu file
   // aman).
   await sql`DELETE FROM sessions WHERE user_id = ${TEMP.id}`
@@ -93,7 +99,7 @@ describe('GraphQL v2 — transport + auth (spike)', () => {
 
   test('{ ping } + { me } sebagai mahasiswa -> 200 + request_id', async () => {
     try {
-      const cookie = await loginTempMahasiswa()
+      const cookie = await cookieTempMahasiswa()
       const res = await gql(cookie, '{ ping me { id nama activeRole } }')
       expect(res.status).toBe(200)
       const body = (await res.json()) as GqlBody
@@ -111,7 +117,7 @@ describe('GraphQL v2 — transport + auth (spike)', () => {
 
   test('introspeksi via POST -> 200', async () => {
     try {
-      const cookie = await loginTempMahasiswa()
+      const cookie = await cookieTempMahasiswa()
       const res = await gql(cookie, '{ __schema { queryType { name } } }')
       expect(res.status).toBe(200)
       const body = (await res.json()) as GqlBody
@@ -124,7 +130,7 @@ describe('GraphQL v2 — transport + auth (spike)', () => {
 
   test('query field tidak dikenal -> 400 GRAPHQL_VALIDATION_FAILED', async () => {
     try {
-      const cookie = await loginTempMahasiswa()
+      const cookie = await cookieTempMahasiswa()
       const res = await gql(cookie, '{ tidakAda }')
       expect(res.status).toBe(400)
       const body = (await res.json()) as GqlBody
@@ -137,7 +143,7 @@ describe('GraphQL v2 — transport + auth (spike)', () => {
 
   test('body tanpa query -> 400 VALIDATION_ERROR', async () => {
     try {
-      const cookie = await loginTempMahasiswa()
+      const cookie = await cookieTempMahasiswa()
       const res = await req('/api/v2/graphql', {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie },
@@ -153,7 +159,7 @@ describe('GraphQL v2 — transport + auth (spike)', () => {
 
   test('Bearer API key spnj_… tanpa cookie -> 200 (auth sama seperti REST)', async () => {
     try {
-      const cookie = await loginTempMahasiswa()
+      const cookie = await cookieTempMahasiswa()
       const created = await req('/api/v1/api-keys', {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie },
