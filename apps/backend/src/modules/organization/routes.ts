@@ -82,6 +82,10 @@
 //     : Promise<{ data: ProkerSummary }>.
 //   createDokumentasi(db, actor, prokerId, { judul, berkasUrl, jenis,
 //     ukuranBytes?, mimeType? }): Promise<{ data: Dokumentasi }>.
+//   listDokumentasiOrganisasi(db, actor, organisasiId, { limit?, offset? })
+//     : Promise<{ data: Dokumentasi[] }> — arsip semua proker org itu
+//     (putaran perbaikan 2, 28 Nov 2026: tab Dokumentasi detail organisasi).
+//   countDokumentasiOrganisasi(db, actor, organisasiId): Promise<number>.
 //   Semua input service camelCase; body HTTP snake_case — routes memetakan
 //   satu-per-satu di handler (tidak ada pemetaan otomatis).
 //   Error domain dari service adalah AppError (../../errors) dengan kode
@@ -325,11 +329,21 @@ const ASSIGNEE_ROLES: readonly Role[] = ['mahasiswa', 'pengurus_ormawa', 'super_
 // D13 — hanya penandatangan tahap berjalan: dosen pembimbing + admin jurusan.
 const APPROVER_ROLES: readonly Role[] = ['dosen', 'admin_jurusan', 'super_admin']
 
-function requireRoles(roles: readonly Role[]) {
+function requireRoles(roles: readonly Role[], message?: string) {
   return ({ activeRole }: { activeRole: Role }) => {
-    if (!roles.includes(activeRole)) throw forbidden()
+    if (!roles.includes(activeRole)) throw forbidden(message)
   }
 }
+
+// Pesan penolakan grup baca anggota/proker/dokumentasi (putaran perbaikan 2,
+// 28 Nov 2026, temuan walkthrough #11): sebelumnya guard ini melempar
+// forbidden() polos ("Tidak punya izin") sehingga halaman detail organisasi
+// untuk peran yang memang TIDAK BOLEH melihat (mis. pengelola fasilitas,
+// bukan anggota/pengurus org itu) hanya menampilkan error mentah. Penolakan
+// itu RBAC yang benar — JANGAN dilonggarkan — tapi pesannya harus menyebut
+// siapa yang boleh melihat.
+const MEMBER_READ_DENIED =
+  'Hanya pengurus/anggota organisasi itu, dosen, atau admin jurusan yang boleh melihat anggota, proker, dan dokumentasi organisasi ini'
 
 // ---------------------------------------------------------------------------
 // Routes — prefix `/api/v1` dipasang di index.ts; path di bawah ini adalah
@@ -376,7 +390,7 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
   // --- D03/D06/D08: pengurus + anggota organisasi itu ----------------------
   .guard({ schema: 'merge' }, (app) =>
     app
-      .onBeforeHandle(requireRoles(MEMBER_ROLES))
+      .onBeforeHandle(requireRoles(MEMBER_ROLES, MEMBER_READ_DENIED))
       .get(
         '/organisasi/:id/anggota',
         {
@@ -422,6 +436,29 @@ export const organizationRoutes = new Elysia({ name: 'organization-routes' })
         async ({ user, activeRole, params }) => {
           const result = await orgService.getProker(getSql(), toActor(user, activeRole), params.id)
           return { data: result.data }
+        })
+      // Dokumentasi organisasi (putaran perbaikan 2, 28 Nov 2026 — di luar
+      // D01–D14 OpenAPI §2.5): arsip semua proker organisasi itu, untuk tab
+      // Dokumentasi di halaman detail organisasi. Scope sama dengan D06.
+      .get(
+        '/organisasi/:id/dokumentasi',
+        {
+          params: t.Object({ id: t.String() }),
+          query: t.Object({ ...PaginationQuery }),
+          detail: { tags: ['Organisasi'], summary: 'Dokumentasi organisasi (arsip proker)' },
+          response: { 200: PagedEnvelope(Dokumentasi) },
+        },
+        async ({ user, activeRole, params, query }) => {
+          const { page, per_page } = pagination(query)
+          const actor = toActor(user, activeRole)
+          const [result, total] = await Promise.all([
+            orgService.listDokumentasiOrganisasi(getSql(), actor, params.id, {
+              limit: per_page,
+              offset: (page - 1) * per_page,
+            }),
+            orgService.countDokumentasiOrganisasi(getSql(), actor, params.id),
+          ])
+          return { data: result.data, meta: pageMeta(total, page, per_page) }
         }),
   )
 

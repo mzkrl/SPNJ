@@ -16,7 +16,7 @@
 //  - Tidak ada endpoint khusus "proposal saya / antrean proposal": antrean
 //    diambil dari GET /proker?proposal_status=... (D06) lalu difilter di UI.
 
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import type {
   AnggotaOrganisasi,
   DataEnvelope,
@@ -162,6 +162,29 @@ export function tambahDokumentasi(
   body: { judul: string; berkas_url: string; jenis: DokumentasiJenis },
 ) {
   return api.post<DataEnvelope<Dokumentasi>>(`/api/v1/proker/${prokerId}/dokumentasi`, body)
+}
+
+/** Dokumentasi organisasi (putaran perbaikan 2, 28 Nov 2026): arsip semua
+ *  proker organisasi itu — untuk tab Dokumentasi di halaman detail
+ *  organisasi. Peran yang tidak berhak (bukan pengurus/anggota org itu,
+ *  bukan dosen/admin jurusan) mendapat 403 FORBIDDEN dengan pesan yang
+ *  jelas — pemanggil WAJIB menanganinya sebagai seksi terbatas, bukan
+ *  sebagai kegagalan halaman (lihat isAksesTerbatasError). */
+export function listDokumentasiOrganisasi(organisasiId: string, page?: number) {
+  const params = new URLSearchParams()
+  if (page) params.set('page', String(page))
+  const qs = params.toString()
+  return api.get<ListEnvelope<Dokumentasi>>(
+    `/api/v1/organisasi/${organisasiId}/dokumentasi${qs ? `?${qs}` : ''}`,
+  )
+}
+
+/** 403 FORBIDDEN dari API = peran ini tidak berhak melihat seksi itu (bukan
+ *  error teknis dan bukan data yang hilang). Dipakai halaman detail
+ *  organisasi untuk menampilkan pemberitahuan akses-terbatas yang jelas
+ *  pada seksi Anggota/Proker/Dokumentasi, alih-alih mematikan halaman. */
+export function isAksesTerbatasError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === 'FORBIDDEN'
 }
 
 /** Normalisasi D03: backend boleh mengembalikan { data: [...] } atau { data: { data: [...] } }.

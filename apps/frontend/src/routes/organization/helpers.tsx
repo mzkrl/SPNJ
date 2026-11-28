@@ -75,6 +75,41 @@ export function labelTugasStatus(status: TugasProkerStatus): string {
   }
 }
 
+export function labelDokumentasiJenis(jenis: string): string {
+  switch (jenis) {
+    case 'foto':
+      return 'Foto'
+    case 'dokumen':
+      return 'Dokumen'
+    case 'lainnya':
+      return 'Lainnya'
+    default:
+      return 'Dokumentasi'
+  }
+}
+
+/** Pesan akses-terbatas untuk seksi detail organisasi (putaran perbaikan 2,
+ *  28 Nov 2026, temuan walkthrough #11): peran yang bukan pengurus/anggota
+ *  organisasi itu (mis. pengelola fasilitas) memang TIDAK BOLEH melihat
+ *  seksi ini — penolakan itu RBAC yang benar, jadi pesannya harus
+ *  menjelaskan siapa yang boleh, bukan error mentah "Tidak punya izin". */
+export const PESAN_AKSES_TERBATAS_ANGGOTA_PROKER =
+  'Hanya pengurus/anggota organisasi ini, dosen, atau admin jurusan yang dapat melihat anggota dan proker organisasi ini.'
+export const PESAN_AKSES_TERBATAS_DOKUMENTASI =
+  'Hanya pengurus/anggota organisasi ini, dosen, atau admin jurusan yang dapat melihat dokumentasi organisasi ini.'
+
+/** Pemberitahuan seksi terbatas (bukan error): halaman tetap menampilkan
+ *  info organisasi yang terbuka, hanya seksi ini yang tidak bisa dilihat
+ *  peran Anda. */
+export function AksesTerbatasNotice({ pesan }: { pesan: string }) {
+  return (
+    <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <p className="font-medium text-amber-800">Bagian ini tidak dapat ditampilkan untuk peran Anda</p>
+      <p className="mt-1 text-sm text-amber-700">{pesan}</p>
+    </div>
+  )
+}
+
 /** Langkah timeline persetujuan proposal (D-04 layar design-system §6.5). */
 export function proposalSteps(jenis?: OrganisasiJenis | null): { key: ProposalStatus; label: string }[] {
   return [

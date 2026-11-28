@@ -1178,6 +1178,76 @@ export async function listDokumentasi(
   return { data: rows.map((r) => mapDokumentasiRow(r as Record<string, unknown>)) }
 }
 
+/**
+ * Baca dokumentasi satu organisasi (arsip semua proker organisasi itu).
+ * Putaran perbaikan 2 (28 Nov 2026, temuan walkthrough #10): sebelumnya
+ * dokumentasi hanya bisa dibaca lewat detail proker (D08) — tidak ada
+ * endpoint daftar per organisasi, sehingga halaman detail organisasi tidak
+ * bisa menampilkan tab Dokumentasi.
+ * Scope SAMA dengan D06 (listProker dengan organisasiId): pengurus/anggota
+ * org itu, dosen, admin jurusan, super_admin. IDOR: pengurus org LAIN ->
+ * 404; yang lain (bukan pengurus/anggota) -> 403 dengan pesan yang jelas.
+ */
+async function requireCanViewDokumentasiOrganisasi(
+  db: Db,
+  actor: Actor,
+  organisasiId: string,
+): Promise<void> {
+  if (await isSuperAdmin(actor)) return
+  if (actor.activeRole === 'dosen' || actor.activeRole === 'admin_jurusan') return
+  if (actor.activeRole === 'pengurus_ormawa' && (await isPengurusOfOrg(db, actor.id, organisasiId))) return
+  if (await isActiveMemberOfOrg(db, actor.id, organisasiId)) return
+  if (await isPengurusOfAnyOrg(db, actor.id)) throw notFound('Organisasi')
+  throw forbidden(
+    'Hanya pengurus/anggota organisasi itu, dosen, atau admin jurusan yang boleh melihat dokumentasi organisasi ini',
+  )
+}
+
+export interface ListDokumentasiOrganisasiInput {
+  limit?: number
+  offset?: number
+}
+
+export async function listDokumentasiOrganisasi(
+  db: Db,
+  actor: Actor,
+  organisasiId: string,
+  input: ListDokumentasiOrganisasiInput = {},
+): Promise<{ data: Dokumentasi[] }> {
+  requireUuidPath(organisasiId, 'organisasi_id')
+  await getOrganisasiRow(db, organisasiId)
+  await requireCanViewDokumentasiOrganisasi(db, actor, organisasiId)
+  const limit = clampLimit(input.limit)
+  const offset = clampOffset(input.offset)
+  const rows = await db`
+    SELECT d.id, d.proker_id, d.judul, d.berkas_url, d.jenis, d.ukuran_bytes, d.mime_type, d.diunggah_oleh, d.created_at
+    FROM dokumentasi d
+    JOIN proker p ON p.id = d.proker_id
+    WHERE p.organisasi_id = ${organisasiId} AND d.deleted_at IS NULL AND p.deleted_at IS NULL
+    ORDER BY d.created_at DESC
+    LIMIT ${limit} OFFSET ${offset}
+  `
+  return { data: rows.map((r) => mapDokumentasiRow(r as Record<string, unknown>)) }
+}
+
+/** TOTAL untuk meta paginasi dokumentasi organisasi (WHERE persis listDokumentasiOrganisasi). */
+export async function countDokumentasiOrganisasi(
+  db: Db,
+  actor: Actor,
+  organisasiId: string,
+): Promise<number> {
+  requireUuidPath(organisasiId, 'organisasi_id')
+  await getOrganisasiRow(db, organisasiId)
+  await requireCanViewDokumentasiOrganisasi(db, actor, organisasiId)
+  const rows = (await db`
+    SELECT COUNT(*)::int AS total
+    FROM dokumentasi d
+    JOIN proker p ON p.id = d.proker_id
+    WHERE p.organisasi_id = ${organisasiId} AND d.deleted_at IS NULL AND p.deleted_at IS NULL
+  `) as unknown as Array<{ total: number }>
+  return rows[0]?.total ?? 0
+}
+
 // ---------------------------------------------------------------------------
 // MUTASI PROKER — D07/D09 (UC-29)
 // ---------------------------------------------------------------------------

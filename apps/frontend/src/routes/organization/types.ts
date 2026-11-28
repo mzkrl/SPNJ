@@ -95,6 +95,12 @@ export interface Dokumentasi {
   berkas_url: string
   jenis: DokumentasiJenis
   created_at?: string
+  /** Ukuran berkas (byte) — diisi GET dokumentasi organisasi bila backend menyertakannya. */
+  ukuran_bytes?: number | null
+  /** Tipe MIME berkas — diisi GET dokumentasi organisasi bila backend menyertakannya. */
+  mime_type?: string | null
+  /** ID user pengunggah (UUID) — JANGAN ditampilkan mentah ke pengguna. */
+  diunggah_oleh?: string
 }
 
 /** Satu baris riwayat proposal — diisi D08 bila backend menyertakan `riwayat`.

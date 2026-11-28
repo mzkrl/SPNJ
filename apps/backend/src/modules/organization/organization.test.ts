@@ -32,6 +32,8 @@
 //      SUPERPNJ_TEST_COOKIE_PEMBIMBING   (dosen, pembimbing_id proker fixture)
 //      SUPERPNJ_TEST_COOKIE_DOSEN_LAIN   (dosen, BUKAN pembimbing proker fixture)
 //      SUPERPNJ_TEST_COOKIE_ADMIN_JURUSAN (admin_jurusan)
+//      SUPERPNJ_TEST_COOKIE_PENGELOLA (pengelola_fasilitas — putaran
+//        perbaikan 2: akses detail organisasi diputuskan DITOLAK, pesan jelas)
 //  - ID fixture dari seed (UUID):
 //      SUPERPNJ_TEST_ORG_A_ID, SUPERPNJ_TEST_ORG_B_ID (B = tingkat politeknik)
 //      SUPERPNJ_TEST_PROKER_DRAFT_ID, _MENUNGGU_PEMBIMBING_ID,
@@ -111,6 +113,7 @@ type Persona =
   | 'PEMBIMBING'
   | 'DOSEN_LAIN'
   | 'ADMIN_JURUSAN'
+  | 'PENGELOLA'
 
 const COOKIE_ENV: Record<Persona, string> = {
   PENGURUS_A: 'SUPERPNJ_TEST_COOKIE_PENGURUS_A',
@@ -120,6 +123,7 @@ const COOKIE_ENV: Record<Persona, string> = {
   PEMBIMBING: 'SUPERPNJ_TEST_COOKIE_PEMBIMBING',
   DOSEN_LAIN: 'SUPERPNJ_TEST_COOKIE_DOSEN_LAIN',
   ADMIN_JURUSAN: 'SUPERPNJ_TEST_COOKIE_ADMIN_JURUSAN',
+  PENGELOLA: 'SUPERPNJ_TEST_COOKIE_PENGELOLA',
 }
 
 const COOKIES = Object.fromEntries(
@@ -262,6 +266,7 @@ describe('Modul D — tanpa login → 401 UNAUTHORIZED (semua endpoint)', () => 
     ['D12', 'POST', `/api/v1/proker/${ID_TIDAK_ADA}/proposal/ajukan`, { pembimbing_id: ID_TIDAK_ADA_2 }],
     ['D13', 'POST', `/api/v1/proker/${ID_TIDAK_ADA}/proposal/keputusan`, { keputusan: 'setuju', catatan: 'OK' }],
     ['D14', 'POST', `/api/v1/proker/${ID_TIDAK_ADA}/dokumentasi`, { judul: 'LPJ', berkas_url: 'https://contoh.invalid/lpj.pdf', jenis: 'dokumen' }],
+    ['D15', 'GET', `/api/v1/organisasi/${ID_TIDAK_ADA}/dokumentasi`],
   ]
   for (const [kode, method, path, body] of tanpaAuth) {
     test(`${kode} ${method} ${path} tanpa cookie → 401 UNAUTHORIZED`, async () => {
@@ -1102,6 +1107,113 @@ describe('D14 — POST /api/v1/proker/{id}/dokumentasi (UC-33, P2)', () => {
       body: { jenis: 'dokumen' },
     })
     await expectError(res, 400, 'VALIDATION_ERROR', true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// D15 — GET /api/v1/organisasi/{id}/dokumentasi (putaran perbaikan 2,
+// 28 Nov 2026): arsip semua proker organisasi itu, untuk tab Dokumentasi
+// di halaman detail organisasi. Di luar D01–D14 OpenAPI §2.5; scope sama
+// dengan D06 (pengurus/anggota org itu, dosen, admin jurusan, super_admin).
+// ---------------------------------------------------------------------------
+
+describe('D15 — GET /api/v1/organisasi/{id}/dokumentasi (dokumentasi organisasi)', () => {
+  test.skipIf(!HAS_HARNESS)('pengurus org itu melihat arsip fixture (LPJ Draf di proker Disetujui)', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/dokumentasi`, { persona: 'PENGURUS_A' })
+    const data = await expectData<Array<Record<string, unknown>>>(res)
+    expect(data.length).toBeGreaterThan(0)
+    const lpj = data.find((d) => d.judul === 'LPJ Draf')
+    expect(lpj).toBeDefined()
+    expect(lpj?.proker_id).toBe(F.PROKER_DISETUJUI_ID)
+    expect(lpj?.jenis).toBe('dokumen')
+    expect(typeof lpj?.berkas_url).toBe('string')
+  })
+
+  test.skipIf(!HAS_HARNESS)('anggota org itu boleh melihat dokumentasi organisasinya', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/dokumentasi`, { persona: 'ANGGOTA_A' })
+    expect(res.status).toBe(200)
+  })
+
+  test.skipIf(!HAS_HARNESS)('dosen + admin jurusan boleh melihat dokumentasi organisasi', async () => {
+    for (const persona of ['PEMBIMBING', 'ADMIN_JURUSAN'] as const) {
+      const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/dokumentasi`, { persona })
+      expect(res.status).toBe(200)
+    }
+  })
+
+  test.skipIf(!HAS_HARNESS)('org tanpa dokumentasi (BEM) → 200 + data kosong', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_B_ID}/dokumentasi`, { persona: 'PENGURUS_B' })
+    const data = await expectData<Array<Record<string, unknown>>>(res)
+    expect(data).toEqual([])
+  })
+
+  test.skipIf(!HAS_HARNESS)('mahasiswa luar (bukan anggota) → 403 FORBIDDEN + pesan jelas', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/dokumentasi`, { persona: 'MAHASISWA_LUAR' })
+    expect(res.status).toBe(403)
+    const body = await json<ErrorBody>(res)
+    expect(body.error.code).toBe('FORBIDDEN')
+    expect(body.error.message).toContain('pengurus/anggota')
+  })
+
+  test.skipIf(!HAS_HARNESS)('pengurus org LAIN → 404 NOT_FOUND (IDOR: keberadaan disembunyikan)', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/dokumentasi`, { persona: 'PENGURUS_B' })
+    await expectError(res, 404, 'NOT_FOUND', true)
+  })
+
+  test.skipIf(!HAS_HARNESS)('organisasi tidak ada → 404 NOT_FOUND', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${ID_TIDAK_ADA}/dokumentasi`, { persona: 'PENGURUS_A' })
+    await expectError(res, 404, 'NOT_FOUND', true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Putaran perbaikan 2 — akses pengelola fasilitas ke detail organisasi
+// (temuan walkthrough #11, 28 Nov 2026).
+//
+// KEPUTUSAN: penolakan itu RBAC YANG BENAR — JANGAN dilonggarkan.
+//   - D02 GET /organisasi/{id} memang terbuka untuk semua peran login
+//     (service getOrganization tidak memeriksa aktor).
+//   - D03/D06/dokumentasi dikunci guard MEMBER_ROLES (routes.ts) +
+//     requireCanView* (service.ts) hanya untuk pengurus/anggota org itu,
+//     dosen, admin jurusan, super_admin — pengelola fasilitas & panitia
+//     memang tidak termasuk (matriks: proker R tanpa mereka), dan fasilitas
+//     bukan anggota/pengurus HMTI (satu-satunya organisasi).
+//   - Yang diperbaiki di sini: pesan penolakannya harus JELAS (menyebut
+//     siapa yang boleh melihat), bukan "Tidak punya izin" mentah — dan
+//     halaman detail tidak boleh mati total karena satu seksi 403.
+// ---------------------------------------------------------------------------
+
+describe('Putaran 2 — pengelola fasilitas di detail organisasi (RBAC diputuskan: DITOLAK, pesan jelas)', () => {
+  test.skipIf(!HAS_HARNESS)('D02 detail organisasi TERBUKA untuk fasilitas (200)', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}`, { persona: 'PENGELOLA' })
+    const data = await expectData<Record<string, unknown>>(res)
+    expect(data.nama).toBeDefined()
+  })
+
+  test.skipIf(!HAS_HARNESS)('D03 anggota → 403 FORBIDDEN + pesan menyebut pengurus/anggota', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/anggota`, { persona: 'PENGELOLA' })
+    expect(res.status).toBe(403)
+    const body = await json<ErrorBody>(res)
+    expect(body.error.code).toBe('FORBIDDEN')
+    expect(body.error.message).toContain('Hanya pengurus/anggota organisasi itu')
+    expect(body.error.message).not.toBe('Tidak punya izin')
+  })
+
+  test.skipIf(!HAS_HARNESS)('D06 proker org itu → 403 FORBIDDEN + pesan menyebut pengurus/anggota', async () => {
+    const res = await call('GET', `/api/v1/proker?organisasi_id=${F.ORG_A_ID}`, { persona: 'PENGELOLA' })
+    expect(res.status).toBe(403)
+    const body = await json<ErrorBody>(res)
+    expect(body.error.code).toBe('FORBIDDEN')
+    expect(body.error.message).toContain('Hanya pengurus/anggota organisasi itu')
+  })
+
+  test.skipIf(!HAS_HARNESS)('dokumentasi organisasi → 403 FORBIDDEN + pesan menyebut dokumentasi', async () => {
+    const res = await call('GET', `/api/v1/organisasi/${F.ORG_A_ID}/dokumentasi`, { persona: 'PENGELOLA' })
+    expect(res.status).toBe(403)
+    const body = await json<ErrorBody>(res)
+    expect(body.error.code).toBe('FORBIDDEN')
+    expect(body.error.message).toContain('dokumentasi')
+    expect(body.error.message).toContain('pengurus/anggota')
   })
 })
 

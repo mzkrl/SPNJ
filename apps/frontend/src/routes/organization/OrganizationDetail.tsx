@@ -12,22 +12,26 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
-import { getOrganisasi, listAnggota, listProker, tambahAnggota, ubahAnggota, unwrapAnggota } from './api'
+import { getOrganisasi, isAksesTerbatasError, listAnggota, listDokumentasiOrganisasi, listProker, tambahAnggota, ubahAnggota, unwrapAnggota } from './api'
 import {
+  AksesTerbatasNotice,
   EmptyState,
   ErrorBox,
   LoadingSkeleton,
+  PESAN_AKSES_TERBATAS_ANGGOTA_PROKER,
+  PESAN_AKSES_TERBATAS_DOKUMENTASI,
   ProgressBar,
   ProkerStatusBadge,
   ProposalStatusBadge,
   formatTanggal,
   hitungProgres,
+  labelDokumentasiJenis,
 } from './helpers'
-import type { AnggotaOrganisasi, Organisasi, Proker } from './types'
+import type { AnggotaOrganisasi, Dokumentasi, Organisasi, Proker } from './types'
 import { ORGANISASI_JENIS_LABEL } from './types'
 import { ROUTES, organisasiProkerBaru, organisasiProkerDetail } from '@/lib/routes'
 
-type Tab = 'anggota' | 'proker'
+type Tab = 'anggota' | 'proker' | 'dokumentasi'
 
 export default function OrganizationDetail() {
   const { id = '' } = useParams()
@@ -37,9 +41,17 @@ export default function OrganizationDetail() {
   const [org, setOrg] = useState<Organisasi | null>(null)
   const [anggota, setAnggota] = useState<AnggotaOrganisasi[]>([])
   const [proker, setProker] = useState<Proker[]>([])
+  const [dokumentasi, setDokumentasi] = useState<Dokumentasi[]>([])
   const [tab, setTab] = useState<Tab>('anggota')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
+  // Error per seksi terbatas (anggota/proker/dokumentasi): 403 untuk peran
+  // yang bukan pengurus/anggota org ini (mis. pengelola fasilitas) adalah
+  // penolakan RBAC yang benar — seksi itu menampilkan pemberitahuan yang
+  // jelas, BUKAN mematikan seluruh halaman (putaran perbaikan 2, 28 Nov 2026).
+  const [anggotaError, setAnggotaError] = useState<unknown>(null)
+  const [prokerError, setProkerError] = useState<unknown>(null)
+  const [dokumentasiError, setDokumentasiError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
@@ -52,20 +64,35 @@ export default function OrganizationDetail() {
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
+    setAnggotaError(null)
+    setProkerError(null)
+    setDokumentasiError(null)
+    // D02 (detail organisasi) TERBUKA untuk semua peran yang login — muat
+    // dulu; hanya bila ini gagal, seluruh halaman menampilkan error.
+    let o: Awaited<ReturnType<typeof getOrganisasi>>
     try {
-      const [o, a, p] = await Promise.all([
-        getOrganisasi(id),
-        listAnggota(id),
-        listProker({ organisasi_id: id }),
-      ])
-      setOrg(o.data)
-      setAnggota(unwrapAnggota(a))
-      setProker(p.data)
+      o = await getOrganisasi(id)
     } catch (e) {
       setError(e)
-    } finally {
       setLoading(false)
+      return
     }
+    setOrg(o.data)
+    // Anggota/proker/dokumentasi dibatasi per peran (D03/D06/dokumentasi
+    // organisasi): satu seksi boleh 403 tanpa mematikan halaman — tiap
+    // seksi menanganinya sendiri (lihat render di bawah).
+    const [a, p, d] = await Promise.allSettled([
+      listAnggota(id),
+      listProker({ organisasi_id: id }),
+      listDokumentasiOrganisasi(id),
+    ])
+    if (a.status === 'fulfilled') setAnggota(unwrapAnggota(a.value))
+    else setAnggotaError(a.reason)
+    if (p.status === 'fulfilled') setProker(p.value.data)
+    else setProkerError(p.reason)
+    if (d.status === 'fulfilled') setDokumentasi(d.value.data)
+    else setDokumentasiError(d.reason)
+    setLoading(false)
   }, [id])
 
   useEffect(() => {
@@ -120,6 +147,8 @@ export default function OrganizationDetail() {
   }
 
   const anggotaAktif = anggota.filter((a) => a.status_aktif)
+  /** Nama proker per id — untuk tab Dokumentasi (nama proker tiap arsip). */
+  const prokerById = new Map(proker.map((p) => [p.id, p.nama]))
   // Struktur (D-01 langkah 1): jabatan inti diutamakan, sisanya mengikuti.
   const strukturOrder = ['Ketua', 'Wakil Ketua', 'Sekretaris', 'Bendahara']
   const struktur = [...anggotaAktif].sort((a, b) => {
@@ -173,12 +202,21 @@ export default function OrganizationDetail() {
             </div>
           ) : null}
 
-          {/* Struktur pengurus (D-01 langkah 1) */}
+          {/* Struktur pengurus (D-01 langkah 1) — datanya dari daftar anggota,
+              jadi ikut terbatas untuk peran yang bukan pengurus/anggota org ini. */}
           <section aria-labelledby="struktur" className="mt-6">
             <h2 id="struktur" className="text-lg font-semibold text-slate-900">
               Struktur Pengurus
             </h2>
-            {struktur.length === 0 ? (
+            {anggotaError && isAksesTerbatasError(anggotaError) ? (
+              <div className="mt-2">
+                <AksesTerbatasNotice pesan={PESAN_AKSES_TERBATAS_ANGGOTA_PROKER} />
+              </div>
+            ) : anggotaError ? (
+              <div className="mt-2">
+                <ErrorBox error={anggotaError} onRetry={() => void load()} />
+              </div>
+            ) : struktur.length === 0 ? (
               <EmptyState>Belum ada anggota aktif yang tercatat.</EmptyState>
             ) : (
               <ul className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -202,12 +240,13 @@ export default function OrganizationDetail() {
             )}
           </section>
 
-          {/* Tab Anggota | Proker */}
+          {/* Tab Anggota | Proker | Dokumentasi */}
           <div className="mt-8 flex gap-1 border-b border-slate-200" role="tablist" aria-label="Detail organisasi">
             {(
               [
                 ['anggota', `Anggota (${anggotaAktif.length} aktif)`],
                 ['proker', `Proker (${proker.length})`],
+                ['dokumentasi', dokumentasiError ? 'Dokumentasi' : `Dokumentasi (${dokumentasi.length})`],
               ] as [Tab, string][]
             ).map(([key, label]) => (
               <button
@@ -227,6 +266,14 @@ export default function OrganizationDetail() {
 
           {tab === 'anggota' ? (
             <section aria-label="Daftar anggota" className="mt-4">
+              {anggotaError ? (
+                isAksesTerbatasError(anggotaError) ? (
+                  <AksesTerbatasNotice pesan={PESAN_AKSES_TERBATAS_ANGGOTA_PROKER} />
+                ) : (
+                  <ErrorBox error={anggotaError} onRetry={() => void load()} />
+                )
+              ) : (
+                <>
               {isPengurus ? (
                 <form onSubmit={handleTambahAnggota} className="rounded-xl border border-slate-200 bg-white p-4">
                   <h3 className="font-semibold text-slate-900">Tambah anggota</h3>
@@ -332,9 +379,19 @@ export default function OrganizationDetail() {
               <p className="mt-3 text-sm text-slate-500">
                 Anggota dinonaktifkan, bukan dihapus — riwayat proker yang merujuknya tetap ada.
               </p>
+                </>
+              )}
             </section>
-          ) : (
+          ) : tab === 'proker' ? (
             <section aria-label="Daftar proker" className="mt-4">
+              {prokerError ? (
+                isAksesTerbatasError(prokerError) ? (
+                  <AksesTerbatasNotice pesan={PESAN_AKSES_TERBATAS_ANGGOTA_PROKER} />
+                ) : (
+                  <ErrorBox error={prokerError} onRetry={() => void load()} />
+                )
+              ) : (
+                <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-slate-900">Program kerja</h3>
                 {isPengurus ? (
@@ -380,6 +437,59 @@ export default function OrganizationDetail() {
               <p className="mt-3 text-sm text-slate-500">
                 Progres dihitung dari tugas yang selesai.
               </p>
+                </>
+              )}
+            </section>
+          ) : (
+            <section aria-label="Dokumentasi organisasi" className="mt-4">
+              <h3 className="font-semibold text-slate-900">Dokumentasi kegiatan</h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Arsip foto dan dokumen (mis. LPJ) dari seluruh proker organisasi ini.
+              </p>
+              {dokumentasiError ? (
+                isAksesTerbatasError(dokumentasiError) ? (
+                  <div className="mt-4">
+                    <AksesTerbatasNotice pesan={PESAN_AKSES_TERBATAS_DOKUMENTASI} />
+                  </div>
+                ) : (
+                  <div className="mt-4">
+                    <ErrorBox error={dokumentasiError} onRetry={() => void load()} />
+                  </div>
+                )
+              ) : dokumentasi.length === 0 ? (
+                <div className="mt-4">
+                  <EmptyState>Belum ada dokumentasi untuk organisasi ini.</EmptyState>
+                </div>
+              ) : (
+                <ul className="mt-4 space-y-3">
+                  {dokumentasi.map((d) => {
+                    const prokerNama = prokerById.get(d.proker_id)
+                    return (
+                      <li key={d.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h4 className="text-base font-semibold text-slate-900">{d.judul}</h4>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-700">
+                            {labelDokumentasiJenis(d.jenis)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-slate-600">
+                          {prokerNama ? `Proker: ${prokerNama}` : null}
+                          {prokerNama && d.created_at ? ' • ' : null}
+                          {d.created_at ? formatTanggal(d.created_at) : null}
+                        </p>
+                        <a
+                          href={d.berkas_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-2 inline-block text-sm font-medium text-primary-700 hover:underline"
+                        >
+                          Buka berkas →
+                        </a>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
             </section>
           )}
         </>
