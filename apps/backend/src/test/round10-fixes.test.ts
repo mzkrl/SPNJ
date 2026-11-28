@@ -248,13 +248,16 @@ describe('R10 MEDIUM-1 — E04 geser event publikasi (self-conflict)', () => {
     expect(rows.every((r) => r.status === 'batal')).toBe(true)
   })
 
-  test.skipIf(skipDb)('race create token QR paralel (POST) -> satu token aktif, semua 201 token sama', async () => {
+  test.skipIf(skipDb)('race create token QR paralel (POST) -> satu token aktif, 200/201 token sama', async () => {
     const tgl = wib(42 * DAY).tanggal
     const id = await createPublishedEvent(tgl, '10:00', '12:00')
     const results = await Promise.all(
       Array.from({ length: 5 }, () => call('POST', `/api/v1/events/${id}/qr-token`, { cookie: COOKIE.panitia })),
     )
-    expect(results.every((r) => r.status === 201)).toBe(true)
+    // Semantik putaran 12: POST pertama membuat token (201), yang lain
+    // mengembalikan token aktif yang sudah ada (200) — keduanya sah.
+    expect(results.every((r) => r.status === 200 || r.status === 201)).toBe(true)
+    expect(results.some((r) => r.status === 201)).toBe(true)
     const tokens = results.map((r) => dataOf(r.json)?.token as string)
     expect(new Set(tokens).size).toBe(1)
     const sql = getSql()
