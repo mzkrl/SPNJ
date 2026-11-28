@@ -776,7 +776,7 @@ curl -s https://api.ajsb.tech/api/v1/verify/certificate/K7M4P9
 | GET | `/api/v1/admin/metrics` | SA | Metrik in-memory (6 metrik — lihat observabilitas di `observabilitas-telemetri.md`). |
 | POST | `/api/v1/telemetry/client-error` | Semua login | Laporkan error dari frontend. Butuh login (cookie sesi atau Bearer). Rate limit 10/menit/IP. |
 
-Semua endpoint di atas muncul di `/openapi/json` live per deployment saat ini (133 paths / 162 operasi, HEAD `c2fd233`), **kecuali** `GET /api/v1/status` — disembunyikan dari spec sejak `eb4ed47` (`hide: true`): endpointnya tetap ada dan perilakunya benar (butuh `X-Status-Key`, 404 tanpa header), tapi tidak muncul di `/openapi/json`. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
+Semua endpoint di atas muncul di `/openapi/json` live per deployment saat ini (133 paths / 162 operasi, HEAD `ec39de9`), **kecuali** `GET /api/v1/status` — disembunyikan dari spec sejak `eb4ed47` (`hide: true`): endpointnya tetap ada dan perilakunya benar (butuh `X-Status-Key`, 404 tanpa header), tapi tidak muncul di `/openapi/json`. Di luar itu, observabilitas juga memakai log JSON + ring buffer 50 error terakhir + alert Discord bila ada error ≥ 500.
 
 ## 8. Modul yang sudah live sejak 28 Nov 2026 (dulu 'segera hadir')
 

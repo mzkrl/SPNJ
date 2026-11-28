@@ -11,15 +11,35 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~11.27 WIB
+## Keadaan saat ini — 28 Nov 2026 ~11.37 WIB
 
-- HEAD `437bef8`, 160 commit; CI HIJAU PENUH dua belas kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1), run 46104681027 (HEAD `8e11838`, hijau attempt 1), run 46105440319 (HEAD `a91e55a`, hijau attempt 1), run 46106056844 (HEAD `9c1e3e7`, hijau attempt 1), run 46106684128 (HEAD `ad5d5a7`, hijau attempt 1), run 46107158958 (HEAD `437bef8`, hijau attempt 1): kedua job sukses di kedua belasnya, harness 1371 pass / 0 fail, 66 file. 2 commit fixer putaran 26 (`c6a536c` + `437bef8`) di-push ~11.21 WIB, remote sinkron HEAD `437bef8`.
+- HEAD `ec39de9`, 162 commit; CI HIJAU PENUH tiga belas kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`), run 46099912383 (HEAD `66af17a`, hijau pada attempt 2), run 46101923530 (HEAD `d3820ae`, hijau attempt 1), run 46103172277 (HEAD `c2fd233`, hijau attempt 1), run 46104014032 (HEAD `a90dce2`, hijau attempt 1), run 46104681027 (HEAD `8e11838`, hijau attempt 1), run 46105440319 (HEAD `a91e55a`, hijau attempt 1), run 46106056844 (HEAD `9c1e3e7`, hijau attempt 1), run 46106684128 (HEAD `ad5d5a7`, hijau attempt 1), run 46107158958 (HEAD `437bef8`, hijau attempt 1), run 46107728026 (HEAD `ec39de9`, hijau attempt 1): kedua job sukses di ketigabelasnya, harness 1371 pass / 0 fail, 66 file. 2 commit fixer putaran 27 (`ae46921` + `ec39de9`) di-push ~11.29 WIB, remote sinkron HEAD `ec39de9`. Backend di-deploy ulang ke VPS ~11.33 WIB (git pull `ec39de9`, tanpa migrasi baru, PM2 restart; /ready 200, preflight lengkap PUT + Expose-Headers, login demo 200), live kini `ec39de9`.
 - OpenAPI live **133 paths / 162 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `c2fd233` — deploy backend `eb4ed47+` selesai ~10.35 WIB, GET `/api/v1/status` kini disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–26).
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `ec39de9` — deploy backend selesai ~11.33 WIB, GET `/api/v1/status` kini disembunyikan dari spec).
+- Migrasi terakhir: **018** tetap (tanpa migrasi baru di putaran 18–27).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~11.29 WIB — HEAD `ec39de9` (162 commit) — putaran 27
+
+- Backend: NOL temuan (putaran 27); harness 1371 pass / 0 fail (66 file), hijau run pertama tanpa flake.
+- Security: NOL temuan (323 tes keamanan 0 fail).
+- Frontend: 1 RENDAH (komentar usang `complaint/types.ts:115-116` — klaim "lokasi belum di skema", situs yang terlewat fixer putaran 22) — diperbaiki `ae46921` (komentar saja, perilaku filter tidak diubah; typecheck 0/0, tes 144/0).
+- Data/docs: 2 RENDAH (kronologi putaran 26 belum ada di dokumen mana pun + "Keadaan saat ini" tertinggal 2 commit/1 run) — diperbaiki `ec39de9`.
+- Dokumen (`ec39de9`): segmen putaran 26 di 5 dokumen status + "Keadaan saat ini" → 437bef8/160/CI 12x; zip di-rebuild (21 file, 564.396 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 13x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1 + 46104681027 attempt 1 + 46105440319 attempt 1 + 46106056844 attempt 1 + 46106684128 attempt 1 + 46107158958 attempt 1 + 46107728026 attempt 1).
+- 2 commit fixer putaran 27 (`ae46921` + `ec39de9`) di-push ~11.29 WIB, remote sinkron HEAD `ec39de9`.
+
+### 28 Nov 2026 ~11.37 WIB — HEAD `ec39de9` (162 commit) — putaran 28: NOL temuan di keempat sumbu
+
+- Backend: NOL temuan (putaran 28); harness 1371 pass / 0 fail (66 file), hijau run pertama tanpa flake.
+- Security: NOL temuan (323 tes keamanan 0 fail).
+- Frontend: NOL temuan (typecheck 0/0, tes 144/0, build OK).
+- Data/docs: NOL temuan — aturan konvergensi putaran 28: lag kronologi satu putaran (segmen putaran 27 belum ada + "Keadaan saat ini" tertinggal 2 commit fixer putaran 27 + 1 run CI) dicatat sebagai observasi, bukan temuan; label deployment `c2fd233` usang di beberapa tempat karena live kini `ec39de9` — diperbaiki fixer putaran 28 ini.
+- Dokumen (commit ini): segmen putaran 27 + 28 di 5 dokumen status + label deployment → `ec39de9` + "Keadaan saat ini" → ec39de9/162/CI 13x; zip di-rebuild (21 file, 567.766 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 13x (46098890596 + 46099207654 + 46099561193 + 46099912383 attempt 2 + 46101923530 attempt 1 + 46103172277 attempt 1 + 46104014032 attempt 1 + 46104681027 attempt 1 + 46105440319 attempt 1 + 46106056844 attempt 1 + 46106684128 attempt 1 + 46107158958 attempt 1 + 46107728026 attempt 1).
+- Dengan putaran 28 NOL di keempat sumbu, review rekursif Fase 2 dianggap bersih — GraphQL v2 (Fase 3) mulai otomatis per perintah Ichika 01:00–01:03, tanpa konfirmasi.
 
 ### 28 Nov 2026 ~11.21 WIB — HEAD `437bef8` (160 commit)
 
