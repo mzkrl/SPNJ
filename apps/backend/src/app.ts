@@ -30,6 +30,7 @@ import { health } from './core/health'
 import { auditLog } from './core/audit'
 import { recordAccessLog, recordAccessLogDenied, resolveRoutePattern } from './core/access-log'
 import { accessLogsModule } from './modules/access-logs'
+import { graphqlModule } from './graphql'
 import { seedAdmin } from './core/seed'
 import { auth } from './core/auth'
 import { authRoutes } from './core/auth/index'
@@ -547,5 +548,12 @@ export const app = new Elysia()
   // ke mana-mana). Hook logging onAfterResponse di atas (didaftarkan sebelum
   // semua .use()) tetap mencakup route modul ini.
   .use(accessLogsModule)
+  // GraphQL v2 (Fase 3, 28 Nov 2026): POST /api/v2/graphql — auth cookie +
+  // Bearer spnj_… yang sama seperti REST, RBAC yang sama per field, REST v1
+  // tetap hidup berdampingan. Dipasang PALING AKHIR dengan alasan yang sama
+  // seperti authRoutes / notificationsPlugin / calendarViewPlugin /
+  // accessLogsModule (tanpa route parent sesudahnya, derive `auth` plugin
+  // ini tidak bisa bocor ke mana-mana).
+  .use(graphqlModule)
 
 export type App = typeof app

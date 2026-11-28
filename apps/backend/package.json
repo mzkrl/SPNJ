@@ -6,6 +6,7 @@
     "drizzle-orm": "0.44.7",
     "elysia": "2.0.0-rc.4",
     "elysia-rate-limit": "^5.1.2",
+    "graphql": "^17.1.0",
     "pdf-lib": "1.17.1",
     "postgres": "3.4.7",
     "qrcode": "1.5.4"
