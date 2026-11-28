@@ -11,15 +11,23 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~09.47 WIB
+## Keadaan saat ini — 28 Nov 2026 ~10.00 WIB
 
-- HEAD `312f7c8`, 141 commit; CI HIJAU PENUH tiga kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`): kedua job sukses di ketiganya, harness 1371 pass / 0 fail, 66 file. (Run 46098198080 putaran 16 yang merah di job security — gitleaks shallow-checkout pada push multi-commit, bukan secret — kini tertutup oleh perbaikan fetch-depth: 0, terkonfirmasi oleh run 46098890596 yang dipicu push multi-commit.)
+- HEAD `66af17a`, 143 commit; CI HIJAU PENUH tiga kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`): kedua job sukses di ketiganya, harness 1371 pass / 0 fail, 66 file. (Run 46098198080 putaran 16 yang merah di job security — gitleaks shallow-checkout pada push multi-commit, bukan secret — kini tertutup oleh perbaikan fetch-depth: 0, terkonfirmasi oleh run 46098890596 yang dipicu push multi-commit.) Run 46099912383 (HEAD `66af17a`) hijau pada attempt 2 — attempt 1 gagal di step gitleaks (`missing gitleaks license` + rate limit API GitHub tanpa token; bukan secret; flake diperbaiki putaran 19 dengan `GITHUB_TOKEN` di step gitleaks, commit lokal ini).
 - OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47+` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
 - Migrasi terakhir: **018** tetap (putaran 17 tanpa migrasi baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~09.49 WIB — HEAD `66af17a` (143 commit)
+
+- Backend: NOL temuan (putaran 18).
+- Security: NOL temuan (291 tes keamanan 0 fail).
+- Frontend (`8cc25ef`): 4 literal route template → ROUTES + helper baru `fasilitasAjukanSlot` + 3 komentar usang; typecheck 0/0, tes 144/0, build OK; grep repo-wide 0 template-literal navigasi — kelas ini tertutup penuh.
+- Dokumen (`66af17a`): segmen putaran 17 di 5 dokumen status, panduan naik ke v1.17; deck/QA tidak disentuh (drift HEAD dinilai scanner BUKAN temuan); zip di-rebuild (21 file, 558.389 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh 3x (46098890596 + 46099207654 + 46099561193) + run 46099912383 hijau attempt 2 (attempt 1 flake gitleaks — lihat "Keadaan saat ini").
 
 ### 28 Nov 2026 ~09.40 WIB — HEAD `fd748a6` (140 commit)
 

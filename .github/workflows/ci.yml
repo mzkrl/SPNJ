@@ -247,4 +247,15 @@ jobs:
         # .gitleaks.toml di root repo (nilai dummy test yang sudah
         # dinilai false positive — lihat komentar di file itu).
         # Secret asli apa pun tetap membuat job GAGAL (exit code 2).
+        # GITHUB_TOKEN WAJIB (temuan putaran 19, 28 Nov 2026): action v2
+        # memanggil GitHub API untuk menentukan owner personal vs
+        # organisasi (lisensi hanya wajib untuk organisasi; repo ini
+        # milik akun personal `mzkrl`, jadi TIDAK butuh lisensi).
+        # Tanpa token, panggilan itu keluar tanpa autentikasi dari IP
+        # runner bersama → rate limit → action gagal "missing gitleaks
+        # license" padahal tidak ada secret (run 46099912383 attempt 1,
+        # HEAD `66af17a`; attempt 2 lolos setelah re-run). Dengan token,
+        # panggilan itu terautentikasi dan tidak kena rate limit anon.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
