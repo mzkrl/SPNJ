@@ -11,15 +11,34 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~06.35 WIB
+## Keadaan saat ini — 28 Nov 2026 ~07.05 WIB
 
-- HEAD `70ddd2f`, 107 commit; CI hijau run 46081476841.
+- HEAD `2203f68`, 112 commit; CI hijau run 46085721081.
 - OpenAPI live **131 paths / 159 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`).
-- Migrasi terakhir: **016** (tidak ada migrasi 017).
+- Migrasi terakhir: **017** (EXCLUDE tumpang tindih `jadwal_maintenance` + partial-unique satu token QR aktif per event; tanpa tabel baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu)
+
+### 28 Nov 2026 ~07.05 WIB — HEAD `2203f68` (112 commit)
+
+- Rate limit `/health/ready` 60/menit/IP; throttle tulis per-user 100/menit
+  (laporan, surat, beasiswa, registrasi event).
+- `POST /api/v1/api-keys` terima `expires_at` opsional (masa depan,
+  maks 1 tahun; null = tak kedaluwarsa).
+- E04: cek bentrok ruangan dalam transaksi + exclude event sendiri;
+  B09: pembatalan bebaskan `room_reservations`; B11: re-check dalam tx +
+  EXCLUDE maintenance (migrasi 017), tolak tanggal lampau; B05: re-check
+  status fasilitas dalam tx.
+- 40P01/55P03 tanpa konflik nyata → 503; `55P03` → 503 di `mapPgError`;
+  idempotency tak reset timeout.
+- Partial-unique satu token QR aktif per event (rotate grace dicabut —
+  tak kompatibel).
+- Frontend: S1 tautan sertifikat → `/verify?kode=`; S2 `/event/:id/panitia`;
+  R1 kode laporan tanpa prefiks `req_`; R2–R9 teks Indonesia.
+- OpenAPI tetap 131 paths / 159 operasi; migrasi 017 (lihat tabel
+  migrasi di bawah).
 
 ### 28 Nov 2026 ~06.35 WIB — HEAD `70ddd2f` (107 commit)
 
@@ -77,7 +96,7 @@
 - API lengkap SuperPNJ: **112 paths** live; **135 operasi**
   (terverifikasi live 28 Nov 2026 01.16 WIB).
 
-## Migrasi 009–016 (terverifikasi dari `sprint0/db/migrations/*.sql`)
+## Migrasi 009–017 (terverifikasi dari `sprint0/db/migrations/*.sql`)
 
 | Migrasi | Isi (terverifikasi dari file) |
 |---|---|
@@ -89,6 +108,7 @@
 | 014-audit-log-nullable-actor | `audit_log.aktor_id`/`entitas_id` nullable + FK dilepas (D5); tanpa tabel baru |
 | 015-audit-log-no-truncate | Trigger `audit_no_truncate` (`forbid_audit_mutation`) — blokir TRUNCATE `audit_log`; tanpa tabel baru |
 | 016-audit-log-no-truncate-owner | `forbid_audit_mutation` tanpa pengecualian owner TRUNCATE audit; tanpa tabel baru |
+| 017-maintenance-exclude-qr-aktif | EXCLUDE tumpang tindih `jadwal_maintenance` + partial-unique satu token QR aktif per event; tanpa tabel baru |
 
 ## Catatan
 
