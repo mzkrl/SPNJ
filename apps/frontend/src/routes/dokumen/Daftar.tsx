@@ -135,7 +135,7 @@ export default function DaftarDokumen() {
             <option value="">Semua unit</option>
             {UNIT_OPTIONS.map((u) => (
               <option key={u} value={u}>
-                {u}
+                {UNIT_LABEL[u] ?? u}
               </option>
             ))}
           </select>

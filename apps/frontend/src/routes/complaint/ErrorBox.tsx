@@ -1,6 +1,6 @@
 // SuperPNJ — routes/complaint/ErrorBox.tsx — kotak error API.
-// Pola api/client.ts + OpenAPI §1.4: SETIAP error menampilkan error_code +
-// request_id sebagai "Kode laporan" (tanpa prefiks req_) agar perburuan error ≤5 menit (observabilitas).
+// Pola api/client.ts + OpenAPI §1.4: SETIAP error menampilkan "Kode laporan"
+// (request_id tanpa prefiks req_, tanpa error_code mentah) agar perburuan error ≤5 menit (observabilitas).
 // (components/ui/ saat ini HANYA berisi button.tsx — belum ada Alert,
 //  jadi kotak dibuat di sini dari HTML/Tailwind polos; lihat README.md.)
 import { ApiError } from '@/api/client'

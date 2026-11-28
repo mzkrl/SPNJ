@@ -1,6 +1,7 @@
 // SuperPNJ — api/types.ts — tipe respons API (kontrak OpenAPI §1.4).
 // Bentuk sukses: { data: ... } atau { data: [...], meta: { page, per_page, total, total_pages } }.
-// Bentuk error: { error: { code, message, details?, alternatives? } } + request_id.
+// Bentuk error (wire): { error: { code, message, details?, alternatives? } } + request_id.
+// Yang ditampilkan ke user adalah "Kode laporan", bukan error_code mentah.
 // TODO(Sprint 1): bila backend sudah mengekspor /openapi/json, generate tipe
 //   lengkap dari sana dan ganti tipe manual di bawah ini:
 //     bunx openapi-typescript <openapi.json> -o src/api/openapi-types.ts

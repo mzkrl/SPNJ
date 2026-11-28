@@ -9,7 +9,7 @@
 // - Cookie session __Host-sid: credentials: 'include' SELALU (SameSite=Lax,
 //   same-site app./api.). JANGAN PERNAH simpan token di localStorage.
 // - Error: SATU bentuk { error: { code, message, details?, alternatives? } }
-//   (OpenAPI §1.4). request_id tampil di halaman error sebagai "Kode: req_…".
+//   (OpenAPI §1.4). request_id tampil di halaman error sebagai "Kode laporan" (tanpa prefiks req_, tanpa error_code mentah).
 // - Setiap request mengirim X-Request-Id (korelasi log, observabilitas §2k);
 //   server mengembalikan request_id-nya di header x-request-id + body
 //   (top-level, saudara `error` — observabilitas §2.3.2).
@@ -20,6 +20,16 @@ import type { DataEnvelope, ListEnvelope } from './types'
 
 export const API_URL =
   (import.meta.env.VITE_API_URL as string | undefined) || 'https://api.<domain-demo>'
+
+// Fail-fast (putaran 14): build production TANPA VITE_API_URL — atau masih
+// placeholder https://api.<domain-demo> — harus gagal keras saat boot, bukan
+// diam-diam mengarah ke domain mati sehingga SEMUA fitur menampilkan pesan
+// jaringan. Dev/test sengaja TIDAK throw (vitest mengimpor modul ini tanpa env).
+if (import.meta.env.PROD && (!import.meta.env.VITE_API_URL || API_URL.includes('<domain-demo>'))) {
+  throw new Error(
+    '[SuperPNJ] VITE_API_URL belum diisi atau masih placeholder — isi env build dengan URL API asli (mis. https://api.ajsb.tech).',
+  )
+}
 
 if (!import.meta.env.VITE_API_URL && import.meta.env.DEV) {
   console.warn(

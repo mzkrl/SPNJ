@@ -1,7 +1,7 @@
 // Modul B — komponen bersama layar Fasilitas.
 // components/ui/ baru berisi Button; Card/Badge/Input/Dialog belum ada
 // (lihat README.md) — jadi komponen di sini Tailwind polos + Button shadcn.
-// Semua tampilan error WAJIB menampilkan error_code + request_id (panduan §4.2).
+// Semua tampilan error WAJIB menampilkan "Kode laporan" (request_id tanpa prefiks req_, tanpa error_code mentah; panduan §4.2).
 
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -23,7 +23,7 @@ export function toApiError(e: unknown): FacilityApiError {
   return new FacilityApiError(0, 'INTERNAL_ERROR', 'req_unknown', 'Terjadi kesalahan')
 }
 
-/** Kotak error standar: pesan server + error_code + request_id ("Kode laporan", tanpa prefiks req_). */
+/** Kotak error standar: pesan server + "Kode laporan" (request_id tanpa prefiks req_, tanpa error_code mentah). */
 export function ErrorAlert({ error, onRetry }: { error: FacilityApiError; onRetry?: () => void }) {
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-slate-800">

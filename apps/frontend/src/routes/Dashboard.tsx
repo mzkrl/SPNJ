@@ -473,7 +473,13 @@ export default function Dashboard() {
   const kuliah = dashboard?.kuliah_hari_ini ?? []
   const tugas = (dashboard?.tugas_mendesak ?? []).filter((t) => t.status_saya !== 'selesai')
   const pengumuman = urutPengumuman(dashboard?.pengumuman_terbaru ?? [])
-  const pengajuan = dashboard?.pengajuan_saya ?? []
+  // Query pengajuan_saya backend saat ini hanya mengembalikan baris peminjaman
+  // TANPA kolom jenis/label — default-kan jenis agar kartu tidak menampilkan
+  // "Jenis tidak diketahui".
+  const pengajuan = (dashboard?.pengajuan_saya ?? []).map((p) => ({
+    ...p,
+    jenis: p.jenis ?? 'peminjaman',
+  }))
   const event = (dashboard?.event_minggu_ini ?? []).slice(0, 3)
 
   const nama = me?.nama?.trim() ? me.nama.trim() : null
@@ -614,10 +620,10 @@ export default function Dashboard() {
             )}
           </Kartu>
 
-          {/* 4. Status Pengajuan Saya — peminjaman + laporan + registrasi event (§3.1). */}
+          {/* 4. Status Pengajuan Saya — saat ini hanya peminjaman (query pengajuan_saya belum mengembalikan jenis/label). */}
           <Kartu judul="Status Pengajuan Saya" tautan={{ href: '/pengaduan', label: 'Lihat Semua Pengajuan' }}>
             {pengajuan.length === 0 ? (
-              <Kosong teks="Belum ada pengajuan. Peminjaman, laporan, dan pendaftaran eventmu akan tampil di sini." />
+              <Kosong teks="Belum ada pengajuan. Peminjaman fasilitasmu akan tampil di sini." />
             ) : (
               <ul className="space-y-3">
                 {pengajuan.map((p) => (

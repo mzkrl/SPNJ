@@ -1,7 +1,7 @@
 // SuperPNJ — routes/event/VerifyCertificate.tsx — UC-06 verifikasi sertifikat
 // PUBLIK (tanpa login). Hanya menampilkan nama peserta + nama event + status
 // valid — TANPA NIM, TANPA email (§2i butir 4). Rate limit 60/menit/IP ditegakkan
-// server (B-14); 429 ditampilkan apa adanya dengan error_code + request_id.
+// server (B-14); 429 ditampilkan lewat ApiErrorBox (pesan + "Kode laporan", tanpa error_code mentah).
 // 404 yang SAMA untuk kode tidak ada / sudah dicabut: pesan generik
 // "tidak ditemukan atau tidak valid" — layar ini TIDAK membedakan keduanya.
 

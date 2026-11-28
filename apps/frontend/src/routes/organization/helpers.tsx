@@ -198,7 +198,7 @@ export function ProgressBar({ persen, selesai, total }: { persen: number; selesa
   )
 }
 
-/** Kotak error — SELALU menampilkan error_code + request_id (panduan §4.2). */
+/** Kotak error — SELALU menampilkan "Kode laporan" (request_id tanpa prefiks req_, tanpa error_code mentah; panduan §4.2). */
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const apiError = error instanceof ApiError ? error : null
   const requestId = apiError?.requestId ?? 'req_unknown'

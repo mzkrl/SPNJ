@@ -24,7 +24,7 @@ if (!API_URL) {
   console.warn('[SuperPNJ] VITE_API_URL belum diisi — isi di .env / Pages env vars')
 }
 
-/** Error API Modul B — selalu membawa error_code + request_id untuk ditampilkan. */
+/** Error API Modul B — selalu membawa kode error + request_id; yang ditampilkan ke user adalah "Kode laporan" (tanpa prefiks req_, tanpa error_code mentah). */
 export class FacilityApiError extends Error {
   constructor(
     public readonly status: number,

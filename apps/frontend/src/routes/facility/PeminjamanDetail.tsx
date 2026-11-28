@@ -7,7 +7,7 @@
 // sementara OpenAPI §2 menulis peran B08/B09 = Pengelola Fasilitas (dan B-07
 // mencatat pengelola boleh mencatat pengembalian atas nama peminjam). Layar ini
 // menampilkan tombol ke peminjam maupun pengelola; server yang memutuskan
-// (403 ditampilkan dengan error_code + request_id).
+// (403 ditampilkan dengan "Kode laporan" — tanpa error_code mentah).
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
