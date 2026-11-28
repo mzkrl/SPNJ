@@ -4,9 +4,9 @@
 //   <Routes> … {repositoryRoutes} … </Routes>
 //
 // CATATAN: path ditulis LITERAL di sini (bukan ROUTES.* dari lib/routes.ts)
-// karena kunci ROUTES.repository belum ada — koordinator menambahkannya
-// saat wiring (lib/routes.ts + App.tsx + AppShell.tsx) dan boleh memindahkan
-// path-path ini ke ROUTES saat itu.
+// sesuai desain modul — registrasi Route per modul memakai literal.
+// Kunci ROUTES.repository / repositoryUnggah / repositoryDetail SUDAH ADA
+// (lib/routes.ts) dan dipakai navigasi (App.tsx + AppShell.tsx).
 
 import { lazy, Suspense } from 'react'
 import { Route } from 'react-router-dom'

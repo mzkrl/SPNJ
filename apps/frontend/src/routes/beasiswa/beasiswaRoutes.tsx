@@ -3,11 +3,9 @@
 //   import { beasiswaRoutes } from '@/routes/beasiswa/beasiswaRoutes'
 //   <Routes> … {beasiswaRoutes} … </Routes>
 //
-// CATATAN: path ditulis literal di sini (bukan ROUTES.*) karena entri
-// ROUTES.beasiswa / beasiswaDetail / beasiswaPengajuanSaya /
-// beasiswaPengajuan belum ada di apps/frontend/src/lib/routes.ts —
-// pemilik wiring menambahkannya (lihat laporan wiring), lalu file ini
-// boleh dialihkan ke ROUTES.* supaya konsisten dengan modul lain.
+// CATATAN: entri ROUTES.beasiswa / beasiswaDetail / beasiswaPengajuanSaya /
+// beasiswaPengajuan SUDAH ADA di apps/frontend/src/lib/routes.ts dan
+// dipakai file ini lewat BEASISWA_PATHS di bawah.
 
 import { lazy, Suspense } from 'react'
 import { Route } from 'react-router-dom'
