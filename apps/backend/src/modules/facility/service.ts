@@ -137,9 +137,18 @@ function iso(v: unknown): string | null {
   return String(v)
 }
 
-/** Kata kunci kondisi kembali yang berarti fasilitas rusak (panduan §3.2 kep. 3). */
-function isRusak(kondisi: string): boolean {
-  return /rusak|pecah|hilang|cacat/i.test(kondisi)
+/** Kata kunci kondisi kembali yang berarti fasilitas rusak (panduan §3.2 kep. 3).
+ * Dicocokkan sebagai KATA UTUH (`\b…\b`), BUKAN substring: substring
+ * menandai "Baik, tidak ada kerusakan." sebagai rusak ("kerusakan"
+ * mengandung "rusak") dan mengunci fasilitas ke maintenance secara keliru
+ * (temuan fixer wave 1, walkthrough 28 Nov 2026). Sengaja TIDAK memakai
+ * kata "kerusakan": kata benda itu muncul di frasa negasi "tidak ada
+ * kerusakan" — kondisi rusak harus dinyatakan eksplisit ("rusak", "pecah",
+ * "hilang", "cacat"). Keterbatasan yang disadari: "tidak rusak" masih
+ * terdeteksi rusak (negasi kata kerja tidak dipahami) — kondisi kembali
+ * adalah teks bebas, bukan enum. */
+export function isRusak(kondisi: string): boolean {
+  return /\b(rusak|pecah|hilang|cacat)\b/i.test(kondisi)
 }
 
 // ---------------------------------------------------------------------------

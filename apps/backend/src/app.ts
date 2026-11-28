@@ -458,6 +458,33 @@ export const app = new Elysia()
   .use(
     openapi({
       path: '/openapi',
+      // Scalar (temuan walkthrough 28 Nov 2026 #19 — panel Authentication
+      // menampilkan nilai cookie sesi plain text): server TIDAK PERNAH
+      // menyuntikkan nilai kredensial — halaman /openapi hanya berisi
+      // url/version/cdn/_integration, securitySchemes di spec tanpa
+      // example/default, dan cookie __Host-sid HttpOnly sehingga JS tidak
+      // bisa membacanya. Nilai yang tampil berasal dari Scalar sendiri:
+      // kredensial yang pernah diketik di panel Try-it/Auth disimpan
+      // Scalar ke localStorage browser pengunjung (kunci
+      // `scalar-reference-auth`) dan dimuat lagi di kunjungan berikutnya
+      // (bundle @scalar/api-reference: persistAuth default TRUE bila tidak
+      // diset — `persistAuth ?? true` — dan load dijaga `if (persistAuth)`).
+      // `persistAuth: false` mematikan simpan + muat itu: panel auth selalu
+      // kosong saat halaman dibuka; Try-it yang sah tetap jalan (cookie sesi
+      // + Bearer tetap dikirim per-request, auth tidak dilemahkan).
+      // `version` di-pin (bukan `latest`) supaya CDN jsDelivr menyajikan
+      // bundle yang sama dengan cache immutable — tanpa redirect `latest`
+      // dan tanpa variansi versi antar-muat (blank putih sebelum render
+      // didominasi unduh + parse bundle JS ±4,6 MB dari CDN; pin ini
+      // mengurangi, bukan menghilangkan, blank itu — tidak ada opsi
+      // konfigurasi plugin untuk loading state / self-host bundle).
+      // `embedSpec: true` menyematkan spec JSON di HTML /openapi sehingga
+      // Scalar tidak perlu satu fetch /openapi/json lagi sebelum render.
+      scalar: {
+        persistAuth: false,
+        version: '1.85.0',
+      },
+      embedSpec: true,
       documentation: {
         info: {
           title: 'SuperPNJ API',
