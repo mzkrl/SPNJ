@@ -18,12 +18,21 @@ import { handleGraphQL } from './handler'
 
 export const graphqlModule = new Elysia({ name: 'graphql' })
   .use(auth)
-  .post('/api/v2/graphql', async ({ body, user, activeRole, request, set }) => {
-    const requestId = getRequestId(request) ?? 'req_unknown'
-    const { status, json } = await handleGraphQL({
-      body,
-      ctx: { user, activeRole, requestId, idempotencyKey: request.headers.get('idempotency-key') },
-    })
-    set.status = status
-    return json
-  })
+  .post(
+    '/api/v2/graphql',
+    // Disembunyikan dari OpenAPI: spec /openapi/json adalah kontrak REST v1
+    // (133 path / 162 operasi — diverifikasi putaran 28); GraphQL v2 punya
+    // dokumentasi sendiri (API.md §13) + introspeksi. Tanpa ini, plugin
+    // OpenAPI ikut mendokumentasikan route ini dan spec jadi 134/163.
+    // (Bentuk .post(path, opsi, handler) — sama seperti seed.ts:90.)
+    { detail: { hide: true } },
+    async ({ body, user, activeRole, request, set }) => {
+      const requestId = getRequestId(request) ?? 'req_unknown'
+      const { status, json } = await handleGraphQL({
+        body,
+        ctx: { user, activeRole, requestId, idempotencyKey: request.headers.get('idempotency-key') },
+      })
+      set.status = status
+      return json
+    },
+  )
