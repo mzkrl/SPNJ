@@ -11,15 +11,27 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~07.30 WIB
+## Keadaan saat ini — 28 Nov 2026 ~08.05 WIB
 
-- HEAD `df8d4e8`, 115 commit; CI hijau run 46087988021.
-- OpenAPI live **131 paths / 159 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`).
-- Migrasi terakhir: **017** (EXCLUDE tumpang tindih `jadwal_maintenance` + partial-unique satu token QR aktif per event; tanpa tabel baru).
+- HEAD `e8f7518`, 118 commit; CI GAGAL run 46090872299 (1333 pass / 1 fail — race POST qr-token paralel, tes putaran 10 vs semantik 200/201 baru putaran 12; perbaikan kode/tes di luar putaran dokumen ini).
+- OpenAPI live **131 paths / 160 operasi, 0 operasi tanpa summary**
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`). Endpoint baru putaran 12 — PATCH fasilitas status, POST qr-token rotate/revoke — sudah di kode, belum ter-deploy ke api.ajsb.tech; setelah deploy menjadi 131 paths / 163 operasi.
+- Migrasi terakhir: **018** (kolom `token_hash` + `kode_verifikasi_hash` (SHA-256) + backfill dari plaintext; kolom plaintext dipertahankan display-only + fallback bila hash NULL; tanpa tabel baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~08.05 WIB — HEAD `e8f7518` (118 commit)
+
+- Throttle tulis diperluas ke **57 handler** (47 scope baru); replay idempotency dicek SEBELUM throttle (B05/C102/E06).
+- Hash token QR + kode sertifikat: migrasi 018 tambah kolom `token_hash` + `kode_verifikasi_hash` (SHA-256) + backfill; verifikasi memakai hash, kolom plaintext dipertahankan display-only + fallback bila hash NULL.
+- `foto_url` lampiran laporan wajib prefix `laporan/` + cek keberadaan objek di MinIO.
+- CSV anti-formula OWASP (`=`, `+`, `-`, `@`, `|`, `%`, `\r`/tab); semua kolom lewat `esc()`.
+- B11/B07: `FOR UPDATE` fasilitas sebelum re-check konflik; `checkRoomConflict`/`updateEvent` ikut cek maintenance.
+- PATCH `/api/v1/fasilitas/:id/status` (maintenance → tersedia, + audit); POST qr-token 200 bila token aktif ada, 201 bila baru; POST qr-token rotate/revoke baru (belum live — setelah deploy OpenAPI menjadi 131 paths / 163 operasi).
+- Frontend: `/calendar` (dead link `/kalender` diperbaiki), judul halaman Nilai dinamis per route, label "Catatan Admin Jurusan", "Nilai, Presensi & Wisuda".
+- OpenAPI live tetap 131 paths / 160 operasi; migrasi 018 (lihat tabel migrasi di bawah).
+- CI GAGAL run 46090872299: 1333 pass / 1 fail — race POST qr-token paralel (`round10-fixes.test.ts:257`, tes putaran 10 menegaskan semua 201, semantik baru putaran 12: 200 bila token aktif sudah ada). Bukan flaky: log CI menunjukkan 3x 201 + 2x 200. Perbaikan tes/kode di luar putaran dokumen ini.
 
 ### 28 Nov 2026 ~07.30 WIB — HEAD `df8d4e8` (115 commit)
 
@@ -114,7 +126,7 @@
 - API lengkap SuperPNJ: **112 paths** live; **135 operasi**
   (terverifikasi live 28 Nov 2026 01.16 WIB).
 
-## Migrasi 009–017 (terverifikasi dari `sprint0/db/migrations/*.sql`)
+## Migrasi 009–018 (terverifikasi dari `sprint0/db/migrations/*.sql`)
 
 | Migrasi | Isi (terverifikasi dari file) |
 |---|---|
@@ -127,6 +139,7 @@
 | 015-audit-log-no-truncate | Trigger `audit_no_truncate` (`forbid_audit_mutation`) — blokir TRUNCATE `audit_log`; tanpa tabel baru |
 | 016-audit-log-no-truncate-owner | `forbid_audit_mutation` tanpa pengecualian owner TRUNCATE audit; tanpa tabel baru |
 | 017-maintenance-exclude-qr-aktif | EXCLUDE tumpang tindih `jadwal_maintenance` + partial-unique satu token QR aktif per event; tanpa tabel baru |
+| 018-qr-token-sertifikat-hash | Kolom `token_hash` + `kode_verifikasi_hash` (SHA-256) + backfill dari plaintext; verifikasi via hash, plaintext display-only + fallback bila hash NULL; tanpa tabel baru |
 
 ## Catatan
 
