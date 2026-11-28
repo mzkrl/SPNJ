@@ -1,7 +1,7 @@
 # Bank Q&A Final — SuperPNJ, Final CSFEST 2026
 
 > **Aturan menjawab (rumusan §16):** jawab singkat dulu (1–2 kalimat), baru tambah detail bila juri meminta. Jangan mengarang angka. Kalau tidak tahu, katakan "itu di luar scope prototype ini, dan ini yang kami rencanakan" — lebih baik daripada berbohong. Jangan defensif saat pertanyaan jebakan.
-> Sumber: rumusan §16 (18 pertanyaan) — 12 di bawah ini adalah yang paling mungkin muncul di final, diperbarui dengan fakta Sprint 0/1 (1368 tes — 1368 pass / 0 fail, 66 file — Elysia 2 RC, repo private, tim 3 orang, 12 modul, OpenAPI live 134 paths / 163 operasi; per 28 Nov 2026 ~09.20 WIB, HEAD `97ff10e`, CI run 46096875861).
+> Sumber: rumusan §16 (18 pertanyaan) — 12 di bawah ini adalah yang paling mungkin muncul di final, diperbarui dengan fakta Sprint 0/1 (1371 tes — 1371 pass / 0 fail, 66 file — Elysia 2 RC, repo private, tim 3 orang, 12 modul, OpenAPI live 134 paths / 163 operasi; per 28 Nov 2026 ~09.40 WIB, HEAD `cbdd7fc`, CI run 46098890596).
 
 ## 1. Kenapa tidak fokus satu track saja? Bukankah 12 modul sekaligus terlalu luas?
 
@@ -37,7 +37,7 @@ Karena kami tidak punya akses resmi ke sistem produksi, dan tidak seharusnya pun
 
 ## 9. Tim kalian cuma 3 orang — bagaimana bisa membangun 12 modul dalam 2 hari?
 
-Karena kami tidak membangun 12 aplikasi — kami membangun 1 core (auth, dashboard, kalender terpadu, design system) dan 12 modul di atas data yang sama, dalam 1 repo dengan 130 commit yang kecil dan berpesan jelas (per 28 Nov 2026 ~09.20 WIB, HEAD `97ff10e`). Bukti kerjanya bisa diperiksa: 1368 tes (1368 pass / 0 fail, 66 file; CI run 46096875861, HEAD `97ff10e`), 60 entri Neon (56 tabel + 4 view), OpenAPI live 134 paths / 163 operasi, dan gate typecheck, build, spike test, endpoint test hijau; CI hijau — 1 fail race POST qr-token putaran 12 sudah diperbaiki di putaran 13 (lihat CHANGELOG-API.md). Kecepatan itu datang dari satu core yang dipakai ulang, bukan dari memotong kualitas.
+Karena kami tidak membangun 12 aplikasi — kami membangun 1 core (auth, dashboard, kalender terpadu, design system) dan 12 modul di atas data yang sama, dalam 1 repo dengan 139 commit yang kecil dan berpesan jelas (per 28 Nov 2026 ~09.40 WIB, HEAD `cbdd7fc`). Bukti kerjanya bisa diperiksa: 1371 tes (1371 pass / 0 fail, 66 file; CI run 46098890596, HEAD `cbdd7fc`), 60 entri Neon (56 tabel + 4 view), OpenAPI live 134 paths / 163 operasi, dan gate typecheck, build, spike test, endpoint test hijau; CI hijau — 1 fail race POST qr-token putaran 12 sudah diperbaiki di putaran 13 (lihat CHANGELOG-API.md). Kecepatan itu datang dari satu core yang dipakai ulang, bukan dari memotong kualitas.
 
 ## 10. Apa rencana setelah hackathon — dan bagaimana kalau UPATIK/pimpinan menolak?
 
@@ -57,5 +57,5 @@ Semuanya **data demo fiktif** (seed), bukan data mahasiswa asli — tidak ada NI
 
 - **"Fitur X belum jalan, ya?"** → "Betul, [fitur X] ada di P2 dan kami potong demi menjaga alur demo tetap utuh. Daftar potongnya ada di README — kami memilih menyelesaikan alur utama daripada setengah menyelesaikan semuanya."
 - **"Apa bukti masalah ini benar ada?"** → "Riset publik: 20+ layanan aktif terverifikasi dan 63 host di bawah pnj.ac.id terdaftar, dari 74 layanan yang kami inventarisasi — plus Peta Jalan Reformasi Birokrasi PNJ 2017 yang sudah merencanakan layanan terpadu dan belum terwujud sampai 2026. Dan kami mahasiswa TIK PNJ sendiri yang mengalami alur itu setiap hari."
-- **"Kenapa repo-nya private?"** → "Selama pembangunan kami kunci dulu; Juknis meminta repo publik atau akses untuk panitia/juri — akses itu kami berikan saat submit. Isi repo bisa diperiksa: 130 commit (per 28 Nov 2026 ~09.20 WIB, HEAD `97ff10e`), README lengkap, dan tidak ada data mahasiswa asli di dalamnya."
+- **"Kenapa repo-nya private?"** → "Selama pembangunan kami kunci dulu; Juknis meminta repo publik atau akses untuk panitia/juri — akses itu kami berikan saat submit. Isi repo bisa diperiksa: 139 commit (per 28 Nov 2026 ~09.40 WIB, HEAD `cbdd7fc`), README lengkap, dan tidak ada data mahasiswa asli di dalamnya."
 - **"Apa yang paling sulit / apa yang kalian pelajari?"** → Jawab dengan satu kesulitan nyata dari sprint (mis. macro `role` ganda di Elysia 2 rc.4 yang meruntuhkan semua test backend, atau rotasi sesi yang mencabut cookie fixture saat 75 test complaint dibuka) + apa yang diubah karena itu. Kejujuran di sini justru menaikkan nilai.
