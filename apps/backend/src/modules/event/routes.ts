@@ -267,7 +267,12 @@ function toSnakeEventDetail(e: EventDetailOut) {
 function toSnakeRegistrasi(r: RegistrasiOut) {
   return {
     id: r.id, event_id: r.eventId, mahasiswa_id: r.mahasiswaId,
-    nama_peserta: r.namaPeserta, status: r.status,
+    // `nama_mahasiswa` = alias `nama_peserta` (walkthrough 28 Nov D11):
+    // dashboard panitia (OrganizerDashboard + tipe RegistrasiEvent
+    // frontend) membaca `nama_mahasiswa` — tanpa alias ini nama selalu
+    // tampil "Nama tidak tersedia" walau join service mengembalikannya.
+    // Aditif: `nama_peserta` tetap ada, kontrak lama tidak berubah.
+    nama_peserta: r.namaPeserta, nama_mahasiswa: r.namaPeserta, status: r.status,
     registered_at: r.registeredAt, posisi_antrean: r.posisiAntrean,
   }
 }
@@ -298,6 +303,8 @@ function toSnakeRekap(r: EventRecap) {
     batal: r.batal, sisa_kuota: r.sisaKuota, sertifikat_terbit: r.sertifikatTerbit,
     pendaftar: r.pendaftar.map((x) => ({
       registrasi_id: x.registrasiId, nama_peserta: x.namaPeserta,
+      // Alias `nama_mahasiswa` — sama seperti toSnakeRegistrasi (D11).
+      nama_mahasiswa: x.namaPeserta,
       status: x.status, registered_at: x.registeredAt,
     })),
     sertifikat: r.sertifikat.map((x) => ({
@@ -396,10 +403,14 @@ const EventCreateBody = t.Object({
 })
 
 /**
- * E04 — ubah event (sebelum berlangsung). `status` HANYA untuk membatalkan
- * (draft/publikasi -> dibatalkan) atau menarik kembali (publikasi -> draft);
- * transisi lain ditolak service dengan 422 INVALID_TRANSITION. Publikasi
- * memakai E05, bukan PATCH ini.
+ * E04 — ubah event (sebelum berlangsung). `status` untuk membatalkan
+ * (draft/publikasi -> dibatalkan), menarik kembali (publikasi -> draft),
+ * MEMULAI acara (publikasi -> berlangsung — tombol "Mulai acara" dashboard
+ * panitia, walkthrough 28 Nov D1: skema lama hanya draft|dibatalkan
+ * sehingga Elysia menolak 'berlangsung'/'selesai' dengan
+ * "must be equal to constant"), atau menutup acara (berlangsung ->
+ * selesai — tombol "Selesaikan acara"). Transisi lain ditolak service
+ * dengan 409 CONFLICT_DETECTED. Publikasi memakai E05, bukan PATCH ini.
  */
 const EventUpdateBody = t.Object({
   judul: t.Optional(t.String({ minLength: 1, maxLength: 300 })),
@@ -411,7 +422,7 @@ const EventUpdateBody = t.Object({
   jam_mulai: t.Optional(TimeStr),
   jam_selesai: t.Optional(TimeStr),
   kuota: t.Optional(t.Integer({ minimum: 1, maximum: 10000 })),
-  status: t.Optional(t.Union([t.Literal('draft'), t.Literal('dibatalkan')])),
+  status: t.Optional(t.Union([t.Literal('draft'), t.Literal('berlangsung'), t.Literal('selesai'), t.Literal('dibatalkan')])),
 })
 
 /**
@@ -429,6 +440,37 @@ const PresensiBody = t.Object({
   token_qr: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
   kode_manual: t.Optional(t.String({ minLength: 1, maxLength: 6 })),
   registrasi_id: t.Optional(Uuid),
+})
+
+/**
+ * Skema respons E08/E14 + alias `nama_mahasiswa` (walkthrough 28 Nov D11).
+ * Elysia men-strip field respons yang tidak dideklarasikan di skema
+ * (probe 28 Nov dengan Elysia proyek: field ekstra hilang dari body) —
+ * jadi alias dari toSnake* di atas TIDAK AKAN sampai ke klien bila skema
+ * tetap `Registrasi` / `EventRekap` dari lib/response-schemas. Skema
+ * bersama itu di luar modul ini, jadi perluasan didefinisikan lokal di
+ * sini: spread properti skema impor + satu field aditif. `nama_peserta`
+ * tetap ada; bila koordinator memindahkan alias ke skema bersama, hapus
+ * perluasan lokal ini dan pakai skema impor lagi.
+ */
+const NamaNullable = t.Union([t.String(), t.Null()])
+
+const RegistrasiApi = t.Object({
+  ...Registrasi.properties,
+  nama_mahasiswa: NamaNullable,
+})
+
+const RekapPendaftarApi = t.Object({
+  registrasi_id: t.String(),
+  nama_peserta: NamaNullable,
+  nama_mahasiswa: NamaNullable,
+  status: RegistrasiStatus,
+  registered_at: NamaNullable,
+})
+
+const EventRekapApi = t.Object({
+  ...EventRekap.properties,
+  pendaftar: t.Array(RekapPendaftarApi),
 })
 
 // ---------------------------------------------------------------------------
@@ -659,7 +701,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           params: IdParams,
           query: ListRegistrationsQuery,
           detail: { summary: 'Daftar pendaftar event', tags: ['Event'] },
-          response: { 200: PagedEnvelope(Registrasi) },
+          response: { 200: PagedEnvelope(RegistrasiApi) },
         },
         async ({ user, activeRole, params, query }) => {
           const all = await eventService.listRegistrations(toActor(user, activeRole), params.id)
@@ -870,7 +912,7 @@ export const eventRoutes = new Elysia({ name: 'event-routes', prefix: '/api/v1/e
           detail: { summary: 'Rekap event (+ export CSV)', tags: ['Event'] },
           // ?format=csv men-stream CSV (Response mentah, tanpa validasi);
           // skema di sini untuk JSON default.
-          response: { 200: DataEnvelope(EventRekap) },
+          response: { 200: DataEnvelope(EventRekapApi) },
         },
         async ({ user, activeRole, params, query }) => {
           const actor = toActor(user, activeRole)

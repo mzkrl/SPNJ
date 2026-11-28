@@ -109,9 +109,11 @@ export interface EventUpdateInput {
   jamSelesai?: string
   kuota?: number
   /** Transisi status yang diizinkan di sini: publikasi->draft (tarik),
-   *  draft/publikasi->dibatalkan, berlangsung->selesai.
+   *  draft/publikasi->dibatalkan, publikasi->berlangsung ("Mulai acara",
+   *  walkthrough 28 Nov D1: route menolak 'berlangsung' sebelum perbaikan
+   *  ini), berlangsung->selesai.
    *  draft->publikasi HARUS lewat publishEvent (cek bentrok + reservasi). */
-  status?: 'draft' | 'dibatalkan' | 'selesai'
+  status?: 'draft' | 'berlangsung' | 'dibatalkan' | 'selesai'
 }
 
 export interface EventOut {
@@ -945,6 +947,7 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
   const sql = getSql()
   const pendingEvents: DomainEvent[] = []
   let jadiSelesai = false
+  let jadiBerlangsung = false
   const updated = await sql.begin(async (tx) => {
     const t = asTx(tx)
     const ev = await getEventOr404(t, eventId, true)
@@ -955,7 +958,7 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
     let statusBaru = ev.status
     if (input.status !== undefined) {
       // 'publikasi' TIDAK ADA di sini: EventUpdateInput.status hanya
-      // draft|dibatalkan|selesai dan skema route hanya draft|dibatalkan —
+      // draft|berlangsung|dibatalkan|selesai (skema route sama) —
       // publikasi HARUS lewat publishEvent (cek bentrok + reservasi).
       // (Cabang `input.status === 'publikasi'` yang lama adalah kode mati
       // menurut tipe — TS2367 — dihapus rekonsiliasi 25 Nov 2026.)
@@ -1063,6 +1066,12 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
       await cancelRoomReservation(t, ev.id)
       jadiSelesai = true
     }
+    // Walkthrough 28 Nov D1 ("Mulai acara"): transisi publikasi ->
+    // berlangsung menandai event mulai; token QR dibentuk pasca-commit di
+    // bawah (best-effort, seperti sertifikat otomatis saat selesai).
+    if (statusBaru === 'berlangsung' && ev.status === 'publikasi') {
+      jadiBerlangsung = true
+    }
     return baru
   })
   emitDomainEvents(pendingEvents)
@@ -1070,6 +1079,15 @@ export async function updateEvent(actor: Actor, eventId: string, input: EventUpd
   if (jadiSelesai) {
     // Terbitkan sertifikat otomatis untuk yang hadir (best-effort; E12 bisa mengulang).
     await issueCertificatesForEvent(actor, eventId).catch(() => null)
+  }
+  if (jadiBerlangsung) {
+    // "Mulai acara" membentuk token QR (walkthrough 28 Nov D1): tanpa ini
+    // layar presensi /attend tidak punya QR untuk ditampilkan — tidak ada
+    // elemen UI yang memanggil POST qr-token. Best-effort pasca-commit
+    // (seperti sertifikat di atas): token yang sudah ada dipakai ulang
+    // (createQrToken dedup), kegagalan tidak membatalkan event yang sudah
+    // dimulai — panitia tetap bisa membuat token lewat POST qr-token.
+    await createQrToken(actor, eventId).catch(() => null)
   }
   return out
 }
@@ -1295,6 +1313,9 @@ export async function registerForEvent(
  * Bentuk RegistrasiOut dari baris registrasi — varian transaksi dari
  * getRegistrasiOut (pool) di bawah: dipakai registerForEvent untuk mengisi
  * replay idempotency DI DALAM tx yang sama dengan INSERT registrasi.
+ * LEFT JOIN (walkthrough 28 Nov D11): nama peserta TIDAK BOLEH membuat
+ * baris registrasi hilang — bila baris mahasiswa/user penghubung tidak
+ * ada, registrasi tetap kembali dengan nama null, bukan 404.
  */
 async function getRegistrasiOutTx(
   tx: Tx,
@@ -1304,8 +1325,8 @@ async function getRegistrasiOutTx(
   const rows = (await tx`
     SELECT r.id, r.event_id, r.mahasiswa_id, r.status, r.registered_at, u.nama AS nama_peserta
     FROM registrasi_event r
-    JOIN mahasiswa m ON m.id = r.mahasiswa_id
-    JOIN users u ON u.id = m.user_id
+    LEFT JOIN mahasiswa m ON m.id = r.mahasiswa_id
+    LEFT JOIN users u ON u.id = m.user_id
     WHERE r.id = ${registrasiId}`) as unknown as Array<{
     id: string
     event_id: string
@@ -1327,8 +1348,8 @@ async function getRegistrasiOut(registrasiId: string): Promise<RegistrasiOut> {
   const rows = (await sql`
     SELECT r.id, r.event_id, r.mahasiswa_id, r.status, r.registered_at, u.nama AS nama_peserta
     FROM registrasi_event r
-    JOIN mahasiswa m ON m.id = r.mahasiswa_id
-    JOIN users u ON u.id = m.user_id
+    LEFT JOIN mahasiswa m ON m.id = r.mahasiswa_id
+    LEFT JOIN users u ON u.id = m.user_id
     WHERE r.id = ${registrasiId}`) as unknown as Array<{
     id: string
     event_id: string
@@ -1432,11 +1453,14 @@ export async function listRegistrations(actor: Actor, eventId: string): Promise<
   const sql = getSql()
   const ev = await getEventOr404(sql, eventId)
   assertEventReadable(ev, actor)
+  // LEFT JOIN (walkthrough 28 Nov D11): nama peserta tidak boleh membuat
+  // baris pendaftar hilang — baris mahasiswa/user penghubung yang tidak
+  // ada menghasilkan nama null, bukan baris yang lenyap dari daftar.
   const rows = (await sql`
     SELECT r.id, r.event_id, r.mahasiswa_id, r.status, r.registered_at, u.nama AS nama_peserta
     FROM registrasi_event r
-    JOIN mahasiswa m ON m.id = r.mahasiswa_id
-    JOIN users u ON u.id = m.user_id
+    LEFT JOIN mahasiswa m ON m.id = r.mahasiswa_id
+    LEFT JOIN users u ON u.id = m.user_id
     WHERE r.event_id = ${eventId}
     ORDER BY
       CASE r.status WHEN 'hadir' THEN 0 WHEN 'terdaftar' THEN 1 WHEN 'waiting_list' THEN 2 ELSE 3 END,
@@ -1535,6 +1559,15 @@ export async function getOrCreateQrToken(actor: Actor, eventId: string): Promise
  * (UPDATE status pun mutasi — GET tidak boleh menulis apa pun). Dipakai
  * route GET /:id/qr-token. Bila event selesai/dibatalkan dan token masih
  * aktif, token tetap dikembalikan (validitas ditegakkan saat presensi).
+ *
+ * Walkthrough 28 Nov D1 / RBAC-FIX P3: token yang BARU dibuat POST HARUS
+ * bisa dibaca GET — sebelumnya fetchActiveQrToken menyaring
+ * `berlaku_sampai > now()`, sehingga token untuk event yang jendelanya
+ * sudah lewat (mis. seed Workshop 16.00–18.00 dibaca malam hari) langsung
+ * "tidak ditemukan" padahal POST baru saja 201. Status 'aktif' adalah
+ * sumber kebenaran untuk BACA; kedaluwarsa ditegakkan saat presensi
+ * (recordAttendance memeriksa jendela event + jendela token) dan ditandai
+ * malas oleh jalur tulis (expireOldTokens).
  */
 export async function getQrToken(actor: Actor, eventId: string): Promise<QrTokenOut> {
   assertActor(actor)
@@ -1546,12 +1579,21 @@ export async function getQrToken(actor: Actor, eventId: string): Promise<QrToken
   return existing
 }
 
+/**
+ * Token 'aktif' terbaru untuk satu event — TANPA filter jendela waktu
+ * (lihat getQrToken: GET harus mengembalikan token yang baru dibuat POST,
+ * dan scan-lah yang menegakkan kedaluwarsa, bukan baca). Dipakai getQrToken
+ * (GET) + jalur retry 23505 createQrTokenRow (kembalikan token pemenang).
+ * Jalur tulis (createQrToken) memanggil expireOldTokens DULU, jadi token
+ * lewat jendela sudah berstatus 'kedaluwarsa' sebelum fetch ini dipakai
+ * di sana — tidak ada token mati yang lolos sebagai "baru".
+ */
 async function fetchActiveQrToken(eventId: string): Promise<QrTokenOut | null> {
   const sql = getSql()
   const rows = (await sql`
     SELECT id, event_id, token, berlaku_dari, berlaku_sampai, status
     FROM qr_token_event
-    WHERE event_id = ${eventId} AND status = 'aktif' AND berlaku_sampai > now()
+    WHERE event_id = ${eventId} AND status = 'aktif'
     ORDER BY created_at DESC LIMIT 1`) as unknown as QrTokenRow[]
   return rows[0] ? toQrTokenOut(rows[0]) : null
 }
@@ -2044,11 +2086,13 @@ export async function getEventRecap(actor: Actor, eventId: string): Promise<Even
   const ev = await getEventOr404(sql, eventId)
   assertEventReadable(ev, actor)
   const c = await countRegistrations(sql, eventId)
+  // LEFT JOIN (walkthrough 28 Nov D11 — sama seperti listRegistrations):
+  // nama pendaftar tidak boleh menghilangkan baris rekap.
   const pendaftar = (await sql`
     SELECT r.id AS registrasi_id, u.nama AS nama_peserta, r.status, r.registered_at
     FROM registrasi_event r
-    JOIN mahasiswa m ON m.id = r.mahasiswa_id
-    JOIN users u ON u.id = m.user_id
+    LEFT JOIN mahasiswa m ON m.id = r.mahasiswa_id
+    LEFT JOIN users u ON u.id = m.user_id
     WHERE r.event_id = ${eventId}
     ORDER BY r.registered_at ASC`) as unknown as Array<{
     registrasi_id: string
