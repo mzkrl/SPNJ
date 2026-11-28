@@ -30,7 +30,9 @@ interface ApiKeyCreated extends ApiKeyMeta {
 
 function formatTanggal(iso: string | null): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleString('id-ID', {
+  const dt = new Date(iso)
+  if (isNaN(dt.getTime())) return 'Tanggal tidak valid'
+  return dt.toLocaleString('id-ID', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

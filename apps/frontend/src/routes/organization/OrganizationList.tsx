@@ -106,7 +106,7 @@ export default function OrganizationList() {
             {error instanceof ApiError && error.code === 'NOT_FOUND' ? (
               <>Belum ada organisasi yang terdaftar.</>
             ) : (
-              <>Tidak ada ormawa yang cocok dengan pencarian{jenis ? ` dan jenis ${jenis}` : ''}.</>
+              <>Tidak ada ormawa yang cocok dengan pencarian{jenis ? ` dan jenis ${ORGANISASI_JENIS_LABEL[jenis] ?? jenis}` : ''}.</>
             )}
           </EmptyState>
         ) : (
@@ -127,7 +127,7 @@ export default function OrganizationList() {
                         title={ORGANISASI_JENIS_LABEL[o.jenis]}
                         className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800"
                       >
-                        {o.jenis}
+                        {ORGANISASI_JENIS_LABEL[o.jenis] ?? o.jenis}
                       </span>
                     </div>
                     {o.jurusan ? <p className="mt-1 text-sm text-slate-600">{o.jurusan}</p> : null}

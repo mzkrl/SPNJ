@@ -148,7 +148,7 @@ export default function OrganizationDetail() {
             <div>
               <h1 className="text-2xl font-bold text-slate-900">{org.nama}</h1>
               <p className="mt-1 text-slate-600">
-                {ORGANISASI_JENIS_LABEL[org.jenis]} ({org.jenis})
+                {ORGANISASI_JENIS_LABEL[org.jenis] ?? org.jenis}
                 {org.jurusan ? ` • ${org.jurusan}` : ''}
                 {org.pembimbing_nama ? ` • Pembimbing: ${org.pembimbing_nama}` : ''}
               </p>
@@ -158,7 +158,7 @@ export default function OrganizationDetail() {
               title={ORGANISASI_JENIS_LABEL[org.jenis]}
               className="rounded-full bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800"
             >
-              {org.jenis}
+              {ORGANISASI_JENIS_LABEL[org.jenis] ?? org.jenis}
             </span>
           </div>
 

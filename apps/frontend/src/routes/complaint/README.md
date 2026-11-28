@@ -48,11 +48,7 @@ const ComplaintRoutes = lazy(() => import('@/routes/complaint/routes'))
 
 ## Asumsi & penyimpangan (butuh keputusan backend/koordinator)
 
-1. **Backend Modul C masih stub** (`apps/backend/src/modules/complaint/index.ts`
-   hanya punya `/_stub`, prefix `/api/v1/complaint` — BUKAN `/api/v1/laporan`
-   seperti OpenAPI). Frontend mengikuti OpenAPI; backend Sprint 1 harus
-   mengimplementasi C101–C105 di `/api/v1/laporan`. Sampai saat itu layar ini
-   hanya bisa diuji dengan mock/backend setelah modul jadi.
+1. **Backend Modul C LIVE** — C101–C105 sudah diimplementasikan di `/api/v1/laporan` (6 path di spec live). Layar sudah bisa diuji end-to-end.
 2. **Endpoint upload generik belum ada** di OpenAPI maupun backend — path
    `/api/v1/uploads` + bentuk jawaban adalah ASUMSI dari pola panduan §2h.
    Bila backend memakai path/bentuk lain, ubah `uploadPhoto()` di `api.ts`.
