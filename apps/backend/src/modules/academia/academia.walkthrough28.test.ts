@@ -20,9 +20,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   ADMIN_USER_ID,
   DOSEN_USER_ID,
+  KELAS_ID,
   MATKUL_ID,
   MHS2_USER_ID,
   MHS_USER_ID,
+  SUPERADMIN_USER_ID,
   bodyInit,
   cleanupSessionTokens,
   expectErrorEnvelope,
@@ -41,6 +43,11 @@ const PANITIA_USER_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' // Demo Panitia E
 const ALGORITMA_ID = 'b5010000-0000-4000-8000-000000000001'
 // Semester uji — bebas bentrok dengan academia.test.ts (2026/2027-*) + seed.
 const SEMESTER_UJI = '2027/2028-ganjil'
+// Kelas Demo Mahasiswa (Rani) di TEST-DB: scripts/test-fixtures.ts
+// MEMINDAHKANNYA TI-1A -> TI-3A (UPDATE kelas_id, hanya test-DB —
+// kontrak test akademik menyebut kelas Rani "TI-3A"). Seed demo (DB
+// superpnj / live) tetap TI-1A — jangan samakan keduanya.
+const KELAS_TI3A = 'b2b2b2b2-b2b2-42b2-82b2-b2b2b2b2b2b2'
 
 const cookies: string[] = []
 
@@ -336,5 +343,173 @@ describe('Walkthrough 28 Nov — GET /api/v1/akademia/nilai per peran', () => {
   test.skipIf(skipDb)('tanpa login -> 401', async () => {
     const { status } = await reqJson('/api/v1/akademia/nilai')
     expect(status).toBe(401)
+  })
+})
+
+describe('Putaran perbaikan 2 — lookup picker + IPK per peran', () => {
+  test.skipIf(skipDb)('GET /akademia/mahasiswa?kelas_id= (dosen) -> Demo Mahasiswa, id = users.id', async () => {
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    // Demo Mahasiswa (Rani) di TEST-DB ada di TI-3A (harness memindahkannya
+    // dari TI-1A — lihat KELAS_TI3A di atas), bukan TI-1A.
+    const { status, body } = await reqJson(
+      `/api/v1/akademia/mahasiswa?kelas_id=${KELAS_TI3A}&per_page=100`,
+      { headers: { cookie: dosen } },
+    )
+    expect(status).toBe(200)
+    const rows = listOf(body)
+    const demo = rows.find((r) => r.nim === '23010001')
+    expect(demo).toBeDefined()
+    // id HARUS users.id (2222...) — bukan mahasiswa.id (eeee...): nilai /
+    // presensi memakai users.id sebagai mahasiswa_id (A11 mengembalikan
+    // m.id, jadi tidak bisa dipakai ulang sebagai picker).
+    expect(demo?.id).toBe(MHS_USER_ID)
+    expect(demo?.nama).toBe('Demo Mahasiswa')
+    expect(rows.every((r) => r.kelas_id === KELAS_TI3A)).toBe(true)
+
+    // Filter kelas jalan: di TI-1A demo TIDAK ada, tapi Fixture Mahasiswa 2 ada.
+    const ti1a = await reqJson(
+      `/api/v1/akademia/mahasiswa?kelas_id=${KELAS_ID}&per_page=100`,
+      { headers: { cookie: dosen } },
+    )
+    expect(ti1a.status).toBe(200)
+    const rows1a = listOf(ti1a.body)
+    expect(rows1a.some((r) => r.nim === '23010001')).toBe(false)
+    expect(rows1a.some((r) => r.nim === '23010099')).toBe(true)
+  })
+
+  test.skipIf(skipDb)('GET /akademia/mahasiswa sebagai mahasiswa -> 403', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const { status, body } = await reqJson('/api/v1/akademia/mahasiswa', {
+      headers: { cookie: mhs },
+    })
+    expect(status).toBe(403)
+    expectErrorEnvelope(body, 'FORBIDDEN')
+  })
+
+  test.skipIf(skipDb)('GET /akademia/dosen (mahasiswa) -> Demo Dosen, id = users.id', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const { status, body } = await reqJson('/api/v1/akademia/dosen?per_page=100', {
+      headers: { cookie: mhs },
+    })
+    expect(status).toBe(200)
+    const demo = listOf(body).find((r) => r.nidn === '0001018001')
+    expect(demo).toBeDefined()
+    expect(demo?.id).toBe(DOSEN_USER_ID)
+    expect(demo?.nama).toBe('Demo Dosen')
+  })
+
+  test.skipIf(skipDb)('GET /akademia/sesi?kelas_id= (dosen) -> sesi berlabel matkul+tanggal+jam', async () => {
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    const sql = await getSqlFn()
+    // Jadwal + sesi UJI SENDIRI (bukan seed): event.routes.test.ts
+    // menggeser jadwal seed 12121212 ke 13.00–14.40 saat jalan paralel,
+    // jadi jam/tanggal sesi seed TIDAK stabil antar run — asersi field
+    // harus memakai baris yang dibuat test ini sendiri.
+    const JADWAL_UJI = uuid()
+    const SESI_UJI = uuid()
+    const DOSEN_ROW_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff' // dosen.id seed (bukan users.id)
+    const LAB_ID = '66666666-6666-4666-8666-666666666666'
+    try {
+      await sql`INSERT INTO jadwal_kuliah (id, kelas_id, mata_kuliah_id, dosen_id, ruangan_id, hari, jam_mulai, jam_selesai, pekan, status)
+        VALUES (${JADWAL_UJI}, ${KELAS_ID}, ${MATKUL_ID}, ${DOSEN_ROW_ID}, ${LAB_ID}, 'Senin', '09:00', '10:00', 'setiap_minggu', 'aktif')`
+      await sql`INSERT INTO class_sessions (id, jadwal_kuliah_id, tanggal, jam_mulai, jam_selesai, status)
+        VALUES (${SESI_UJI}, ${JADWAL_UJI}, '2027-03-01', '09:00', '10:00', 'aktif')`
+      const { status, body } = await reqJson(
+        `/api/v1/akademia/sesi?kelas_id=${KELAS_ID}&per_page=100`,
+        { headers: { cookie: dosen } },
+      )
+      expect(status).toBe(200)
+      const rows = listOf(body)
+      expect(rows.length).toBeGreaterThanOrEqual(1)
+      expect(rows.every((r) => r.kelas_id === KELAS_ID)).toBe(true)
+      const sesi = rows.find((r) => r.id === SESI_UJI)
+      expect(sesi).toBeDefined()
+      expect(sesi?.tanggal).toBe('2027-03-01')
+      expect(sesi?.mata_kuliah_nama).toBe('Pemrograman Web')
+      expect(sesi?.jam_mulai).toBe('09:00')
+      expect(sesi?.jam_selesai).toBe('10:00')
+      expect(sesi?.kelas_nama).toBe('TI-1A')
+      expect(rows.every((r) => typeof r.id === 'string' && typeof r.tanggal === 'string')).toBe(true)
+    } finally {
+      await sql`DELETE FROM class_sessions WHERE id = ${SESI_UJI}`
+      await sql`DELETE FROM jadwal_kuliah WHERE id = ${JADWAL_UJI}`
+    }
+  })
+
+  test.skipIf(skipDb)('GET /akademia/sesi (mahasiswa) -> hanya sesi kelasnya sendiri', async () => {
+    const mhs = await cookieFor(MHS_USER_ID, 'mahasiswa')
+    const { status, body } = await reqJson('/api/v1/akademia/sesi?per_page=100', {
+      headers: { cookie: mhs },
+    })
+    expect(status).toBe(200)
+    const rows = listOf(body)
+    expect(rows.length).toBeGreaterThan(0)
+    // Kelas Demo Mahasiswa di TEST-DB adalah TI-3A (harness memindahkannya
+    // dari TI-1A — lihat KELAS_TI3A di atas): semua sesi harus TI-3A dan
+    // tidak satu pun sesi TI-1A boleh bocor. (Tanggal saja bukan penanda
+    // bocor — TI-3A juga punya pertemuan di tanggal yang sama.)
+    expect(rows.every((r) => r.kelas_id === KELAS_TI3A)).toBe(true)
+    expect(rows.some((r) => r.kelas_id === KELAS_ID)).toBe(false)
+  })
+
+  test.skipIf(skipDb)('GET /akademia/semester (dosen) -> semester seed, unik, terbaru dulu', async () => {
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    const { status, body } = await reqJson('/api/v1/akademia/semester', {
+      headers: { cookie: dosen },
+    })
+    expect(status).toBe(200)
+    const semesters = listOf(body) as unknown as string[]
+    expect(semesters).toContain('2025/2026-genap')
+    expect(new Set(semesters).size).toBe(semesters.length)
+    expect([...semesters].sort().reverse()).toEqual(semesters)
+  })
+
+  test.skipIf(skipDb)('GET /akademia/nilai (super_admin) -> meta.ipk TERHITUNG, bukan null', async () => {
+    const sa = await cookieFor(SUPERADMIN_USER_ID, 'super_admin')
+    const { status, body } = await reqJson('/api/v1/akademia/nilai?per_page=100', {
+      headers: { cookie: sa },
+    })
+    expect(status).toBe(200)
+    expect(metaOf(body).lingkup).toBe('jurusan')
+    const ipk = metaOf(body).ipk
+    expect(typeof ipk).toBe('number')
+    expect(ipk).not.toBeNull()
+    expect(Number(ipk)).toBeGreaterThanOrEqual(0)
+    expect(Number(ipk)).toBeLessThanOrEqual(4)
+    expect(Number(metaOf(body).total_sks)).toBeGreaterThanOrEqual(18) // 6 nilai seed x 3 SKS
+    const rows = listOf(body)
+    expect(rows.some((n) => n.mahasiswa_id === MHS_USER_ID)).toBe(true)
+    // Bila satu halaman memuat semua baris, IPK meta harus sama dengan
+    // hitung ulang rumus yang sama (berbobot SKS) dari baris yang kembali.
+    if (Number(metaOf(body).total) === rows.length && rows.length > 0) {
+      let sks = 0
+      let bobot = 0
+      for (const n of rows) {
+        const s = Number(n.sks)
+        sks += s
+        bobot += Number(n.nilai_angka) * s
+      }
+      expect(Math.round((bobot / sks + Number.EPSILON) * 100) / 100).toBe(Number(ipk))
+      expect(sks).toBe(Number(metaOf(body).total_sks))
+    }
+  })
+
+  test.skipIf(skipDb)('POST presensi memakai id dari lookup (sesi seed + mahasiswa uji) -> 201', async () => {
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    const sql = await getSqlFn()
+    // Sesi seed 2026-11-30 — mahasiswa uji (UJI_USER_ID) belum punya
+    // presensi di sesi ini (tidak seperti demo mahasiswa yang sudah 5/5).
+    const SESI_ID = '13131313-1313-4131-8131-131313131313'
+    try {
+      const { status, body } = await reqJson(
+        '/api/v1/akademia/presensi',
+        bodyInit('POST', { class_session_id: SESI_ID, mahasiswa_id: UJI_USER_ID, status: 'hadir' }, dosen),
+      )
+      expect(status).toBe(201)
+      expect(dataOf(body).mahasiswa_id).toBe(UJI_USER_ID)
+      expect(dataOf(body).class_session_id).toBe(SESI_ID)
+    } finally {
+      await sql`DELETE FROM presensi WHERE class_session_id = ${SESI_ID} AND mahasiswa_id = ${UJI_USER_ID}`
+    }
   })
 })

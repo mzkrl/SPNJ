@@ -56,14 +56,17 @@ import { notFound } from '../../errors'
 import { academiaService } from './service'
 import {
   DataEnvelope,
+  DosenLookup,
   Edom,
   EdomAgregat,
+  MahasiswaLookup,
   Nilai,
   NilaiPeranEnvelope,
   NilaiSaya,
   PagedEnvelope,
   Presensi,
   PresensiSaya,
+  SesiKuliah,
   Transkrip,
   Wisuda,
 } from './dto'
@@ -189,6 +192,39 @@ export interface WisudaDTO {
   updated_at: string // ISO 8601 UTC
 }
 
+/** Lookup picker (putaran perbaikan 2, item 4/9/14). `id` SELALU users.id
+ *  (bukan id tabel mahasiswa/dosen) — nilai yang dipilih picker langsung
+ *  dipakai POST nilai/presensi/EDOM tanpa resolve tambahan. */
+export interface MahasiswaLookupDTO {
+  id: string // users.id
+  nama: string
+  nim: string
+  kelas_id: string
+  kelas_nama: string | null
+  prodi: string
+}
+
+export interface DosenLookupDTO {
+  id: string // users.id
+  nama: string
+  nidn: string
+  prodi: string
+}
+
+export interface SesiLookupDTO {
+  id: string // class_sessions.id
+  tanggal: string // YYYY-MM-DD
+  jam_mulai: string | null // HH:MM
+  jam_selesai: string | null // HH:MM
+  mata_kuliah_id: string
+  mata_kuliah_kode: string | null
+  mata_kuliah_nama: string | null
+  kelas_id: string
+  kelas_nama: string | null
+  dosen_nama: string | null
+  status: string
+}
+
 /** Konteks auth minimal yang diteruskan ke service (service yang resolve scope). */
 export interface ServiceAuth {
   userId: string
@@ -221,11 +257,27 @@ export interface AcademiaService {
     auth: ServiceAuth,
     query: { mata_kuliah_id: string; semester?: string; page: number; perPage: number },
   ): Promise<{ items: NilaiDTO[]; total: number }>
-  /** Daftar nilai sesuai peran pemanggil (walkthrough 28 Nov 2026, #5). */
+  /** Daftar nilai sesuai peran pemanggil (walkthrough 28 Nov 2026, #5).
+   *  `ipk` dihitung untuk SEMUA lingkup yang punya nilai (putaran 2,
+   *  item 6) dengan rumus yang sama seperti myNilai — bukan hanya mahasiswa. */
   listNilaiPeran(
     auth: ServiceAuth,
     query: { page: number; perPage: number },
   ): Promise<{ items: NilaiDTO[]; total: number; lingkup: string; ipk: number | null; total_sks: number }>
+  /** Lookup picker (putaran perbaikan 2, item 4/9/14). */
+  listMahasiswa(
+    auth: ServiceAuth,
+    query: { kelasId?: string; page: number; perPage: number },
+  ): Promise<{ items: MahasiswaLookupDTO[]; total: number }>
+  listDosen(
+    auth: ServiceAuth,
+    query: { page: number; perPage: number },
+  ): Promise<{ items: DosenLookupDTO[]; total: number }>
+  listSesi(
+    auth: ServiceAuth,
+    query: { kelasId?: string; dari?: string; sampai?: string; page: number; perPage: number },
+  ): Promise<{ items: SesiLookupDTO[]; total: number }>
+  listSemester(auth: ServiceAuth): Promise<string[]>
   myTranskrip(auth: ServiceAuth): Promise<TranskripDTO>
   submitEdom(
     auth: ServiceAuth,
@@ -582,6 +634,97 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
         data: r.items,
         meta: { ...pageMeta(page, perPage, r.total), lingkup: r.lingkup, ipk: r.ipk, total_sks: r.total_sks },
       }
+    },
+  )
+
+  // --- Lookup picker (putaran perbaikan 2, item 4/9/14) ---
+  // GET /api/v1/akademia/mahasiswa?kelas_id= (dosen/admin) — id yang
+  // dikembalikan adalah users.id (langsung dipakai POST nilai/presensi).
+  // Guard `role:` (macro core/auth.ts) — BUKAN .guard + onBeforeHandle:
+  // beforeHandle macro ditandai __rbacGuard sehingga auditor default-deny
+  // (core/rbac.test.ts) mengenalinya; .guard tidak dikenali dan route
+  // baru akan digagalkan test itu.
+  .get(
+    '/akademia/mahasiswa',
+    {
+      role: DOSEN_ADMIN,
+      detail: { tags: ['Academia'], summary: 'Daftar mahasiswa (lookup picker nilai/presensi: id = users.id)' },
+      query: t.Object({
+        kelas_id: t.Optional(Uuid),
+        page: t.Optional(t.Integer({ minimum: 1 })),
+        per_page: t.Optional(t.Integer({ minimum: 1 })),
+      }),
+      response: { 200: PagedEnvelope(MahasiswaLookup) },
+    },
+    async ({ user, activeRole, query }) => {
+      const { page, perPage } = pagination(query)
+      const { items, total } = await academiaService.listMahasiswa(
+        { userId: user.id, activeRole },
+        { kelasId: query.kelas_id, page, perPage },
+      )
+      return { data: items, meta: pageMeta(page, perPage, total) }
+    },
+  )
+  // GET /api/v1/akademia/dosen (mahasiswa/dosen/admin) — untuk form EDOM
+  // (mahasiswa memilih dosen) + agregat EDOM (admin memilih dosen).
+  // GET /api/v1/akademia/sesi (mahasiswa/dosen/admin) — sesi bertanggal
+  // untuk picker presensi; lingkup ditegakkan di service (mahasiswa hanya
+  // kelasnya, dosen hanya yang ia ampu).
+  // GET /api/v1/akademia/semester (mahasiswa/dosen/admin) — semester yang
+  // sudah ada di data (nilai + EDOM), terbaru dulu.
+  .get(
+    '/akademia/dosen',
+    {
+      role: AKADEMIA_ROLES,
+      detail: { tags: ['Academia'], summary: 'Daftar dosen aktif (lookup picker EDOM: id = users.id)' },
+      query: t.Object({
+        page: t.Optional(t.Integer({ minimum: 1 })),
+        per_page: t.Optional(t.Integer({ minimum: 1 })),
+      }),
+      response: { 200: PagedEnvelope(DosenLookup) },
+    },
+    async ({ user, activeRole, query }) => {
+      const { page, perPage } = pagination(query)
+      const { items, total } = await academiaService.listDosen(
+        { userId: user.id, activeRole },
+        { page, perPage },
+      )
+      return { data: items, meta: pageMeta(page, perPage, total) }
+    },
+  )
+  .get(
+    '/akademia/sesi',
+    {
+      role: AKADEMIA_ROLES,
+      detail: { tags: ['Academia'], summary: 'Sesi kuliah bertanggal (lookup picker presensi)' },
+      query: t.Object({
+        kelas_id: t.Optional(Uuid),
+        dari: t.Optional(t.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' })),
+        sampai: t.Optional(t.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' })),
+        page: t.Optional(t.Integer({ minimum: 1 })),
+        per_page: t.Optional(t.Integer({ minimum: 1 })),
+      }),
+      response: { 200: PagedEnvelope(SesiKuliah) },
+    },
+    async ({ user, activeRole, query }) => {
+      const { page, perPage } = pagination(query)
+      const { items, total } = await academiaService.listSesi(
+        { userId: user.id, activeRole },
+        { kelasId: query.kelas_id, dari: query.dari, sampai: query.sampai, page, perPage },
+      )
+      return { data: items, meta: pageMeta(page, perPage, total) }
+    },
+  )
+  .get(
+    '/akademia/semester',
+    {
+      role: AKADEMIA_ROLES,
+      detail: { tags: ['Academia'], summary: 'Daftar semester dari data yang ada (lookup picker semester)' },
+      response: { 200: DataEnvelope(t.Array(t.String())) },
+    },
+    async ({ user, activeRole }) => {
+      const data = await academiaService.listSemester({ userId: user.id, activeRole })
+      return { data }
     },
   )
 

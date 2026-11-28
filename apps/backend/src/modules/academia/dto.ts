@@ -129,7 +129,9 @@ export const NilaiSaya = t.Object({
  *  `lingkup` — 'milik-sendiri' | 'kelas-diampu' | 'jurusan' |
  *  'tanpa-lingkup-nilai' — supaya frontend bisa render empty state yang
  *  jelas untuk peran tanpa lingkup nilai, bukan halaman kosong. `ipk`
- *  hanya terisi untuk mahasiswa; `total_sks` = jumlah SKS baris di lingkup. */
+ *  dihitung untuk SEMUA lingkup yang punya nilai (putaran perbaikan 2,
+ *  item 6 — sebelumnya hanya mahasiswa); `total_sks` = jumlah SKS baris
+ *  di lingkup. */
 export const NilaiPeranEnvelope = t.Object({
   data: t.Array(Nilai),
   meta: t.Object({
@@ -197,6 +199,43 @@ export const EdomAgregat = t.Object({
     skor_5: NullableNumber,
     keseluruhan: NullableNumber,
   }),
+})
+
+// ---------------------------------------------------------------------------
+// Lookup picker (putaran perbaikan 2, item 4/9/14) — id SELALU users.id.
+// ---------------------------------------------------------------------------
+
+/** Mahasiswa untuk picker nilai/presensi (id = users.id, bukan mahasiswa.id). */
+export const MahasiswaLookup = t.Object({
+  id: t.String(),
+  nama: t.String(),
+  nim: t.String(),
+  kelas_id: t.String(),
+  kelas_nama: NullableString,
+  prodi: t.String(),
+})
+
+/** Dosen untuk picker EDOM (id = users.id, bukan dosen.id). */
+export const DosenLookup = t.Object({
+  id: t.String(),
+  nama: t.String(),
+  nidn: t.String(),
+  prodi: t.String(),
+})
+
+/** Sesi kuliah bertanggal untuk picker presensi. */
+export const SesiKuliah = t.Object({
+  id: t.String(),
+  tanggal: t.String(), // YYYY-MM-DD
+  jam_mulai: NullableString, // HH:MM
+  jam_selesai: NullableString, // HH:MM
+  mata_kuliah_id: t.String(),
+  mata_kuliah_kode: NullableString,
+  mata_kuliah_nama: NullableString,
+  kelas_id: t.String(),
+  kelas_nama: NullableString,
+  dosen_nama: NullableString,
+  status: t.String(),
 })
 
 // ---------------------------------------------------------------------------

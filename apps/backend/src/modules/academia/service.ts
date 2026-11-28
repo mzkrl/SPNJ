@@ -701,6 +701,14 @@ export const academiaService: AcademiaService = {
   //   admin_jurusan / super_admin -> semua nilai (jurusan = semua, MVP)
   //   peran lain     -> 200, list kosong, lingkup 'tanpa-lingkup-nilai'
   //                     (BUKAN 403/500 — halaman boleh render empty state).
+  // IPK (putaran perbaikan 2, item 6): dihitung untuk SEMUA lingkup yang
+  // punya nilai, dengan rumus yang sama seperti G04/myNilai — berbobot
+  // SKS, SUM(nilai_angka * sks) / SUM(sks), 2 desimal. Sebelumnya IPK
+  // hanya dihitung untuk mahasiswa (non-mahasiswa selalu null) sehingga
+  // /akademia/nilai super admin menampilkan 6 nilai + 18 SKS tanpa angka
+  // IPK di mana pun. Untuk lingkup jurusan (semua nilai demo mahasiswa)
+  // hasilnya sama dengan IPK mahasiswa itu (3.63); untuk dosen, IPK
+  // agregat nilai kelas yang ia ampu.
   async listNilaiPeran(auth, query) {
     const sql = getSql()
     let rows: NilaiRow[]
@@ -731,12 +739,145 @@ export const academiaService: AcademiaService = {
       return { items: [], total: 0, lingkup: 'tanpa-lingkup-nilai', ipk: null, total_sks: 0 }
     }
     const items = rows.map(toNilaiDTO)
-    const { ipk, total_sks } = isMahasiswa(auth)
-      ? hitungIpk(items)
-      : { ipk: null, total_sks: items.reduce((s, r) => s + r.sks, 0) }
+    const { ipk, total_sks } = hitungIpk(items)
     const total = items.length
     const start = (query.page - 1) * query.perPage
     return { items: items.slice(start, start + query.perPage), total, lingkup, ipk, total_sks }
+  },
+
+  // --- Lookup picker (putaran perbaikan 2, item 4/9/14) ---
+  // Endpoint minimal mengikuti pola modul ini (PagedEnvelope, guard peran
+  // di routes). CATATAN ID: `mahasiswa.id` (tabel mahasiswa) BUKAN
+  // `users.id` — sedangkan nilai/presensi/EDOM memakai users.id sebagai
+  // mahasiswa_id. Karena itu lookup ini mengembalikan users.id sebagai
+  // `id` (bukan mahasiswa.id seperti A11 GET /kelas/:id yang mengembalikan
+  // m.id) — nilai yang dipilih picker langsung bisa dipakai POST nilai /
+  // presensi tanpa resolve tambahan. Hal yang sama untuk dosen: `id` =
+  // users.id (bukan dosen.id), sesuai yang dipakai EDOM (dosen_id).
+  async listMahasiswa(auth, query) {
+    await requireDosenAdmin(auth)
+    const sql = getSql()
+    const rows = await sql<Array<{
+      id: string
+      nama: string
+      nim: string
+      kelas_id: string
+      kelas_nama: string | null
+      prodi: string
+    }>>`
+      SELECT u.id, u.nama, m.nim, m.kelas_id, k.nama AS kelas_nama, m.prodi
+      FROM mahasiswa m
+      JOIN users u ON u.id = m.user_id
+      LEFT JOIN kelas k ON k.id = m.kelas_id
+      WHERE m.status_aktif
+        AND (${query.kelasId ?? null}::uuid IS NULL OR m.kelas_id = ${query.kelasId ?? null})
+      ORDER BY u.nama ASC
+      LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`
+    const counted = await sql<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM mahasiswa m
+      WHERE m.status_aktif
+        AND (${query.kelasId ?? null}::uuid IS NULL OR m.kelas_id = ${query.kelasId ?? null})`
+    return { items: rows, total: counted[0]?.n ?? 0 }
+  },
+
+  async listDosen(auth, query) {
+    // Semua peran Academia boleh baca (mahasiswa butuh untuk form EDOM).
+    if (!isMahasiswa(auth) && !isDosen(auth) && !isAdmin(auth)) {
+      throw new AppError(403, 'FORBIDDEN', 'Hanya mahasiswa, dosen, dan admin yang boleh melihat daftar dosen')
+    }
+    const sql = getSql()
+    const rows = await sql<Array<{ id: string; nama: string; nidn: string; prodi: string }>>`
+      SELECT u.id, u.nama, d.nidn, d.prodi
+      FROM dosen d
+      JOIN users u ON u.id = d.user_id
+      JOIN pengguna_peran pp ON pp.user_id = u.id AND pp.role = 'dosen' AND pp.aktif = true
+      ORDER BY u.nama ASC
+      LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`
+    const counted = await sql<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM dosen d
+      JOIN users u ON u.id = d.user_id
+      JOIN pengguna_peran pp ON pp.user_id = u.id AND pp.role = 'dosen' AND pp.aktif = true`
+    return { items: rows, total: counted[0]?.n ?? 0 }
+  },
+
+  // Sesi kuliah bertanggal (class_sessions) untuk picker presensi —
+  // label membawa matkul + kelas + tanggal + jam supaya dosen/mahasiswa
+  // memilih sesi yang benar, bukan menebak UUID. Lingkup: mahasiswa hanya
+  // kelasnya sendiri (kelas_id param diabaikan); dosen hanya jadwal yang
+  // ia ampu; admin semua. Urutan tanggal naik (sesi terdekat dulu).
+  async listSesi(auth, query) {
+    const sql = getSql()
+    let kelasFilter: string | null = query.kelasId ?? null
+    let dosenFilter: string | null = null
+    if (isMahasiswa(auth)) {
+      const m = await sql<Array<{ kelas_id: string }>>`
+        SELECT kelas_id FROM mahasiswa WHERE user_id = ${auth.userId} LIMIT 1`
+      if (!m[0]) return { items: [], total: 0 }
+      kelasFilter = String(m[0].kelas_id)
+    } else if (isDosen(auth)) {
+      const d = await sql<Array<{ id: string }>>`
+        SELECT id FROM dosen WHERE user_id = ${auth.userId} LIMIT 1`
+      if (!d[0]) return { items: [], total: 0 }
+      dosenFilter = String(d[0].id)
+    } else if (!isAdmin(auth)) {
+      throw new AppError(403, 'FORBIDDEN', 'Hanya mahasiswa, dosen, dan admin yang boleh melihat sesi kuliah')
+    }
+    const rows = await sql<Array<{
+      id: string
+      tanggal: string
+      jam_mulai: string | null
+      jam_selesai: string | null
+      mata_kuliah_id: string
+      mata_kuliah_kode: string | null
+      mata_kuliah_nama: string | null
+      kelas_id: string
+      kelas_nama: string | null
+      dosen_nama: string | null
+      status: string
+    }>>`
+      SELECT cs.id, cs.tanggal::text AS tanggal,
+             to_char(cs.jam_mulai, 'HH24:MI') AS jam_mulai,
+             to_char(cs.jam_selesai, 'HH24:MI') AS jam_selesai,
+             jk.mata_kuliah_id, mk.kode AS mata_kuliah_kode, mk.nama AS mata_kuliah_nama,
+             jk.kelas_id, k.nama AS kelas_nama, ud.nama AS dosen_nama, cs.status
+      FROM class_sessions cs
+      JOIN jadwal_kuliah jk ON jk.id = cs.jadwal_kuliah_id
+      LEFT JOIN mata_kuliah mk ON mk.id = jk.mata_kuliah_id
+      LEFT JOIN kelas k ON k.id = jk.kelas_id
+      LEFT JOIN dosen d ON d.id = jk.dosen_id
+      LEFT JOIN users ud ON ud.id = d.user_id
+      WHERE (${kelasFilter ?? null}::uuid IS NULL OR jk.kelas_id = ${kelasFilter ?? null})
+        AND (${dosenFilter ?? null}::uuid IS NULL OR jk.dosen_id = ${dosenFilter ?? null})
+        AND (${query.dari ?? null}::date IS NULL OR cs.tanggal >= ${query.dari ?? null})
+        AND (${query.sampai ?? null}::date IS NULL OR cs.tanggal <= ${query.sampai ?? null})
+      ORDER BY cs.tanggal ASC, cs.jam_mulai ASC
+      LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`
+    const counted = await sql<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM class_sessions cs
+      JOIN jadwal_kuliah jk ON jk.id = cs.jadwal_kuliah_id
+      WHERE (${kelasFilter ?? null}::uuid IS NULL OR jk.kelas_id = ${kelasFilter ?? null})
+        AND (${dosenFilter ?? null}::uuid IS NULL OR jk.dosen_id = ${dosenFilter ?? null})
+        AND (${query.dari ?? null}::date IS NULL OR cs.tanggal >= ${query.dari ?? null})
+        AND (${query.sampai ?? null}::date IS NULL OR cs.tanggal <= ${query.sampai ?? null})`
+    return { items: rows, total: counted[0]?.n ?? 0 }
+  },
+
+  // Daftar semester yang sudah ada di data (nilai + EDOM), terbaru dulu —
+  // untuk picker semester (bukan free-text). String 'YYYY/YYYY-ganjil/
+  // genap' terurut kronologis menurun dengan ORDER BY DESC biasa.
+  async listSemester(auth) {
+    if (!isMahasiswa(auth) && !isDosen(auth) && !isAdmin(auth)) {
+      throw new AppError(403, 'FORBIDDEN', 'Hanya mahasiswa, dosen, dan admin yang boleh melihat daftar semester')
+    }
+    const sql = getSql()
+    const rows = await sql<Array<{ semester: string }>>`
+      SELECT DISTINCT semester FROM (
+        SELECT semester FROM nilai
+        UNION
+        SELECT semester FROM edom
+      ) s
+      ORDER BY semester DESC`
+    return rows.map((r) => r.semester)
   },
 
   // --- G07 — transkrip saya (mahasiswa): per semester + IPK kumulatif ---
