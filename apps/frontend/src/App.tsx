@@ -98,6 +98,13 @@ export default function App() {
             <Route path={ROUTES.attend} element={<AttendPage />} />
             <Route path={ROUTES.verifyCode} element={<Verify />} />
             <Route path={ROUTES.verify} element={<VerifyCertificate />} />
+            {/* D1/D2 (walkthrough 28 Nov 2026): alias verifikasi di bawah /event.
+                Publik seperti /verify (komponen sama). Rute statis — react-router
+                v7 menempatkan segmen statis di atas :id, jadi /event/verifikasi
+                TIDAK lagi ditangkap /event/:id; didaftarkan di sini (sebelum
+                blok terproteksi) supaya urutannya eksplisit. */}
+            <Route path={ROUTES.eventVerifikasi} element={<VerifyCertificate />} />
+            <Route path={ROUTES.eventSertifikatVerifikasi} element={<VerifyCertificate />} />
             <Route path={ROUTES.status} element={<Status />} />
             <Route path={ROUTES.forbidden} element={<ForbiddenPage />} />
             {/* Probe Sprint 0 (FE <-> BE) — dipertahankan sampai Dashboard stabil. */}
@@ -165,6 +172,8 @@ export default function App() {
                 {/* Wiring Fase 1 — Surat Keterangan (B7, setelah Academia). */}
                 {suratRoutes}
                 {repositoryRoutes}
+                {/* D15 (walkthrough 28 Nov 2026): alias /e-learning → /elearning. */}
+                <Route path={ROUTES.elearningAlias} element={<Navigate to={ROUTES.elearning} replace />} />
                 {elearningRoutes}
                 {/* Wiring Fase 1 — Dokumen (G9/G14/G21/G22, setelah E-Learning). */}
                 {dokumenRoutes}

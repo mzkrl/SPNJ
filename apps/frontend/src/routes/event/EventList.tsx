@@ -38,6 +38,10 @@ export default function EventList() {
   }, [load])
 
   const isPanitia = me?.role_aktif === 'panitia_event' || me?.role_aktif === 'super_admin'
+  // D2/D3 (walkthrough 28 Nov 2026): /event/sertifikat hanya melayani mahasiswa
+  // (backend listMyCertificates butuh mahasiswaId — role lain 403). Link
+  // disembunyikan untuk role selain mahasiswa supaya tidak mengarah ke error.
+  const isMahasiswa = me?.role_aktif === 'mahasiswa'
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-8">
@@ -46,10 +50,12 @@ export default function EventList() {
           <Link to={ROUTES.eventRegistrations} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
             Pendaftaran saya
           </Link>
-          <Link to={ROUTES.eventCertificates} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
-            Sertifikat saya
-          </Link>
-          <Link to={ROUTES.verify} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
+          {isMahasiswa ? (
+            <Link to={ROUTES.eventCertificates} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
+              Sertifikat saya
+            </Link>
+          ) : null}
+          <Link to={ROUTES.eventVerifikasi} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50">
             Verifikasi sertifikat
           </Link>
           {isPanitia ? (

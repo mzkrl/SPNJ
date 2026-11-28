@@ -63,6 +63,12 @@ export const ROUTES = {
   eventPanitia: '/event/:id/panitia',
   eventRegistrations: '/event/registrasi',
   eventCertificates: '/event/sertifikat',
+  // D1/D2 (walkthrough 28 Nov 2026): verifikasi sertifikat HARUS punya route
+  // statis sendiri — tanpa ini /event/verifikasi ditangkap /event/:id
+  // (EventDetail fetch id "verifikasi" → error uuid) dan
+  // /event/sertifikat/verifikasi 404. Komponen sama dengan /verify (publik).
+  eventVerifikasi: '/event/verifikasi',
+  eventSertifikatVerifikasi: '/event/sertifikat/verifikasi',
   eventDetail: '/event/:id',
   // Modul F — Perpustakaan (kanonik + alias Indonesia)
   library: '/library',
@@ -84,6 +90,9 @@ export const ROUTES = {
   repositoryDetail: '/repository/:id',
   // Modul I — E-Learning
   elearning: '/elearning',
+  // D15 (walkthrough 28 Nov 2026): /e-learning (dengan strip) 404 — alias ke
+  // /elearning, dipasang sebagai redirect di App.tsx.
+  elearningAlias: '/e-learning',
   elearningKursus: '/elearning/kursus/:id',
   elearningKuis: '/elearning/kuis/:id',
   elearningLab: '/elearning/lab/:id',
