@@ -106,6 +106,14 @@ beforeAll(async () => {
     INSERT INTO mahasiswa (id, user_id, nim, prodi, kelas_id, angkatan)
     VALUES (${U.pengurus.mhsId}, ${U.pengurus.id}, ${U.pengurus.nim}, 'Teknik Informatika', ${SEED.kelasTI1A}, 2026)
     ON CONFLICT (id) DO NOTHING`
+  // Baris dosen untuk temp dosen — service akademik/academia/organisasi
+  // me-resolve peran dosen lewat tabel `dosen` (bukan hanya pengguna_peran):
+  // createJadwal memvalidasi dosenId terhadap dosen.id, createTugas /
+  // createPengumuman / submitProposal memvalidasi user_id dosen.
+  await sql`
+    INSERT INTO dosen (id, user_id, nidn, prodi, bidang)
+    VALUES ('12121212-1212-4121-8121-121212121227', ${U.dosen.id}, '12121216', 'Teknik Informatika', 'Uji GraphQL')
+    ON CONFLICT (id) DO NOTHING`
   // Temp pengurus = pengurus HMJ (konteks organisasi) — syarat
   // requirePengurusOfOrg di service organisasi.
   await sql`
@@ -114,8 +122,8 @@ beforeAll(async () => {
     ON CONFLICT DO NOTHING`
   // Satu notifikasi milik temp mhs (untuk tandai-dibaca).
   await sql`
-    INSERT INTO notifikasi (id, user_id, judul, isi, tipe, referensi_modul, sudah_dibaca)
-    VALUES ('12121212-1212-4121-8121-121212121228', ${U.mhs.id}, 'Notifikasi uji GraphQL', 'Isi uji', 'sistem', 'Core', false)
+    INSERT INTO notifikasi (id, user_id, judul, isi, tipe, referensi_modul, referensi_id, sudah_dibaca)
+    VALUES ('12121212-1212-4121-8121-121212121228', ${U.mhs.id}, 'Notifikasi uji GraphQL', 'Isi uji', 'sistem', 'Core', ${U.mhs.id}, false)
     ON CONFLICT (id) DO NOTHING`
   // Satu karya milik temp mhs, status diajukan (untuk kurasi).
   await sql`
@@ -136,8 +144,11 @@ afterAll(async () => {
 
 async function gqlData(cookie: string, query: string, variables?: Record<string, unknown>, extra?: Record<string, string>) {
   const res = await gql(cookie, query, variables, extra)
-  expect(res.status).toBe(200)
   const body = (await res.json()) as GqlBody
+  if (res.status !== 200 || body.errors) {
+    console.log('GQL FAIL', res.status, JSON.stringify(body).slice(0, 2000))
+  }
+  expect(res.status).toBe(200)
   expect(body.errors).toBeUndefined()
   return body.data as Record<string, any>
 }
@@ -176,14 +187,14 @@ describe('GraphQL v2 — akademik', () => {
   test('createJadwal sebagai mahasiswa -> 403 FORBIDDEN + HTTP 403', async () => {
     await gqlForbidden(
       cookies.mhs,
-      `mutation { createJadwal(input: { kelasId: "${SEED.kelasTI1A}", mataKuliahId: "${SEED.matkulTI101}", dosenId: "${U.dosen.id}", ruanganId: "${SEED.lab}", hari: "Jumat", jamMulai: "08:00", jamSelesai: "10:00" }) { id } }`,
+      `mutation { createJadwal(input: { kelasId: "${SEED.kelasTI1A}", mataKuliahId: "${SEED.matkulTI101}", dosenId: "12121212-1212-4121-8121-121212121227", ruanganId: "${SEED.lab}", hari: "Jumat", jamMulai: "08:00", jamSelesai: "10:00" }) { id } }`,
     )
   })
 
   test('createJadwal + updateJadwal sebagai admin', async () => {
     const data = await gqlData(
       cookies.admin,
-      `mutation { createJadwal(input: { kelasId: "${SEED.kelasTI1A}", mataKuliahId: "${SEED.matkulTI101}", dosenId: "${U.dosen.id}", ruanganId: "${SEED.lab}", hari: "Jumat", jamMulai: "08:00", jamSelesai: "10:00", pekan: "setiap_minggu" }) { id hari jamMulai tanggalPertemuan } }`,
+      `mutation { createJadwal(input: { kelasId: "${SEED.kelasTI1A}", mataKuliahId: "${SEED.matkulTI101}", dosenId: "12121212-1212-4121-8121-121212121227", ruanganId: "${SEED.lab}", hari: "Jumat", jamMulai: "08:00", jamSelesai: "10:00", pekan: "setiap_minggu" }) { id hari jamMulai tanggalPertemuan } }`,
     )
     expect(data.createJadwal.id).toMatch(/^[0-9a-f-]{36}$/)
     expect(data.createJadwal.tanggalPertemuan.length).toBeGreaterThanOrEqual(1)
@@ -210,10 +221,10 @@ describe('GraphQL v2 — akademik', () => {
     expect(selesai.setTugasStatus.status).toBe('selesai')
   })
 
-  test('createPengumuman sebagai dosen', async () => {
+  test('createPengumuman sebagai admin (sasaran kampus — dosen tidak boleh, per service)', async () => {
     const judul = `Pengumuman uji ${uniq()}`
     const data = await gqlData(
-      cookies.dosen,
+      cookies.admin,
       `mutation($input: PengumumanInput!) { createPengumuman(input: $input) { id judul sasaranType } }`,
       { input: { judul, isi: 'Isi pengumuman uji.', sasaranType: 'kampus' } },
     )
@@ -364,7 +375,8 @@ describe('GraphQL v2 — organisasi', () => {
     expect(jalan.updateTugasProkerStatus.status).toBe('berjalan')
     const ajukan = await gqlData(
       cookies.pengurus,
-      `mutation { submitProposal(prokerId: "${shared.prokerId}", pembimbingId: "${U.dosen.id}") { id proposalStatus } }`,
+    // submitProposal: pembimbingId = dosen.id (baris tabel dosen), bukan users.id.
+      `mutation { submitProposal(prokerId: "${shared.prokerId}", pembimbingId: "12121212-1212-4121-8121-121212121227") { id proposalStatus } }`,
     )
     expect(ajukan.submitProposal.proposalStatus).toBe('menunggu_pembimbing')
     const putus = await gqlData(
@@ -523,7 +535,7 @@ describe('GraphQL v2 — academia', () => {
     const nilai = await gqlData(
       cookies.dosen,
       `mutation($input: NilaiInput!) { inputNilai(input: $input) { nilai { id nilaiHuruf nilaiAngka } dibuatBaru } }`,
-      { input: { mahasiswaId: U.mhs.mhsId, mataKuliahId: SEED.matkulTI101, semester: '2026/2027-ganjil', nilaiHuruf: 'A' } },
+      { input: { mahasiswaId: U.mhs.id, mataKuliahId: SEED.matkulTI101, semester: '2026/2027-ganjil', nilaiHuruf: 'A' } },
     )
     expect(nilai.inputNilai.nilai.nilaiAngka).toBe(4)
     expect(nilai.inputNilai.dibuatBaru).toBe(true)
@@ -548,11 +560,11 @@ describe('GraphQL v2 — academia', () => {
     const presensi = await gqlData(
       cookies.dosen,
       `mutation($input: PresensiInput!) { recordPresensi(input: $input) { id status mahasiswaId } }`,
-      { input: { classSessionId: SEED.sesi1313, mahasiswaId: U.mhs.mhsId, status: 'hadir' } },
+      { input: { classSessionId: SEED.sesi1313, mahasiswaId: U.mhs.id, status: 'hadir' } },
     )
     expect(presensi.recordPresensi.status).toBe('hadir')
     const sesi = await gqlData(cookies.dosen, `query { presensiSesi(classSessionId: "${SEED.sesi1313}") { items { mahasiswaId status } meta { total } } }`)
-    expect(sesi.presensiSesi.items.some((p: any) => p.mahasiswaId === U.mhs.mhsId)).toBe(true)
+    expect(sesi.presensiSesi.items.some((p: any) => p.mahasiswaId === U.mhs.id)).toBe(true)
   })
 
   test('daftarWisuda + wisudaSaya sebagai mahasiswa; inputNilai sebagai mahasiswa -> 403', async () => {
@@ -563,7 +575,7 @@ describe('GraphQL v2 — academia', () => {
     await gqlForbidden(
       cookies.mhs,
       `mutation($input: NilaiInput!) { inputNilai(input: $input) { nilai { id } } }`,
-      { input: { mahasiswaId: U.mhs.mhsId, mataKuliahId: SEED.matkulTI101, semester: '2026/2027-ganjil', nilaiHuruf: 'B' } },
+      { input: { mahasiswaId: U.mhs.id, mataKuliahId: SEED.matkulTI101, semester: '2026/2027-ganjil', nilaiHuruf: 'B' } },
     )
   })
 })
