@@ -4,9 +4,23 @@
 
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import type { Role } from '@superpnj/shared'
+import { useAuth } from '@/lib/auth'
 import { ROUTES, route } from '@/lib/routes'
 import { KATEGORI_LAYANAN, LAYANAN_PNJ } from './services'
 import type { LayananStatus } from './services'
+
+/**
+ * Peran yang boleh membuka E-Learning — SAMA dengan guard backend
+ * (apps/backend/src/modules/elearning/routes.ts ELEARNING_ROLES):
+ * mahasiswa, dosen, admin_jurusan, super_admin. Peran lain
+ * (pengurus_ormawa, panitia_event, pengelola_fasilitas) mendapat 403
+ * "Peran Anda tidak boleh membuka E-Learning" — walkthrough 28 Nov 2026
+ * (ormawa D13, panitia D15): direktori tetap menautkan mereka ke halaman
+ * yang memblokir. Entri itu kini tampil non-aktif dengan penjelasan,
+ * bukan tautan (jumlah 74 layanan tetap utuh).
+ */
+const ELEARNING_ROLES: readonly Role[] = ['mahasiswa', 'dosen', 'admin_jurusan', 'super_admin']
 
 const STATUS_LABEL: Record<LayananStatus, string> = {
   terintegrasi: 'Terintegrasi di SuperPNJ',
@@ -49,6 +63,7 @@ const MODUL_ROUTE: Record<string, string> = {
 }
 
 export default function Directory() {
+  const { me } = useAuth()
   const [q, setQ] = useState('')
   const [kategori, setKategori] = useState('')
   const [status, setStatus] = useState<LayananStatus | ''>('')
@@ -144,19 +159,26 @@ export default function Directory() {
             <h2 className="text-lg font-semibold">{g.kategori}</h2>
             <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {g.items.map((l) => {
+                // E-Learning hanya untuk peran ELEARNING_ROLES (di atas).
+                // Peran lain: JANGAN tautkan ke mana pun — halaman internal
+                // memblokir (403) dan situs aslinya pun hanya untuk
+                // mahasiswa/dosen. Tampilkan sebagai non-aktif + penjelasan.
+                // me null (belum login) → tautan tetap tampil seperti dulu.
+                const elearningDiblokir =
+                  l.modul === 'E-Learning' && me !== null && !ELEARNING_ROLES.includes(me.role_aktif)
                 // Wiring Fase 1: dahulukan jurusan (F1–F8 -> /jurusan/:slug),
                 // D4 khusus -> koleksi TIK (bila tidak, D4 mengarah ke
                 // /repository umum); G11 The Venue -> /facility?jenis=aula.
                 const internal =
-                  l.status === 'terintegrasi' && l.modul
-                    ? l.jurusan
+                  elearningDiblokir || !(l.status === 'terintegrasi' && l.modul)
+                    ? null
+                    : l.jurusan
                       ? route(ROUTES.jurusanDetail, { slug: l.jurusan })
                       : l.id === 'D4'
                         ? ROUTES.repositoryTik
                         : l.id === 'G11'
                           ? `${ROUTES.facility}?jenis=aula`
                           : MODUL_ROUTE[l.modul]
-                    : null
                 return (
                   <li
                     key={l.id}
@@ -181,7 +203,12 @@ export default function Directory() {
                       <p className="mt-1 text-sm text-slate-600">Modul: {MODUL_LABEL[l.modul] ?? 'Modul tidak diketahui'}</p>
                     ) : null}
                     <div className="mt-3">
-                      {internal ? (
+                      {elearningDiblokir ? (
+                        <p className="text-sm text-slate-600">
+                          Tidak tersedia untuk peran Anda — E-Learning hanya untuk Mahasiswa,
+                          Dosen, dan Admin Jurusan.
+                        </p>
+                      ) : internal ? (
                         <Link to={internal} className="text-sm font-medium text-blue-700 underline">
                           Buka di SuperPNJ →
                         </Link>

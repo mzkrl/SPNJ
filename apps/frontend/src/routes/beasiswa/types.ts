@@ -25,6 +25,22 @@ export interface PengajuanBeasiswa {
   catatan_admin: string | null
   created_at: string
   updated_at: string
+  // --- Data pelamar untuk keputusan staf (walkthrough 28 Nov 2026,
+  // petugas D17). Mirror DTO backend apps/backend/src/modules/beasiswa/
+  // dto.ts (PengajuanBeasiswa) — ipk dihitung live dari nilai, null bila
+  // pemohon belum punya satu pun nilai.
+  /** NIM pemohon (tabel mahasiswa) — null bila bukan mahasiswa terdaftar. */
+  pemohon_nim: string | null
+  /** Prodi pemohon (tabel mahasiswa). */
+  pemohon_prodi: string | null
+  /** IPK pemohon (2 desimal) — null bila belum ada nilai. */
+  ipk: number | null
+  /** Total SKS yang sudah dinilai (penyebut IPK). */
+  total_sks: number
+  /** Berkas yang diunggah pelamar: SELALU null — TIDAK ADA berkas
+   * tersimpan di mana pun (flow pengajuan tidak punya unggah berkas).
+   * Null ini nilai yang jujur, bukan data yang hilang. */
+  berkas: null
 }
 
 export const JENIS_LABEL: Record<string, string> = {

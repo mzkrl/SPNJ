@@ -43,8 +43,12 @@ function FormNilai({
   pengumpulan: PengumpulanLab
   onSelesai: () => void
 }) {
-  const [nilai, setNilai] = useState('')
-  const [komentar, setKomentar] = useState('')
+  // Nilai awal terisi bila pengumpulan sudah punya nilai (mis. dosen
+  // membuka lagi form yang sama) — untuk 'dikumpulkan' nilainya null.
+  const [nilai, setNilai] = useState(
+    pengumpulan.nilai !== null && pengumpulan.nilai !== undefined ? String(pengumpulan.nilai) : '',
+  )
+  const [komentar, setKomentar] = useState(pengumpulan.komentar_dosen ?? '')
   const [pesan, setPesan] = useState('')
   const [sibuk, setSibuk] = useState(false)
 
@@ -323,6 +327,14 @@ export default function Lab() {
                   {p.komentar_dosen ? <p className="mt-1 text-sm text-gray-700">Komentar: {p.komentar_dosen}</p> : null}
                   <pre className="mt-2 overflow-x-auto rounded-md bg-gray-900 p-3 font-mono text-xs text-gray-100">{p.kode}</pre>
                   {p.status === 'dikumpulkan' ? <FormNilai pengumpulan={p} onSelesai={load} /> : null}
+                  {p.status === 'dinilai' ? (
+                    <p className="mt-3 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+                      Sudah dinilai{p.nilai !== null ? `: ${p.nilai}` : ''}. Nilai yang sudah
+                      ditetapkan tidak bisa diubah dari sini — endpoint penilaian
+                      (PATCH /api/v1/elearning/pengumpulan/:id/nilai) hanya mengizinkan
+                      penilaian sekali dan menolak penilaian ulang.
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>

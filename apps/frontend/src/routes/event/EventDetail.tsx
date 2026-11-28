@@ -11,8 +11,37 @@ import { useAuth } from '@/lib/auth'
 import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
 import { formatJam, formatTanggal, formatWaktu, isFull, waitingPosition } from './helpers'
-import type { EventItem, RegistrasiEvent } from './types'
+import type { EventItem, RegistrasiEvent, RegistrasiStatus } from './types'
 import { ROUTES, attendEvent, eventPanitia } from '@/lib/routes'
+
+/**
+ * AKAR DEFECT walkthrough 28 Nov 2026 (mahasiswa D7): backend E03
+ * mengembalikan `registrasi_saya` sebagai STRING status mentah
+ * ('terdaftar' | 'waiting_list' | 'batal' | 'hadir' — lihat
+ * apps/backend/src/modules/event/service.ts getEventDetail:
+ * `registrasiSaya: RegistrasiStatus | null`), BUKAN objek RegistrasiEvent.
+ * Frontend lama memperlakukannya sebagai objek: `mine.status` undefined →
+ * StatusBadge "Status tidak diketahui", `mine.registered_at` undefined →
+ * "Terdaftar pada ." (kosong), dan `!mine` false → tombol "Daftar event"
+ * hilang walau statusnya sebenarnya terdaftar. Normalisasi dilakukan DI
+ * SINI karena api.ts bukan file fixer ini — koordinator: pindahkan ke
+ * attachMyRegistration di routes/event/api.ts saat wave 3 (dan perbaiki
+ * EventCard di components/EventUi.tsx yang membaca `.status` yang sama).
+ */
+const KNOWN_REGISTRASI_STATUS: RegistrasiStatus[] = ['terdaftar', 'waiting_list', 'batal', 'hadir']
+
+function normalizeRegistrasiSaya(ev: EventItem): RegistrasiEvent | null {
+  const raw: unknown = ev.registrasi_saya as unknown
+  if (typeof raw === 'string') {
+    if ((KNOWN_REGISTRASI_STATUS as string[]).includes(raw)) {
+      // API tidak mengirim tanggal pendaftaran — registered_at dikosongkan
+      // dan layar TIDAK merender baris tanggal (jangan "Terdaftar pada .").
+      return { id: '', event_id: ev.id, mahasiswa_id: '', status: raw as RegistrasiStatus, registered_at: '' }
+    }
+    return null
+  }
+  return (raw as RegistrasiEvent | null) ?? null
+}
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>()
@@ -52,7 +81,7 @@ export default function EventDetail() {
     void load()
   }, [load])
 
-  const mine = event?.registrasi_saya ?? null
+  const mine = event ? normalizeRegistrasiSaya(event) : null
   const canRegister =
     me?.role_aktif === 'mahasiswa' && event?.status === 'publikasi' && !mine
   const full = event ? isFull(event) : false
@@ -140,7 +169,9 @@ export default function EventDetail() {
                   {mine.status === 'waiting_list' && regs.length > 0 ? <span> · Posisi antrean: {waitingPosition(mine, regs)}</span> : null}
                   {mine.status === 'waiting_list' && regs.length === 0 ? <span> · Posisi antrean dihitung panitia dari waktu pendaftaran paling awal.</span> : null}
                 </p>
-                <p className="mt-2 text-base text-slate-600">Terdaftar pada {formatWaktu(mine.registered_at)}.</p>
+                {mine.registered_at ? (
+                  <p className="mt-2 text-base text-slate-600">Terdaftar pada {formatWaktu(mine.registered_at)}.</p>
+                ) : null}
                 {mine.status === 'terdaftar' ? (
                   <p className="mt-3 text-base text-slate-700">
                     Tunjukkan QR Anda di pintu masuk — presensi lewat{' '}
@@ -174,7 +205,10 @@ export default function EventDetail() {
               </div>
             ) : canRegister ? (
               <div>
-                <p className="mb-3 text-base text-slate-700">
+                <p className="text-base text-slate-700">
+                  Status pendaftaran Anda: <strong>Belum terdaftar</strong>
+                </p>
+                <p className="mb-3 mt-2 text-base text-slate-700">
                   {full
                     ? 'Kuota sudah penuh. Bila Anda mendaftar sekarang, Anda masuk daftar tunggu — bila ada yang batal, Anda naik otomatis sesuai urutan pendaftaran.'
                     : 'Pendaftaran dibuka. Kuota dihitung dari pendaftar terdaftar + hadir.'}
@@ -188,7 +222,7 @@ export default function EventDetail() {
                 {event.status === 'draft' && 'Event masih draf — pendaftaran belum dibuka.'}
                 {event.status === 'berlangsung' && 'Acara sedang berlangsung — pendaftaran sudah ditutup.'}
                 {(event.status === 'selesai' || event.status === 'dibatalkan') && 'Event sudah berakhir/dibatalkan — pendaftaran ditutup.'}
-                {me?.role_aktif !== 'mahasiswa' && event.status === 'publikasi' && 'Hanya peran Mahasiswa yang bisa mendaftar (ganti peran aktif bila Anda mahasiswa).'}
+                {me?.role_aktif !== 'mahasiswa' && event.status === 'publikasi' && 'Pendaftaran hanya untuk mahasiswa.'}
               </p>
             )}
           </section>

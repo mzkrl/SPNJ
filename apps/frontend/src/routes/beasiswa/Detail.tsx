@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { ajukanBeasiswa, getBeasiswa } from './api'
+import { ajukanBeasiswa, getBeasiswa, myPengajuan } from './api'
 import type { Beasiswa } from './types'
 import { labelJenisBeasiswa } from './types'
 import { BEASISWA_PATHS } from './beasiswaRoutes'
@@ -35,6 +35,31 @@ export default function DetailBeasiswa() {
   const [ajukanMsg, setAjukanMsg] = useState('')
   const [ajukanErr, setAjukanErr] = useState('')
   const [mengajukan, setMengajukan] = useState(false)
+  // Sudah diajukan SEBELUM sesi ini (walkthrough 28 Nov 2026, mahasiswa D9:
+  // tombol "Ajukan" KIP tetap aktif setelah diajukan di sesi lain lalu klik
+  // error "Anda sudah mengajukan beasiswa ini"; KJMU benar hanya karena
+  // diajukan di sesi yang sama). Sumber kebenaran: GET /pengajuan/me —
+  // dicek untuk SEMUA beasiswa, bukan hanya yang baru diajukan di sini.
+  const [sudahDiajukan, setSudahDiajukan] = useState(false)
+
+  useEffect(() => {
+    if (!isMahasiswa || !id) {
+      setSudahDiajukan(false)
+      return
+    }
+    let batal = false
+    void myPengajuan({ per_page: 100 })
+      .then(({ items }) => {
+        if (!batal) setSudahDiajukan(items.some((p) => p.beasiswa_id === id))
+      })
+      .catch(() => {
+        // Gagal memuat riwayat bukan alasan memblokir: tombol tetap aktif
+        // dan server yang menolak bila ternyata sudah diajukan.
+      })
+    return () => {
+      batal = true
+    }
+  }, [isMahasiswa, id])
 
   const load = useCallback(async () => {
     if (!id) return
@@ -60,6 +85,7 @@ export default function DetailBeasiswa() {
     setMengajukan(true)
     try {
       await ajukanBeasiswa(id)
+      setSudahDiajukan(true)
       setAjukanMsg('Pengajuanmu terkirim. Pantau kabarnya di halaman Pengajuan Saya.')
     } catch (e) {
       setAjukanErr(errMessage(e))
@@ -128,9 +154,22 @@ export default function DetailBeasiswa() {
         {isMahasiswa ? (
           <div className="mt-6">
             {item.dibuka ? (
-              <Button onClick={() => void submitAjukan()} disabled={mengajukan || ajukanMsg !== ''}>
-                {mengajukan ? 'Mengirim…' : ajukanMsg ? 'Sudah diajukan' : 'Ajukan beasiswa ini'}
-              </Button>
+              <>
+                <Button
+                  onClick={() => void submitAjukan()}
+                  disabled={mengajukan || ajukanMsg !== '' || sudahDiajukan}
+                >
+                  {mengajukan ? 'Mengirim…' : ajukanMsg || sudahDiajukan ? 'Sudah diajukan' : 'Ajukan beasiswa ini'}
+                </Button>
+                {sudahDiajukan && !ajukanMsg ? (
+                  <p className="mt-3 text-sm text-slate-700">
+                    Kamu sudah mengajukan beasiswa ini.{' '}
+                    <Link to={BEASISWA_PATHS.pengajuanSaya} className="underline">
+                      Lihat Pengajuan Saya
+                    </Link>
+                  </p>
+                ) : null}
+              </>
             ) : (
               <p className="text-slate-600">Beasiswa ini sudah ditutup, tidak bisa diajukan lagi.</p>
             )}

@@ -87,8 +87,10 @@ export default function DaftarPengajuan() {
         <div>
           <h1 className="text-2xl font-bold">Semua Pengajuan Beasiswa</h1>
           <p className="mt-1 text-slate-600">
-            Periksa berkas pengajuan mahasiswa, lalu teruskan ke tahap berikutnya
-            atau putuskan diterima / ditolak.
+            Periksa data pelamar (NIM, prodi, IPK, SKS) di bawah, lalu teruskan
+            ke tahap berikutnya atau putuskan diterima / ditolak. Pengajuan
+            ini tidak menyertakan berkas — belum ada unggah berkas di flow
+            pengajuan, jadi keputusan diambil dari data akademik yang tampil.
           </p>
         </div>
         <Link to={BEASISWA_PATHS.daftar} className="text-sm underline">
@@ -161,6 +163,15 @@ export default function DaftarPengajuan() {
                               month: 'long',
                               year: 'numeric',
                             })}
+                      </p>
+                      <p className="mt-1 text-sm text-slate-700">
+                        NIM: {p.pemohon_nim ?? '—'} · Prodi: {p.pemohon_prodi ?? '—'} · IPK:{' '}
+                        {p.ipk === null || p.ipk === undefined ? 'Belum ada nilai' : p.ipk.toFixed(2)} · Total SKS:{' '}
+                        {p.total_sks ?? 0}
+                      </p>
+                      <p className="mt-1 text-sm text-slate-600">
+                        Berkas: belum tersedia — pengajuan ini tidak menyertakan berkas
+                        (belum ada unggah berkas di flow pengajuan).
                       </p>
                       {p.catatan_admin ? (
                         <p className="mt-1 text-sm text-slate-700">
