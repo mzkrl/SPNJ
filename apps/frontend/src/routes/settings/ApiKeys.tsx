@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
+import ConfirmDialog from './ConfirmDialog'
 
 interface ApiKeyMeta {
   id: string
@@ -41,6 +42,26 @@ function formatTanggal(iso: string | null): string {
   })
 }
 
+/**
+ * Cabut satu kunci API lalu muat ulang daftar. Diekspor supaya alur
+ * konfirmasi → DELETE → refresh bisa diuji tanpa DOM (bun test di repo ini
+ * tanpa jsdom/testing-library). Mengembalikan pesan error, atau null bila
+ * berhasil. `muatUlang` TIDAK dipanggil bila DELETE gagal.
+ */
+export async function cabutKunci(
+  keyId: string,
+  hapus: (path: string) => Promise<unknown>,
+  muatUlang: () => Promise<void>,
+): Promise<string | null> {
+  try {
+    await hapus(`/api/v1/api-keys/${keyId}`)
+    await muatUlang()
+    return null
+  } catch (err) {
+    return err instanceof ApiError ? err.message : 'Gagal mencabut kunci API'
+  }
+}
+
 export default function ApiKeys() {
   const [keys, setKeys] = useState<ApiKeyMeta[]>([])
   const [loading, setLoading] = useState(true)
@@ -50,6 +71,10 @@ export default function ApiKeys() {
   const [createdKey, setCreatedKey] = useState<ApiKeyCreated | null>(null)
   const [copied, setCopied] = useState(false)
   const [revokingId, setRevokingId] = useState<string | null>(null)
+  // Kunci yang menunggu konfirmasi cabut di dialog in-app. window.confirm
+  // DILARANG di file ini: dialog native auto-dismiss di browser headless,
+  // sehingga cabut batal diam-diam tanpa error (defect walkthrough 28 Nov 2026).
+  const [pendingKey, setPendingKey] = useState<ApiKeyMeta | null>(null)
 
   async function muat() {
     setError(null)
@@ -100,24 +125,29 @@ export default function ApiKeys() {
     }
   }
 
-  async function cabut(key: ApiKeyMeta) {
-    if (
-      !window.confirm(
-        `Cabut kunci "${key.nama}" (${key.key_prefix})? Program yang memakai kunci ini langsung tidak bisa masuk lagi.`,
-      )
-    ) {
-      return
-    }
+  // Orkestrasi cabut kunci: DELETE lalu muat ulang daftar. Dipisah dari
+  // komponen supaya alurnya bisa diuji tanpa DOM (repo ini tanpa jsdom /
+  // testing-library). Mengembalikan pesan error, atau null bila berhasil.
+  // HANYA dipanggil dari dialog konfirmasi in-app — tombol "Cabut" sendiri
+  // tidak pernah memanggil API langsung.
+  async function cabut() {
+    if (!pendingKey) return
+    const key = pendingKey
     setError(null)
     setRevokingId(key.id)
-    try {
-      await api.del(`/api/v1/api-keys/${key.id}`)
-      await muat()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal mencabut kunci API')
-    } finally {
-      setRevokingId(null)
-    }
+    const gagal = await cabutKunci(key.id, (path) => api.del(path), muat)
+    if (gagal) setError(gagal)
+    setRevokingId(null)
+    setPendingKey(null)
+    // Kembalikan fokus ke tombol yang membuka dialog.
+    document.getElementById(`cabut-${key.id}`)?.focus()
+  }
+
+  function batalCabut() {
+    if (!pendingKey) return
+    const key = pendingKey
+    setPendingKey(null)
+    document.getElementById(`cabut-${key.id}`)?.focus()
   }
 
   const aktif = keys.filter((k) => !k.revoked_at)
@@ -241,9 +271,10 @@ export default function ApiKeys() {
                   </div>
                   {!k.revoked_at ? (
                     <button
+                      id={`cabut-${k.id}`}
                       type="button"
                       disabled={revokingId === k.id}
-                      onClick={() => void cabut(k)}
+                      onClick={() => setPendingKey(k)}
                       className="shrink-0 rounded-lg border border-red-300 px-3 py-2 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                     >
                       {revokingId === k.id ? 'Mencabut…' : 'Cabut'}
@@ -255,6 +286,17 @@ export default function ApiKeys() {
           </ul>
         )}
       </section>
+
+      {pendingKey ? (
+        <ConfirmDialog
+          judul="Cabut kunci API?"
+          deskripsi={`Cabut kunci "${pendingKey.nama}" (${pendingKey.key_prefix}…)? Program yang memakai kunci ini langsung tidak bisa masuk lagi.`}
+          labelKonfirmasi="Ya, cabut"
+          sibuk={revokingId === pendingKey.id}
+          onKonfirmasi={() => void cabut()}
+          onBatal={batalCabut}
+        />
+      ) : null}
     </div>
   )
 }
