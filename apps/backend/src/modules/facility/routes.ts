@@ -149,6 +149,12 @@ export interface PeminjamanDTO {
   jumlah_orang: number
   status: PeminjamanStatus
   disetujui_oleh: string | null
+  /** Nama approver (users.nama via disetujui_oleh) — NULL bila belum
+   *  diputuskan / approver tidak ketemu. Frontend menampilkan field ini,
+   *  BUKAN `disetujui_oleh` (UUID mentah) — verifikasi ulang walkthrough
+   *  28 Nov 2026: "Disetujui oleh 44444444-…". `disetujui_oleh` tetap ada
+   *  di kontrak (audit/kompatibilitas), hanya tidak ditampilkan. */
+  disetujui_oleh_nama: string | null
   catatan_pengelola: string | null
   kondisi_kembali: string | null
   created_at: string // ISO 8601 UTC
@@ -330,6 +336,10 @@ const PeminjamanOut = t.Object({
   // SEBELUM perbaikan ini tidak punya field ini — respons replay lama
   // harus tetap lolos validasi selama TTL 24 jam-nya.
   peminjam_nama: t.Optional(NullableString),
+  // Nama approver (verifikasi ulang walkthrough 28 Nov 2026 #13):
+  // `disetujui_oleh` mentah adalah users.id — tanpa field ini Elysia
+  // `normalize` membuangnya dan frontend jatuh menampilkan UUID.
+  disetujui_oleh_nama: t.Optional(NullableString),
   riwayat: t.Optional(
     t.Array(
       t.Object({

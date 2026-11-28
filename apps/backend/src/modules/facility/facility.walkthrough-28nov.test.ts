@@ -194,6 +194,53 @@ describe('Walkthrough 28 Nov #2 — riwayat status bernilai enum kanonik', () =>
   })
 })
 
+describe('Walkthrough 28 Nov #13 — "Disetujui oleh" menampilkan NAMA approver, bukan UUID', () => {
+  test.skipIf(skipDb)('seed disetujui -> disetujui_oleh_nama = Demo Pengelola Fasilitas', async () => {
+    const pgl = await cookie(PENGELOLA_USER_ID, 'pengelola_fasilitas')
+    const { status, body } = await reqJson(`/api/v1/peminjaman/${SEED_PEMINJAMAN_ID}`, {
+      headers: { cookie: pgl },
+    })
+    expect(status).toBe(200)
+    const data = (body as { data: Record<string, unknown> }).data
+    // ID mentah tetap ada di payload (audit/kompatibilitas) — tapi nama
+    // yang harus ditampilkan frontend sudah ter-resolve.
+    expect(data.disetujui_oleh).toBe(PENGELOLA_USER_ID)
+    expect(data.disetujui_oleh_nama).toBe('Demo Pengelola Fasilitas')
+  })
+
+  test.skipIf(skipDb)('B07 putuskan -> respons + GET detail membawa nama approver', async () => {
+    const mhs = await cookie(MHS_USER_ID, 'mahasiswa')
+    const pgl = await cookie(PENGELOLA_USER_ID, 'pengelola_fasilitas')
+    const id = await buatPeminjamanMenunggu(mhs, {
+      fasilitas_id: AULA_ID,
+      tanggal: '2027-06-18',
+      jam_mulai: '10:00',
+      jam_selesai: '11:00',
+      keperluan: 'Walkthrough #13 — nama approver',
+      jumlah_orang: 3,
+    })
+    dibuat.push(id)
+    const putusan = await putuskan(pgl, id, 'disetujui', 'Silakan dipakai.')
+    expect(putusan.status).toBe(200)
+    const putusanData = (putusan.body as { data: Record<string, unknown> }).data
+    expect(putusanData.disetujui_oleh_nama).toBe('Demo Pengelola Fasilitas')
+    expect(putusanData.disetujui_oleh_nama).not.toBe(PENGELOLA_USER_ID)
+    const { status, body } = await reqJson(`/api/v1/peminjaman/${id}`, { headers: { cookie: pgl } })
+    expect(status).toBe(200)
+    const data = (body as { data: Record<string, unknown> }).data
+    expect(data.disetujui_oleh_nama).toBe('Demo Pengelola Fasilitas')
+    // Daftar (B04) juga membawa nama — bukan hanya detail.
+    const list = await reqJson(
+      `/api/v1/peminjaman?fasilitas_id=${AULA_ID}&tanggal=2027-06-18&status=disetujui`,
+      { headers: { cookie: pgl } },
+    )
+    expect(list.status).toBe(200)
+    const items = (list.body as { data: Array<Record<string, unknown>> }).data
+    const mine = items.find((p) => p.id === id)
+    expect(mine?.disetujui_oleh_nama).toBe('Demo Pengelola Fasilitas')
+  })
+})
+
 describe('Walkthrough 28 Nov #4 — dashboard vs /peminjaman: scope sama per peran', () => {
   test.skipIf(skipDb)('panitia (tanpa baris mahasiswa): B04 + dashboard + kalender SEMUA kosong', async () => {
     const panitia = await cookie(PANITIA_USER_ID, 'panitia_event')

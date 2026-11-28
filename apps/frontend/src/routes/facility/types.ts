@@ -52,6 +52,10 @@ export interface Peminjaman {
   jumlah_orang: number
   status: PeminjamanStatus
   disetujui_oleh: string | null
+  /** Nama approver — JANGAN tampilkan `disetujui_oleh` (users.id mentah)
+   *  ke user. NULL bila belum diputuskan (tampilkan '—'). Opsional:
+   *  respons replay lama / deploy lama belum membawa field ini. */
+  disetujui_oleh_nama?: string | null
   catatan_pengelola: string | null
   kondisi_kembali: string | null
   created_at: string

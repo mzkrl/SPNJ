@@ -231,6 +231,11 @@ interface PeminjamanRow {
   jumlah_orang: number
   status: PeminjamanStatus
   disetujui_oleh: string | null
+  /** Nama approver (users.nama via disetujui_oleh) — NULL bila belum
+   *  diputuskan / user approver tidak ketemu (LEFT JOIN). Walkthrough
+   *  28 Nov 2026 verifikasi ulang: "Disetujui oleh" menampilkan UUID
+   *  mentah 44444444-… karena kolom ini tidak pernah di-resolve. */
+  disetujui_oleh_nama?: string | null
   catatan_pengelola: string | null
   kondisi_kembali: string | null
   diputuskan_at?: Date | string | null
@@ -279,6 +284,7 @@ function toPeminjamanDTO(r: PeminjamanRow): PeminjamanDTO {
     jumlah_orang: r.jumlah_orang,
     status: r.status,
     disetujui_oleh: r.disetujui_oleh,
+    disetujui_oleh_nama: r.disetujui_oleh_nama ?? null,
     catatan_pengelola: r.catatan_pengelola,
     kondisi_kembali: r.kondisi_kembali,
     created_at: iso(r.created_at) ?? '',
@@ -505,12 +511,14 @@ const PEMINJAMAN_SELECT = `
          u.nama AS peminjam_nama,
          p.tanggal::text AS tanggal, p.jam_mulai::text AS jam_mulai,
          p.jam_selesai::text AS jam_selesai, p.keperluan, p.jumlah_orang,
-         p.status, p.disetujui_oleh, p.catatan_pengelola, p.kondisi_kembali,
+         p.status, p.disetujui_oleh, ua.nama AS disetujui_oleh_nama,
+         p.catatan_pengelola, p.kondisi_kembali,
          p.diputuskan_at, p.updated_at, p.created_at
   FROM peminjaman p
   LEFT JOIN fasilitas f ON f.id = p.fasilitas_id
   LEFT JOIN mahasiswa m ON m.id = p.peminjam_id
-  LEFT JOIN users u ON u.id = m.user_id`
+  LEFT JOIN users u ON u.id = m.user_id
+  LEFT JOIN users ua ON ua.id = p.disetujui_oleh`
 
 // ---------------------------------------------------------------------------
 // Riwayat status peminjaman (B06) — walkthrough 28 Nov 2026 #2.

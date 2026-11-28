@@ -35,7 +35,7 @@ import {
 } from './api'
 import type { Peminjaman, PeminjamanStatus } from './types'
 import { formatRentangJam, formatTanggal } from './format'
-import { formatTanggalWaktu } from '@/lib/format'
+import { formatJumlahOrang, formatTanggalWaktu } from '@/lib/format'
 import { ErrorAlert, PageShell, STATUS_LABEL, StatusBadge, toApiError } from './ui'
 import { ROUTES, fasilitasDetail } from '@/lib/routes'
 
@@ -143,9 +143,9 @@ export default function PeminjamanDetail() {
           </div>
           <dl className="mt-3 flex flex-col gap-2 text-slate-700">
             <div className="flex justify-between gap-4"><dt>Keperluan</dt><dd className="text-right font-medium text-slate-900">{item.keperluan}</dd></div>
-            <div className="flex justify-between gap-4"><dt>Jumlah orang</dt><dd className="text-right">{item.jumlah_orang} orang</dd></div>
+            <div className="flex justify-between gap-4"><dt>Jumlah orang</dt><dd className="text-right">{formatJumlahOrang(item.jumlah_orang)}</dd></div>
             <div className="flex justify-between gap-4"><dt>Peminjam</dt><dd className="text-right">{item.peminjam_nama ?? 'Nama tidak tersedia'}</dd></div>
-            <div className="flex justify-between gap-4"><dt>Disetujui oleh</dt><dd className="text-right">{item.disetujui_oleh ?? '—'}</dd></div>
+            <div className="flex justify-between gap-4"><dt>Disetujui oleh</dt><dd className="text-right">{item.disetujui_oleh_nama ?? '—'}</dd></div>
             <div className="flex justify-between gap-4"><dt>Catatan Pengelola Fasilitas</dt><dd className="text-right">{item.catatan_pengelola ?? '—'}</dd></div>
             <div className="flex justify-between gap-4"><dt>Kondisi kembali</dt><dd className="text-right">{item.kondisi_kembali ?? '—'}</dd></div>
           </dl>
