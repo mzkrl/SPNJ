@@ -11,15 +11,22 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~08.05 WIB
+## Keadaan saat ini — 28 Nov 2026 ~08.45 WIB
 
-- HEAD `e8f7518`, 118 commit; CI GAGAL run 46090872299 (1333 pass / 1 fail — race POST qr-token paralel, tes putaran 10 vs semantik 200/201 baru putaran 12; perbaikan kode/tes di luar putaran dokumen ini).
-- OpenAPI live **131 paths / 160 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`). Endpoint baru putaran 12 — PATCH fasilitas status, POST qr-token rotate/revoke — sudah di kode, belum ter-deploy ke api.ajsb.tech; setelah deploy menjadi 131 paths / 163 operasi.
-- Migrasi terakhir: **018** (kolom `token_hash` + `kode_verifikasi_hash` (SHA-256) + backfill dari plaintext; kolom plaintext dipertahankan display-only + fallback bila hash NULL; tanpa tabel baru).
+- HEAD `dde06d1`, 122 commit; CI HIJAU run 46094186578 (1362 pass / 0 fail, 65 file).
+- OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`). Endpoint putaran 12 — PATCH fasilitas status, POST qr-token rotate/revoke — kini ter-deploy ke api.ajsb.tech; live naik dari 160 ke 163 operasi.
+- Migrasi terakhir: **018** tetap (putaran 13 mengisi `token_hash` seed QR `K7M4P9` + komentar jujur hash tanpa salt; tanpa migrasi baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~08.45 WIB — HEAD `dde06d1` (122 commit)
+
+- Backend (`dde06d1`, 14 file): throttle tulis ke 6 scope baru (D11 tugas-proker, D13 keputusan proposal, notifikasi read/read-all, logout, switch-role); seed `token_hash` QR `K7M4P9` terisi (tidak ada lagi hash NULL setelah seed); race event-vs-B11: `FOR UPDATE` fasilitas + cek status di `publishEvent`/`updateEvent`; B07 re-cek status fasilitas; jalur event tolak ruangan non-`tersedia` (409); `resolveAttachment` terima prefix `laporan-updates/`; POST qr-token kembalikan `{token, created}` (201 bila baru, 200 bila sudah ada); `lock_timeout` 2 detik + 55P03→503 di B07/`setFasilitasStatus`; B13 batalkan maintenance aktif saat fasilitas kembali `tersedia`; CSV `formulaSafe` tutup whitespace penuh (`\n \v \f` + NBSP); telemetry limiter evict kedaluwarsa dulu. Komentar jujur hash tanpa salt (31⁶/31⁸) di migrasi 018 + `event/service.ts` — risiko residual diterima, hash-only penuh pasca-final.
+- Frontend (`bd0b3a1`, 8 file): "Lihat Laporan" → "Lihat Semua Pengajuan"; status mentah `ok`/`down` → "Berjalan"/"Bermasalah"; label Academia "Nilai & Wisuda"; "Catatan Pengelola Fasilitas"; singkatan dijabarkan (PPID, UKT, EDOM, OJS, TIK, UP2M); `<a href="/notifikasi">` → `<Link>`; komentar Verify diperbarui.
+- Test: file baru `round13-fixes.test.ts`; harness 1362 pass / 0 fail (65 file), CI hijau run 46094186578.
+- OpenAPI live 134 paths / 163 operasi (endpoint putaran 12 kini live); migrasi 018 tetap terakhir.
 
 ### 28 Nov 2026 ~08.05 WIB — HEAD `e8f7518` (118 commit)
 
