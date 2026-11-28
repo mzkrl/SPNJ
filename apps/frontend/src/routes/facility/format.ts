@@ -1,5 +1,6 @@
 // Modul B — format tanggal/jam Indonesia (design-system: "Selasa, 25 Nov 2026",
-// jam "13.00–15.00 WIB"). Tanpa lib/format.ts (belum ada di repo) — helper lokal.
+// jam "13.00–15.00 WIB"). Helper lokal khusus Modul B — lib/format.ts kini ada
+// di repo, tapi fungsinya berbeda (bukan duplikat).
 
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']

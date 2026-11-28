@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, repositoryDetail } from '@/lib/routes'
 import { listKaryaSaya, uploadKarya } from './api'
 import type { KaryaIlmiah, KaryaJenis } from './types'
 import { JENIS_LABEL, PRODI_OPTIONS, STATUS_KARYA_LABEL } from './types'
@@ -272,7 +272,7 @@ export default function UnggahKarya() {
                     {k.ada_file ? 'Berkas PDF tersedia' : 'Berkas belum tersedia'} · Diunduh {k.unduhan}x
                   </p>
                   <div className="mt-4">
-                    <Link to={`/repository/${k.id}`}>
+                    <Link to={repositoryDetail(k.id)}>
                       <Button variant="outline" size="sm">
                         Lihat detail
                       </Button>

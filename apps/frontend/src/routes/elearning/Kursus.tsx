@@ -8,7 +8,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, elearningKursus, elearningKuis, elearningLab } from '@/lib/routes'
 import {
   createKuis,
   createLab,
@@ -89,7 +89,7 @@ function DaftarKursus() {
           {items.map((k) => (
             <Link
               key={k.id}
-              to={`/elearning/kursus/${k.id}`}
+              to={elearningKursus(k.id)}
               className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm hover:border-blue-500"
             >
               <div className="flex items-start justify-between gap-2">
@@ -491,7 +491,7 @@ function DetailKursus({ id }: { id: string }) {
             {kuis.map((k) => (
               <li key={k.id} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3">
                 <div>
-                  <Link to={`/elearning/kuis/${k.id}`} className="font-medium text-blue-700 underline">
+                  <Link to={elearningKuis(k.id)} className="font-medium text-blue-700 underline">
                     {k.judul}
                   </Link>
                   <p className="text-sm text-gray-600">
@@ -528,7 +528,7 @@ function DetailKursus({ id }: { id: string }) {
             {lab.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3">
                 <div>
-                  <Link to={`/elearning/lab/${l.id}`} className="font-medium text-blue-700 underline">
+                  <Link to={elearningLab(l.id)} className="font-medium text-blue-700 underline">
                     {l.judul}
                   </Link>
                   <p className="text-sm text-gray-600">

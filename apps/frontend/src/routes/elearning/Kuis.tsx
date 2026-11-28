@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
+import { elearningKursus } from '@/lib/routes'
 import { useAuth } from '@/lib/auth'
 import { getHasilKuis, getKuis, jawabKuis } from './api'
 import type { HasilKuis, KuisDetail, OpsiKunci } from './types'
@@ -94,7 +95,7 @@ export default function Kuis() {
 
   return (
     <div className="p-6">
-      <Link to={`/elearning/kursus/${kuis.kursus_id}`} className="text-sm text-blue-700 underline">
+      <Link to={elearningKursus(kuis.kursus_id)} className="text-sm text-blue-700 underline">
         ← Kembali ke kursus
       </Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{kuis.judul}</h1>

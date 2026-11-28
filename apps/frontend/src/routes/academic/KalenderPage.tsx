@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import { academicJadwalById } from '@/lib/routes'
 import { Button } from '@/components/ui/button'
 import { academicApi } from './api'
 import { addDays, formatJamRange, formatTanggalId, mondayOf, toISODate, weekDates, weekLabel } from './helpers'
@@ -172,7 +173,7 @@ export default function KalenderPage() {
                         <li key={it.id} className="rounded-lg border border-slate-200 p-3">
                           {it.jenis === 'jadwal_kuliah' && it.referensi_id ? (
                             <Link
-                              to={`/academic/jadwal?jadwal_id=${it.referensi_id}`}
+                              to={academicJadwalById(it.referensi_id)}
                               className="block hover:underline"
                               aria-label={`${it.judul}, ${formatJamRange(it.jam_mulai, it.jam_selesai)} — lihat detail jadwal`}
                             >

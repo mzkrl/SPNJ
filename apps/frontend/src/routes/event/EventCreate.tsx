@@ -110,7 +110,7 @@ export default function EventCreate() {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={handlePublish} disabled={busy}>{busy ? 'Mempublikasikan…' : 'Publikasikan'}</Button>
-            <Link to={`/event/${created.id}`} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 hover:bg-slate-50">
+            <Link to={eventDetail(created.id)} className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-5 text-base font-medium text-slate-700 hover:bg-slate-50">
               Lihat pratinjau
             </Link>
           </div>

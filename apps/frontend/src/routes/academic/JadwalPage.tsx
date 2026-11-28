@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Clock, MapPin, User } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { academicJadwalUbah, academicKelas } from '@/lib/routes'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { academicApi } from './api'
@@ -298,14 +299,14 @@ export default function JadwalPage() {
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link
-                    to={`/academic/kelas/${selected.kelas_id}`}
+                    to={academicKelas(selected.kelas_id)}
                     className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-base font-medium text-slate-900 hover:bg-slate-50"
                   >
                     Lihat kelas
                   </Link>
                   {canEdit ? (
                     <Link
-                      to={`/academic/jadwal/${selected.id}/ubah`}
+                      to={academicJadwalUbah(selected.id)}
                       state={{ jadwal: selected }}
                       className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-4 text-base font-medium text-white hover:bg-primary-600"
                     >

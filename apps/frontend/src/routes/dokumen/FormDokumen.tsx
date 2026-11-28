@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { createDokumen, getDokumen, updateDokumen } from './api'
 import type { DokumenCreate, DokumenKategori } from './types'
+import { dokumenDetail } from '@/lib/routes'
 import { KATEGORI_LABEL, UNIT_OPTIONS } from './types'
 
 function errMessage(e: unknown): string {
@@ -82,7 +83,7 @@ export default function FormDokumen() {
         tahun: tahunNum !== null && Number.isInteger(tahunNum) ? tahunNum : null,
       }
       const hasil = isUbah && id ? await updateDokumen(id, payload) : await createDokumen(payload)
-      navigate(`/dokumen/${hasil.id}`)
+      navigate(dokumenDetail(hasil.id))
     } catch (err) {
       setError(errMessage(err))
     } finally {

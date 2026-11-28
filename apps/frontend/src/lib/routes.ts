@@ -114,7 +114,11 @@ export function route(path: string, params: Record<string, string | number> = {}
 
 // --- Helper berparameter (dipakai Link/navigate, bukan template literal) ---
 export const verifyCode = (code: string): string => route(ROUTES.verifyCode, { code })
+export const verifyKode = (kode: string): string =>
+  `${ROUTES.verify}?kode=${encodeURIComponent(kode)}`
 export const academicJadwalUbah = (id: string): string => route(ROUTES.academicJadwalUbah, { id })
+export const academicJadwalById = (jadwalId: string): string =>
+  `${ROUTES.academicJadwal}?jadwal_id=${encodeURIComponent(jadwalId)}`
 export const academicKelas = (kelasId: string): string => route(ROUTES.academicKelas, { kelasId })
 export const facilityDetail = (id: string): string => route(ROUTES.facilityDetail, { id })
 export const facilityAjukan = (id: string): string => route(ROUTES.facilityAjukan, { id })
@@ -138,6 +142,8 @@ export const organisasiProkerDetail = (prokerId: string): string =>
 export const organisasiProkerProposal = (prokerId: string): string =>
   route(ROUTES.organisasiProkerProposal, { prokerId })
 export const eventDetail = (id: string): string => route(ROUTES.eventDetail, { id })
+export const attendEvent = (eventId: string): string =>
+  `${ROUTES.attend}?event=${encodeURIComponent(eventId)}`
 export const eventPanitia = (id: string): string => route(ROUTES.eventPanitia, { id })
 export const libraryDetail = (id: string): string => route(ROUTES.libraryDetail, { id })
 export const perpustakaanDetail = (id: string): string =>
@@ -150,4 +156,5 @@ export const elearningLab = (id: string): string => route(ROUTES.elearningLab, {
 export const suratDetail = (id: string): string => route(ROUTES.suratDetail, { id })
 export const beasiswaDetail = (id: string): string => route(ROUTES.beasiswaDetail, { id })
 export const dokumenDetail = (id: string): string => route(ROUTES.dokumenDetail, { id })
+export const dokumenUbah = (id: string): string => route(ROUTES.dokumenUbah, { id })
 export const jurusanDetail = (slug: string): string => route(ROUTES.jurusanDetail, { slug })

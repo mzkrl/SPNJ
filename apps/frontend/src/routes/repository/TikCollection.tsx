@@ -23,7 +23,7 @@ import { listKarya } from './api'
 import type { KaryaIlmiah, KaryaJenis } from './types'
 import { JENIS_LABEL } from './types'
 import { ApiError } from '@/api/client'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, repositoryDetail } from '@/lib/routes'
 
 /** Prodi koleksi ini — string kanonik prodi TI (wiring Fase 1 §17). */
 export const TIK_PRODI = 'Teknik Informatika'
@@ -131,7 +131,7 @@ export default function TikCollection() {
                       {k.ada_file ? `Berkas PDF tersedia · Diunduh ${k.unduhan}x` : 'Berkas belum tersedia'}
                     </p>
                     <div className="mt-4">
-                      <Link to={`/repository/${k.id}`}>
+                      <Link to={repositoryDetail(k.id)}>
                         <span className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium">
                           Lihat detail &amp; unduh
                         </span>

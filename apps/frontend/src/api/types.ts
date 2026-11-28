@@ -2,11 +2,11 @@
 // Bentuk sukses: { data: ... } atau { data: [...], meta: { page, per_page, total, total_pages } }.
 // Bentuk error (wire): { error: { code, message, details?, alternatives? } } + request_id.
 // Yang ditampilkan ke user adalah "Kode laporan", bukan error_code mentah.
-// TODO(Sprint 1): bila backend sudah mengekspor /openapi/json, generate tipe
-//   lengkap dari sana dan ganti tipe manual di bawah ini:
+// TODO(Sprint 1): backend SUDAH mengekspor /openapi/json (live 134 paths /
+//   163 operasi, 28 Nov 2026) — generate tipe lengkap dari sana dan ganti
+//   tipe manual di bawah ini:
 //     bunx openapi-typescript <openapi.json> -o src/api/openapi-types.ts
-//   (openapi.json BELUM ADA saat file ini ditulis — backend belum mengekspornya;
-//    tipe di sini ditulis tangan dari openapi-integrasi.md §3, BUKAN ditebak.)
+//   (tipe di sini ditulis tangan dari openapi-integrasi.md §3, BUKAN ditebak.)
 
 import type { Role } from '@superpnj/shared'
 

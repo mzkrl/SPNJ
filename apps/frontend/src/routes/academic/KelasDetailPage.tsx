@@ -15,7 +15,7 @@ import { compareJadwal, formatJamRange } from './helpers'
 import { cardCls, EmptyState, ErrorBox, ListSkeleton, pageWrap, StatusBadge } from './shared'
 import type { JadwalKuliah, KelasDetail, MataKuliah } from './types'
 import { HARI_LIST } from './types'
-import { ROUTES, academicJadwalUbah } from '@/lib/routes'
+import { ROUTES, academicJadwalById, academicJadwalUbah } from '@/lib/routes'
 
 export default function KelasDetailPage() {
   const { kelasId = '' } = useParams()
@@ -145,7 +145,7 @@ export default function KelasDetailPage() {
                           </div>
                           <div className="mt-3 flex flex-wrap gap-2">
                             <Link
-                              to={`${ROUTES.academicJadwal}?jadwal_id=${j.id}`}
+                              to={academicJadwalById(j.id)}
                               className="inline-flex h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-base font-medium text-slate-900 hover:bg-slate-50"
                             >
                               Lihat di jadwal

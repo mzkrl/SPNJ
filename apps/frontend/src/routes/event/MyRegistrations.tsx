@@ -16,7 +16,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, StatusBadge } from './components/EventUi'
 import { formatJam, formatTanggal, formatWaktu } from './helpers'
 import type { EventItem } from './types'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, attendEvent, eventDetail } from '@/lib/routes'
 
 export default function MyRegistrations() {
   const [mine, setMine] = useState<EventItem[]>([])
@@ -88,7 +88,7 @@ export default function MyRegistrations() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-semibold text-slate-900">
-                      <Link to={`/event/${ev.id}`} className="hover:text-primary-700 hover:underline">{ev.judul}</Link>
+                      <Link to={eventDetail(ev.id)} className="hover:text-primary-700 hover:underline">{ev.judul}</Link>
                     </h2>
                     <p className="mt-1 text-base text-slate-600">{formatTanggal(ev.tanggal)} · {formatJam(ev.jam_mulai, ev.jam_selesai)}</p>
                     <p className="mt-1 text-base text-slate-600">Terdaftar pada {formatWaktu(reg.registered_at)}</p>
@@ -97,7 +97,7 @@ export default function MyRegistrations() {
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {reg.status === 'terdaftar' ? (
-                    <Link to={`/attend?event=${ev.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
+                    <Link to={attendEvent(ev.id)} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
                       Buka presensi
                     </Link>
                   ) : null}

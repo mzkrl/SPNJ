@@ -25,6 +25,7 @@ import type { Lab, PengumpulanLab } from './types'
 import { BAHASA_LABEL, BAHASA_OPTIONS, STATUS_PENGUMPULAN_LABEL } from './types'
 import { bahasaBisaDijalankan, jalankanKode, type HasilJalankan } from './CodeRunner'
 import { ApiError } from '@/api/client'
+import { elearningKursus } from '@/lib/routes'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -231,7 +232,7 @@ export default function Lab() {
 
   return (
     <div className="p-6">
-      <Link to={`/elearning/kursus/${lab.kursus_id}`} className="text-sm text-blue-700 underline">
+      <Link to={elearningKursus(lab.kursus_id)} className="text-sm text-blue-700 underline">
         ← Kembali ke kursus
       </Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{lab.judul}</h1>

@@ -4,9 +4,9 @@
 //   <Routes> … {dokumenRoutes} … </Routes>
 //
 // CATATAN: path ditulis LITERAL di sini (bukan ROUTES.* dari lib/routes.ts)
-// karena kunci ROUTES.dokumen belum ada — koordinator menambahkannya
-// saat wiring (lib/routes.ts + App.tsx + AppShell.tsx) dan boleh memindahkan
-// path-path ini ke ROUTES saat itu.
+// — penyimpangan konvensi yang didokumentasikan: registrasi Route memakai
+// path literal sesuai desain modul; ROUTES.dokumen dkk. sudah ada di
+// lib/routes.ts dan dipakai semua navigasi Link/navigate.
 // Route '/dokumen/baru' dan '/dokumen/:id/ubah' didaftar SEBELUM '/dokumen/:id'
 // supaya 'baru'/'ubah' tidak ditangkap parameter dinamis.
 

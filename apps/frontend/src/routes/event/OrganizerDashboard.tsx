@@ -17,7 +17,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
 import { computeCounts, formatJam, formatTanggal, formatWaktu, REGISTRASI_STATUS_LABEL } from './helpers'
 import type { EventItem, RegistrasiEvent, RekapEvent } from './types'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, attendEvent, eventDetail } from '@/lib/routes'
 
 export default function OrganizerDashboard() {
   const { id } = useParams<{ id: string }>()
@@ -103,8 +103,8 @@ export default function OrganizerDashboard() {
             <PageHeader title={`Beranda panitia — ${event.judul}`} desc={`${formatTanggal(event.tanggal)} · ${formatJam(event.jam_mulai, event.jam_selesai)}`}>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <StatusBadge status={event.status} />
-                <Link to={`/event/${event.id}`} className="text-base font-medium text-primary-700 hover:underline">Lihat sebagai peserta →</Link>
-                <Link to={`/attend?event=${event.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
+                <Link to={eventDetail(event.id)} className="text-base font-medium text-primary-700 hover:underline">Lihat sebagai peserta →</Link>
+                <Link to={attendEvent(event.id)} className="inline-flex h-11 items-center rounded-lg bg-primary-700 px-5 text-base font-medium text-white transition-colors duration-150 hover:bg-primary-600">
                   Buka presensi
                 </Link>
               </div>

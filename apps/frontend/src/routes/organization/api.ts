@@ -2,10 +2,10 @@
 // Semua panggilan lewat SATU wrapper `api` (src/api/client.ts, panduan §4.3):
 // cookie session terkirim, error dinormalisasi ke ApiError { code, requestId }.
 // Path mengikuti openapi-integrasi.md §2.1 (D01–D14), BUKAN prefix stub backend
-// (/api/v1/organization) — backend Modul D masih stub saat layar ini ditulis.
+// (/api/v1/organization) — backend Modul D sudah live dengan backend nyata.
 //
-// ASUMSI KONTRAK (belum ada backend D yang bisa dikonfirmasi — laporkan ke Lead
-// bila backend mengembalikan bentuk lain):
+// KONTRAK (catatan bentuk respons D01–D14 — laporkan ke Lead bila backend
+// mengembalikan bentuk lain):
 //  - D12 ajukan: body { tujuan, rundown, kebutuhan } (alur D-03 langkah 1).
 //  - D13 keputusan: body { keputusan: 'setuju' | 'tolak', catatan? } — backend
 //    memetakan 'setuju' ke tahap berikut sesuai peran + status berjalan

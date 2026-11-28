@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, dokumenUbah } from '@/lib/routes'
 import { deleteDokumen, getDokumen } from './api'
 import type { Dokumen } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL } from './types'
@@ -57,7 +57,7 @@ export default function DetailDokumen() {
     setMenghapus(true)
     try {
       await deleteDokumen(id)
-      navigate('/dokumen')
+      navigate(ROUTES.dokumen)
     } catch (e) {
       setHapusErr(errMessage(e))
     } finally {
@@ -132,7 +132,7 @@ export default function DetailDokumen() {
 
       {isAdmin ? (
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link to={`/dokumen/${dokumen.id}/ubah`}>
+          <Link to={dokumenUbah(dokumen.id)}>
             <Button variant="outline">Ubah dokumen</Button>
           </Link>
           {isSuperAdmin ? (

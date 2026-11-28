@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth'
 import { ajukanSurat, listSurat, mySurat } from './api'
 import type { Surat, SuratJenis, SuratStatus } from './types'
 import { SURAT_ALUR, SURAT_JENIS_PILIHAN, SURAT_STATUS_LABEL } from './types'
+import { suratDetail } from '@/lib/routes'
 
 function errMessage(e: unknown): string {
   // Hanya pesan ApiError (Bahasa Indonesia dari server) yang tampil;
@@ -189,7 +190,7 @@ export default function SuratPage() {
                 <p className="mt-1 text-xs text-slate-500">
                   Diajukan {new Date(s.created_at).toLocaleString('id-ID')}
                 </p>
-                <Link to={`/surat/${s.id}`} className="mt-2 inline-block text-sm font-medium text-blue-700 underline">
+                <Link to={suratDetail(s.id)} className="mt-2 inline-block text-sm font-medium text-blue-700 underline">
                   Lihat detail
                 </Link>
               </li>

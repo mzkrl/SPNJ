@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { ROUTES } from '@/lib/routes'
+import { ROUTES, dokumenDetail } from '@/lib/routes'
 import { listDokumen } from './api'
 import type { Dokumen, DokumenKategori } from './types'
 import { KATEGORI_LABEL, UNIT_LABEL, UNIT_OPTIONS } from './types'
@@ -186,7 +186,7 @@ export default function DaftarDokumen() {
                       {d.tautan ? 'Tautan sumber tersedia' : 'Belum ada tautan sumber'}
                     </p>
                     <div className="mt-4">
-                      <Link to={`/dokumen/${d.id}`}>
+                      <Link to={dokumenDetail(d.id)}>
                         <Button variant="outline" size="sm">
                           Lihat detail
                         </Button>

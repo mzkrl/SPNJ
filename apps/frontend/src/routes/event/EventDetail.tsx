@@ -12,7 +12,7 @@ import { eventApi } from './api'
 import { ApiErrorBox, PageHeader, QuotaBar, StatusBadge } from './components/EventUi'
 import { formatJam, formatTanggal, formatWaktu, isFull, waitingPosition } from './helpers'
 import type { EventItem, RegistrasiEvent } from './types'
-import { ROUTES, eventPanitia } from '@/lib/routes'
+import { ROUTES, attendEvent, eventPanitia } from '@/lib/routes'
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>()
@@ -144,7 +144,7 @@ export default function EventDetail() {
                 {mine.status === 'terdaftar' ? (
                   <p className="mt-3 text-base text-slate-700">
                     Tunjukkan QR Anda di pintu masuk — presensi lewat{' '}
-                    <Link to={`/attend?event=${event.id}`} className="font-medium text-primary-700 hover:underline">halaman presensi</Link>
+                    <Link to={attendEvent(event.id)} className="font-medium text-primary-700 hover:underline">halaman presensi</Link>
                     {' '}(dibuka panitia saat acara berlangsung).
                   </p>
                 ) : null}
