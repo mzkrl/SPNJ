@@ -178,6 +178,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        # fetch-depth: 0 WAJIB (temuan putaran 17, 28 Nov 2026): pada push
+        # multi-commit, gitleaks-action v2 memakai mode range
+        # (--log-opts=--no-merges --first-parent <base>...^..<head>);
+        # dengan fetch-depth 1 (default) `git log` fatal "unknown
+        # revision" dan job GAGAL padahal tidak ada secret (run
+        # 46098198080, HEAD d5cda85 — job test 1371 pass, security FAIL).
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
@@ -231,8 +239,11 @@ jobs:
       - name: Pindai secret (gitleaks)
         # Action gitleaks v2 TIDAK menerima input `args` (input apa pun
         # diabaikan dengan warning) — ia menjalankan `gitleaks detect`
-        # atas riwayat git yang ter-checkout (fetch-depth 1 = commit
-        # terbaru). Konfigurasi allowlist dibaca otomatis dari
+        # atas riwayat git yang ter-checkout. Pada push multi-commit ia
+        # memakai mode range (`--log-opts=--no-merges --first-parent
+        # <base>...^..<head>`), jadi checkout di job ini HARUS
+        # `fetch-depth: 0` (lihat komentar di step checkout di atas).
+        # Konfigurasi allowlist dibaca otomatis dari
         # .gitleaks.toml di root repo (nilai dummy test yang sudah
         # dinilai false positive — lihat komentar di file itu).
         # Secret asli apa pun tetap membuat job GAGAL (exit code 2).
