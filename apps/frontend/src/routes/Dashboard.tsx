@@ -621,7 +621,7 @@ export default function Dashboard() {
           </Kartu>
 
           {/* 4. Status Pengajuan Saya — saat ini hanya peminjaman (query pengajuan_saya belum mengembalikan jenis/label). */}
-          <Kartu judul="Status Pengajuan Saya" tautan={{ href: '/pengaduan', label: 'Lihat Semua Pengajuan' }}>
+          <Kartu judul="Status Pengajuan Saya" tautan={{ href: ROUTES.peminjaman, label: 'Lihat Semua Pengajuan' }}>
             {pengajuan.length === 0 ? (
               <Kosong teks="Belum ada pengajuan. Peminjaman fasilitasmu akan tampil di sini." />
             ) : (

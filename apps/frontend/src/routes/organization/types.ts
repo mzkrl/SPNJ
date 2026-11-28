@@ -7,6 +7,21 @@
 
 export type OrganisasiJenis = 'MPM' | 'BEM' | 'HMJ' | 'UKM' | 'KSM' | 'BO' | 'SMPK'
 
+/** Kepanjangan jenis ormawa — terverifikasi dari Buku Panduan Kegiatan
+ *  Kemahasiswaan PNJ (TAP MUSMA No. 05/TAP/MUSMA PNJ/2000): MPM lembaga
+ *  tertinggi/legislatif-yudikatif, BEM lembaga eksekutif tertinggi, HMJ
+ *  eksekutif tiap jurusan, UKM/BO lembaga pelaksana satu bidang peminatan,
+ *  KSM kelompok studi, SMPK lembaga eksekutif Program Khusus. */
+export const ORGANISASI_JENIS_LABEL: Record<OrganisasiJenis, string> = {
+  MPM: 'Majelis Permusyawaratan Mahasiswa',
+  BEM: 'Badan Eksekutif Mahasiswa',
+  HMJ: 'Himpunan Mahasiswa Jurusan',
+  UKM: 'Unit Kegiatan Mahasiswa',
+  KSM: 'Kelompok Studi Mahasiswa',
+  BO: 'Badan Otonom',
+  SMPK: 'Senat Mahasiswa Program Khusus',
+}
+
 export type ProposalStatus =
   | 'draft'
   | 'menunggu_pembimbing'

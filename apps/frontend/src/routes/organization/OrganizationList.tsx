@@ -9,6 +9,7 @@ import { ApiError } from '@/api/client'
 import { listOrganisasi } from './api'
 import { EmptyState, ErrorBox, LoadingSkeleton, ORGANISASI_JENIS } from './helpers'
 import type { Organisasi, OrganisasiJenis } from './types'
+import { ORGANISASI_JENIS_LABEL } from './types'
 import { organisasiDetail } from '@/lib/routes'
 
 export default function OrganizationList() {
@@ -48,8 +49,10 @@ export default function OrganizationList() {
     <main className="mx-auto max-w-5xl px-4 py-6">
       <h1 className="text-2xl font-bold text-slate-900">Organisasi</h1>
       <p className="mt-1 text-slate-600">
-        Direktori organisasi mahasiswa PNJ — MPM, BEM, HMJ, UKM, KSM, BO, dan SMPK. Pilih satu ormawa
-        untuk melihat anggota, struktur, dan prokernya.
+        Direktori organisasi mahasiswa PNJ — MPM (Majelis Permusyawaratan Mahasiswa), BEM (Badan
+        Eksekutif Mahasiswa), HMJ (Himpunan Mahasiswa Jurusan), UKM (Unit Kegiatan Mahasiswa), KSM
+        (Kelompok Studi Mahasiswa), BO (Badan Otonom), dan SMPK (Senat Mahasiswa Program Khusus).
+        Pilih satu ormawa untuk melihat anggota, struktur, dan prokernya.
       </p>
 
       <div className="mt-4">
@@ -81,6 +84,7 @@ export default function OrganizationList() {
           <button
             key={j}
             type="button"
+            title={ORGANISASI_JENIS_LABEL[j]}
             onClick={() => setJenis(j)}
             aria-pressed={jenis === j}
             className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
@@ -119,7 +123,10 @@ export default function OrganizationList() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <h2 className="text-base font-semibold text-slate-900">{o.nama}</h2>
-                      <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800">
+                      <span
+                        title={ORGANISASI_JENIS_LABEL[o.jenis]}
+                        className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800"
+                      >
                         {o.jenis}
                       </span>
                     </div>

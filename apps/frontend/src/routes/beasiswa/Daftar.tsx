@@ -9,7 +9,7 @@ import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { listBeasiswa } from './api'
 import type { Beasiswa } from './types'
-import { JENIS_LABEL } from './types'
+import { labelJenisBeasiswa } from './types'
 import { BEASISWA_PATHS, beasiswaDetail } from './beasiswaRoutes'
 
 function errMessage(e: unknown): string {
@@ -146,7 +146,7 @@ export default function DaftarBeasiswa() {
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
-                      {b.pemberi} · {JENIS_LABEL[b.jenis] ?? 'Jenis tidak diketahui'}
+                      {b.pemberi} · {labelJenisBeasiswa(b.jenis)}
                     </p>
                     <p className="mt-1 text-sm text-slate-600">
                       Kuota: {b.kuota} orang · Batas waktu: {formatTanggal(b.deadline)}

@@ -24,6 +24,7 @@ import {
   hitungProgres,
 } from './helpers'
 import type { AnggotaOrganisasi, Organisasi, Proker } from './types'
+import { ORGANISASI_JENIS_LABEL } from './types'
 import { ROUTES, organisasiProkerBaru, organisasiProkerDetail } from '@/lib/routes'
 
 type Tab = 'anggota' | 'proker'
@@ -147,13 +148,18 @@ export default function OrganizationDetail() {
             <div>
               <h1 className="text-2xl font-bold text-slate-900">{org.nama}</h1>
               <p className="mt-1 text-slate-600">
-                {org.jenis}
+                {ORGANISASI_JENIS_LABEL[org.jenis]} ({org.jenis})
                 {org.jurusan ? ` • ${org.jurusan}` : ''}
                 {org.pembimbing_nama ? ` • Pembimbing: ${org.pembimbing_nama}` : ''}
               </p>
               {org.deskripsi ? <p className="mt-2 max-w-2xl text-slate-700">{org.deskripsi}</p> : null}
             </div>
-            <span className="rounded-full bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800">{org.jenis}</span>
+            <span
+              title={ORGANISASI_JENIS_LABEL[org.jenis]}
+              className="rounded-full bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800"
+            >
+              {org.jenis}
+            </span>
           </div>
 
           {notice ? (

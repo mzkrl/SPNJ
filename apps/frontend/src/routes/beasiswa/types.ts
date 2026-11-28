@@ -35,6 +35,17 @@ export const JENIS_LABEL: Record<string, string> = {
   kampus: 'Kampus',
 }
 
+/** Label jenis beasiswa; nilai di luar peta ditampilkan apa adanya (huruf
+ *  pertama kapital, '_' jadi spasi) — backend memakai string bebas untuk
+ *  jenis, jadi jangan tampilkan 'Jenis tidak diketahui' untuk jenis baru
+ *  yang dibuat admin. */
+export function labelJenisBeasiswa(jenis: string): string {
+  const mapped = JENIS_LABEL[jenis]
+  if (mapped) return mapped
+  const kata = jenis.replaceAll('_', ' ')
+  return kata ? kata[0].toUpperCase() + kata.slice(1) : jenis
+}
+
 export const STATUS_PENGAJUAN_LABEL: Record<PengajuanBeasiswaStatus, string> = {
   diajukan: 'Diajukan',
   lolos_berkas: 'Lolos berkas',

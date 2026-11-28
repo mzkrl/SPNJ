@@ -8,7 +8,7 @@ import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { ajukanBeasiswa, getBeasiswa } from './api'
 import type { Beasiswa } from './types'
-import { JENIS_LABEL } from './types'
+import { labelJenisBeasiswa } from './types'
 import { BEASISWA_PATHS } from './beasiswaRoutes'
 
 function errMessage(e: unknown): string {
@@ -112,7 +112,7 @@ export default function DetailBeasiswa() {
           </div>
           <div className="flex gap-2">
             <dt className="w-32 shrink-0 font-medium">Jenis</dt>
-            <dd>{JENIS_LABEL[item.jenis] ?? 'Jenis tidak diketahui'}</dd>
+            <dd>{labelJenisBeasiswa(item.jenis)}</dd>
           </div>
           <div className="flex gap-2">
             <dt className="w-32 shrink-0 font-medium">Kuota</dt>

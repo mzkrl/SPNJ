@@ -94,14 +94,14 @@ export function proposalStepIndex(status: ProposalStatus): number {
 export function formatTanggal(iso: string | null | undefined): string {
   if (!iso) return '—'
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+  if (Number.isNaN(d.getTime())) return 'Tanggal tidak valid'
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(d)
 }
 
 export function formatTanggalWaktu(iso: string | null | undefined): string {
   if (!iso) return '—'
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+  if (Number.isNaN(d.getTime())) return 'Tanggal tidak valid'
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
     month: 'short',
