@@ -11,15 +11,29 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~09.33 WIB
+## Keadaan saat ini — 28 Nov 2026 ~09.47 WIB
 
-- HEAD `d5cda85`, 134 commit; CI run 46098198080 — job test HIJAU (1371 pass / 0 fail, 66 file), job security GAGAL (gitleaks shallow-checkout pada push multi-commit, bukan secret; diperbaiki fetch-depth: 0 di `.github/workflows/ci.yml` putaran 17).
+- HEAD `312f7c8`, 141 commit; CI HIJAU PENUH tiga kali — run 46098890596 (HEAD `cbdd7fc`), run 46099207654 (HEAD `fd748a6`), run 46099561193 (HEAD `312f7c8`): kedua job sukses di ketiganya, harness 1371 pass / 0 fail, 66 file. (Run 46098198080 putaran 16 yang merah di job security — gitleaks shallow-checkout pada push multi-commit, bukan secret — kini tertutup oleh perbaikan fetch-depth: 0, terkonfirmasi oleh run 46098890596 yang dipicu push multi-commit.)
 - OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47+` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
-- Migrasi terakhir: **018** tetap (putaran 16 tanpa migrasi baru).
+- Migrasi terakhir: **018** tetap (putaran 17 tanpa migrasi baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~09.40 WIB — HEAD `fd748a6` (140 commit)
+
+- CI (`.github/workflows/ci.yml`, `3ae2ee9`): checkout job security kini `fetch-depth: 0` — gitleaks-action v2 memakai mode range pada push multi-commit; checkout shallow (fetch-depth 1) membuat range tidak ada di tree → run 46098198080 merah di job security (bukan secret, 0 leak). Terkonfirmasi hijau oleh run 46098890596 (dipicu push multi-commit — mode range benar-benar terlatih) + run 46099207654 (kedua job sukses di keduanya).
+- Frontend (`abee697`): 21 literal route template `` to={`/…`} `` + `navigate()` → helper ROUTES (4 helper baru: `attendEvent`, `academicJadwalById`, `dokumenUbah`, `verifyKode`) + 3 komentar usang "belum ada" diperbaiki; typecheck 0/0, tes 144/0, build OK.
+- Dokumen (`8aeb1e4`): segmen putaran 16 di 5 dokumen status, panduan naik ke v1.16, `demo-final/` dipindah ke `sprint0/demo-final/` dan ter-track di repo; (`fd748a6`): deck/QA sinkron 1371 tes / 139 commit / CI 46098890596 / ~09.40 WIB; zip di-rebuild (21 file, 557.656 byte).
+- Test: harness 1371 pass / 0 fail (66 file), CI hijau penuh run 46098890596 + 46099207654.
+
+### 28 Nov 2026 ~09.33 WIB — HEAD `d5cda85` (134 commit)
+
+- Backend (`0953c4f`): flock mutual exclusion harness — dua run bersamaan kini terserialisasi (sebelumnya 260 fail 401 palsu); (`d5cda85`): CORS `Access-Control-Expose-Headers: X-Request-Id, Retry-After` + PUT di allow-methods preflight, +3 regression test.
+- Frontend (`ba90c8b`): 5 komentar usang "error_code + request_id" → "Kode laporan", 12 literal `to="/..."` → ROUTES, fallback unduh sertifikat dihapus.
+- Dokumen (`63c03e0`): deck/QA sinkron 1368/66 + API.md:777 dikualifikasi (klaim /openapi/json per deployment saat ini).
+- Test: harness 1371 pass / 0 fail (66 file), CI run 46098198080 — job test HIJAU, job security GAGAL (gitleaks shallow-checkout, bukan secret).
 
 ### 28 Nov 2026 ~09.00 WIB — HEAD `eb4ed47` (127 commit)
 
