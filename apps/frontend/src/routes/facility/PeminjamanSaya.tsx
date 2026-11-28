@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { FacilityApiError, listPeminjaman } from './api'
 import type { Peminjaman } from './types'
 import { formatRentangJam, formatTanggal } from './format'
+import { formatJumlahOrang } from '@/lib/format'
 import { ErrorAlert, PageShell, StatusBadge, toApiError } from './ui'
 import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
@@ -78,7 +79,7 @@ export default function PeminjamanSaya() {
                       {p.fasilitas_nama ?? 'Fasilitas tidak tersedia'}
                     </Link>
                     <p className="mt-1 text-slate-700">
-                      {formatTanggal(p.tanggal)} · {formatRentangJam(p.jam_mulai, p.jam_selesai)} · {p.jumlah_orang} orang
+                      {formatTanggal(p.tanggal)} · {formatRentangJam(p.jam_mulai, p.jam_selesai)} · {formatJumlahOrang(p.jumlah_orang)}
                     </p>
                     <p className="mt-1 text-slate-600">{p.keperluan}</p>
                   </div>

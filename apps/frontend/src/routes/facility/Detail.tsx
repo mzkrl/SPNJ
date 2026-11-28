@@ -17,6 +17,7 @@ import {
 } from './api'
 import type { Availability, Fasilitas, Peminjaman } from './types'
 import { formatGedung, formatJam, formatRentangJam, formatTanggal, isSlotLewat, todayIso } from './format'
+import { formatJumlahOrang } from '@/lib/format'
 // isSlotLewat + jamWibSekarang + tanggalWib pindah ke ./format (wave 3)
 // supaya Ajukan.tsx memakai fungsi yang sama; ekspor ulang di sini agar
 // impor lama (slotLewat.test.ts) tetap jalan.
@@ -143,7 +144,7 @@ export default function DetailFasilitas() {
   return (
     <PageShell
       title={fasilitas.nama}
-      subtitle={`${JENIS_LABEL[fasilitas.jenis] ?? 'Jenis tidak diketahui'} · ${fasilitas.kode}${fasilitas.gedung ? ` · ${formatGedung(fasilitas.gedung)}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas sekitar ${fasilitas.kapasitas} orang` : `Kapasitas ${fasilitas.kapasitas} orang`}`}
+      subtitle={`${JENIS_LABEL[fasilitas.jenis] ?? 'Jenis tidak diketahui'} · ${fasilitas.kode}${fasilitas.gedung ? ` · ${formatGedung(fasilitas.gedung)}` : ''} · ${(fasilitas.kode === 'AULA-VENUE' || fasilitas.kode === 'AULA-01') ? `Kapasitas sekitar ${formatJumlahOrang(fasilitas.kapasitas)}` : `Kapasitas ${formatJumlahOrang(fasilitas.kapasitas)}`}`}
       actions={
         <Link to={ROUTES.fasilitas}>
           <Button variant="outline">← Katalog</Button>

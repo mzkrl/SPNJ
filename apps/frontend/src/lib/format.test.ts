@@ -1,6 +1,6 @@
 // SuperPNJ — lib/format.test.ts — test unit formatDurasi (bun test).
 import { describe, expect, test } from 'bun:test'
-import { formatDurasi, formatTanggalWaktu, tampilKodeLaporan } from './format'
+import { formatDurasi, formatJam, formatJumlahOrang, formatRentangJam, formatTanggalWaktu, tampilKodeLaporan } from './format'
 
 describe('formatDurasi', () => {
   test('di bawah 1 menit → detik', () => {
@@ -56,5 +56,29 @@ describe('formatTanggalWaktu — tanpa detik (walkthrough 28 Nov D20)', () => {
     expect(formatTanggalWaktu(null)).toBe('—')
     expect(formatTanggalWaktu(undefined)).toBe('—')
     expect(formatTanggalWaktu('bukan-tanggal')).toBe('Tanggal tidak valid')
+  })
+})
+
+describe('formatJam / formatRentangJam — spasi sebelum WIB (verifikasi ulang walkthrough 28 Nov 2026 #16)', () => {
+  test('"13:00:00" (TIME Postgres) -> "13.00", bukan "13.00:00"', () => {
+    expect(formatJam('13:00:00')).toBe('13.00')
+    expect(formatJam('13:00')).toBe('13.00')
+    expect(formatJam('08:30')).toBe('08.30')
+  })
+
+  test('rentang SELALU "HH.MM–HH.MM WIB" — spasi sebelum WIB ada di dalam string', () => {
+    expect(formatRentangJam('13:00', '15:00')).toBe('13.00–15.00 WIB')
+    expect(formatRentangJam('13:00:00', '15:00:00')).toBe('13.00–15.00 WIB')
+    expect(formatRentangJam('08:00', '10:00')).toBe('08.00–10.00 WIB')
+    // Regresi harfiah temuan verifikasi: "08.00–10.00WIB" tanpa spasi.
+    expect(formatRentangJam('08:00', '10:00')).not.toContain('00WIB')
+  })
+})
+
+describe('formatJumlahOrang — spasi sebelum satuan (verifikasi ulang walkthrough 28 Nov 2026 #16)', () => {
+  test('1 -> "1 orang", bukan "1orang"', () => {
+    expect(formatJumlahOrang(1)).toBe('1 orang')
+    expect(formatJumlahOrang(5)).toBe('5 orang')
+    expect(formatJumlahOrang(25)).toBe('25 orang')
   })
 })

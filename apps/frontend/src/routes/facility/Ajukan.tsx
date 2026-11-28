@@ -21,7 +21,7 @@ import {
 import type { Availability, Fasilitas } from './types'
 import { formatRentangJam, formatTanggal, isSlotLewat, todayIso } from './format'
 import { AccessDenied, ErrorAlert, FASILITAS_STATUS_LABEL, PageShell, SlotGrid, toApiError } from './ui'
-import { tampilKodeLaporan } from '@/lib/format'
+import { formatJumlahOrang, tampilKodeLaporan } from '@/lib/format'
 import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
 export default function AjukanPeminjaman() {
@@ -183,7 +183,7 @@ export default function AjukanPeminjaman() {
                 className="h-11 rounded-lg border border-slate-300 px-3"
                 required
               />
-              <span className="text-sm font-normal text-slate-500">Kapasitas {fasilitas.nama}: {fasilitas.kapasitas} orang.</span>
+              <span className="text-sm font-normal text-slate-500">Kapasitas {fasilitas.nama}: {formatJumlahOrang(fasilitas.kapasitas)}.</span>
             </label>
 
             {submitError ? (

@@ -39,6 +39,41 @@ export function formatTanggalWaktu(iso: string | null | undefined): string {
 }
 
 /**
+ * "13:00" / "13:00:00" (TIME Postgres) -> "13.00". Potong ke HH:MM dulu:
+ * `replace(':', '.')` hanya mengganti titik dua pertama sehingga
+ * "13:00:00" jadi "13.00:00" (akar defect walkthrough 28 Nov 2026 D5).
+ * Nilai tak berbentuk jam dikembalikan apa adanya.
+ */
+export function formatJam(hhmm: string): string {
+  const [h, m] = hhmm.split(':')
+  if (h === undefined || m === undefined || h === '' || m === '') return hhmm
+  return `${h}.${m}`
+}
+
+/**
+ * Rentang jam KANONIK dengan spasi sebelum WIB: "13:00"–"15:00" ->
+ * "13.00–15.00 WIB". Spasi HIDUP DI DALAM string hasil — call site
+ * TIDAK BOLEH menempel " WIB" sendiri (`{x} WIB` di JSX rapuh: spasi
+ * JSX hilang bila baris dirapikan ulang, itulah "13.00–15.00WIB" di
+ * verifikasi ulang walkthrough 28 Nov 2026). Satu sumber: helper lokal
+ * lain (facility/format, Dashboard, academic) harus mengembalikan
+ * rentang TANPA " WIB" lalu memakai helper ini, atau mendelegasikan ke
+ * helper ini — jangan ada dua perumus "…WIB" yang berbeda.
+ */
+export function formatRentangJam(mulai: string, selesai: string): string {
+  return `${formatJam(mulai)}–${formatJam(selesai)} WIB`
+}
+
+/**
+ * Jumlah orang KANONIK dengan spasi sebelum satuan: 1 -> "1 orang".
+ * Alasan sama seperti formatRentangJam: `{n} orang` di JSX rapuh
+ * ("1orang" di verifikasi ulang walkthrough 28 Nov 2026).
+ */
+export function formatJumlahOrang(n: number): string {
+  return `${n} orang`
+}
+
+/**
  * Tampilkan request_id ke user sebagai "Kode laporan" TANPA prefiks mentah
  * `req_` (de-slop putaran 10 Fase 2). Nilai yang tidak berawalan `req_`
  * dikembalikan apa adanya; `req_unknown` tidak pernah sampai ke sini

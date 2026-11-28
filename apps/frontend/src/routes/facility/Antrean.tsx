@@ -17,6 +17,7 @@ import {
 } from './api'
 import type { Peminjaman } from './types'
 import { formatRentangJam, formatTanggal } from './format'
+import { formatJumlahOrang } from '@/lib/format'
 import { AccessDenied, ErrorAlert, PageShell, toApiError } from './ui'
 import { ROUTES, peminjamanDetail } from '@/lib/routes'
 
@@ -145,7 +146,7 @@ export default function AntreanPersetujuan() {
                     {formatTanggal(p.tanggal)} · {formatRentangJam(p.jam_mulai, p.jam_selesai)}
                   </p>
                 </td>
-                <td className="px-3 py-2">{p.peminjam_nama ?? 'Nama tidak tersedia'} · {p.jumlah_orang} orang</td>
+                <td className="px-3 py-2">{p.peminjam_nama ?? 'Nama tidak tersedia'} · {formatJumlahOrang(p.jumlah_orang)}</td>
                 <td className="px-3 py-2">{p.keperluan}</td>
                 <td className="px-3 py-2">
                   {openId === p.id ? (
