@@ -134,7 +134,7 @@ export default function KelasDetailPage() {
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
                             <span className="inline-flex items-center gap-1.5">
-                              <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)} WIB
+                              <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)}
                             </span>
                             <span className="inline-flex items-center gap-1.5">
                               <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? 'Ruangan tidak tersedia'}

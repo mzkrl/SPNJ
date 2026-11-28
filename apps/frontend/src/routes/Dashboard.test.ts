@@ -60,13 +60,13 @@ describe('tanggal (WIB)', () => {
     expect(formatTanggalPanjang(NOW)).toBe('Kamis, 26 Nov 2026')
   })
   test('formatRentangJam memakai titik', () => {
-    expect(formatRentangJam('10:00', '12:00')).toBe('10.00–12.00')
-    expect(formatRentangJam('13:00', null)).toBe('13.00')
+    expect(formatRentangJam('10:00', '12:00')).toBe('10.00–12.00 WIB')
+    expect(formatRentangJam('13:00', null)).toBe('13.00 WIB')
     expect(formatRentangJam(null, null)).toBe('—')
   })
   test('"HH:MM:SS" tidak menyisakan ":00" (walkthrough 28 Nov D5)', () => {
-    expect(formatRentangJam('13:00:00', '15:00:00')).toBe('13.00–15.00')
-    expect(formatRentangJam('13:00:00', null)).toBe('13.00')
+    expect(formatRentangJam('13:00:00', '15:00:00')).toBe('13.00–15.00 WIB')
+    expect(formatRentangJam('13:00:00', null)).toBe('13.00 WIB')
   })
 })
 

@@ -256,7 +256,7 @@ export default function UbahJadwalPage() {
           </p>
           <p className="mt-2 text-base text-slate-900">
             {saved.mata_kuliah_nama ?? jadwal.mata_kuliah_nama ?? 'Mata kuliah'} — {saved.hari},{' '}
-            {formatJamRange(saved.jam_mulai, saved.jam_selesai)} WIB di {saved.ruangan_nama ?? '—'}.
+            {formatJamRange(saved.jam_mulai, saved.jam_selesai)} di {saved.ruangan_nama ?? '—'}.
             Mahasiswa kelas {saved.kelas_nama ?? '—'} diberi tahu lewat notifikasi,
             beserta alasan perubahannya.
           </p>
@@ -289,7 +289,7 @@ export default function UbahJadwalPage() {
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Ubah jadwal satu pertemuan</h1>
       <p className="mt-1 text-base text-slate-700">
         {jadwal.mata_kuliah_nama ?? 'Mata kuliah belum tersedia'} · {jadwal.kelas_nama ?? '—'} ·{' '}
-        {jadwal.hari}, {formatJamRange(jadwal.jam_mulai, jadwal.jam_selesai)} WIB ·{' '}
+        {jadwal.hari}, {formatJamRange(jadwal.jam_mulai, jadwal.jam_selesai)} ·{' '}
         {jadwal.ruangan_nama ?? '—'} · <StatusBadge status={jadwal.status} />
       </p>
 
@@ -426,7 +426,7 @@ export default function UbahJadwalPage() {
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="text-base font-semibold text-slate-900">Periksa bentrok dulu</p>
           <p className="mt-1 text-base text-slate-700">
-            Jadwal baru ({formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'} WIB)
+            Jadwal baru ({formatTanggalId(tanggalCek)}, {jamMulai && jamSelesai ? formatJamRange(jamMulai, jamSelesai) : '—'})
             diperiksa terhadap jadwal aktif, peminjaman yang disetujui/dipakai, event,
             dan perawatan di ruangan tersebut.
           </p>
@@ -451,7 +451,7 @@ export default function UbahJadwalPage() {
                     {conflict.penabrak.map((p) => (
                       <li key={`${p.type}-${p.id}`}>
                         {p.label}
-                        {p.jam_mulai && p.jam_selesai ? ` (${formatJamRange(p.jam_mulai, p.jam_selesai)} WIB)` : ''}
+                        {p.jam_mulai && p.jam_selesai ? ` (${formatJamRange(p.jam_mulai, p.jam_selesai)})` : ''}
                       </li>
                     ))}
                   </ul>
@@ -531,7 +531,7 @@ function ConflictAlternatives({
         {alternatives.map((alt) => (
           <li key={`${alt.tanggal}-${alt.jam_mulai}`} className="flex flex-wrap items-center gap-2">
             <span className="text-base text-slate-900">
-              {formatTanggalId(alt.tanggal)} · {formatJamRange(alt.jam_mulai, alt.jam_selesai)} WIB
+              {formatTanggalId(alt.tanggal)} · {formatJamRange(alt.jam_mulai, alt.jam_selesai)}
             </span>
             <Button type="button" variant="outline" size="sm" onClick={() => onPick(alt)}>
               Pakai jadwal ini

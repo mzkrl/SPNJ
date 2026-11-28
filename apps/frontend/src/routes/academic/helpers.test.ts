@@ -15,10 +15,10 @@ import {
 
 describe('formatJamRange', () => {
   test('memakai titik, bukan titik dua (design-system §2.2)', () => {
-    expect(formatJamRange('10:00', '12:00')).toBe('10.00–12.00')
+    expect(formatJamRange('10:00', '12:00')).toBe('10.00–12.00 WIB')
   })
   test('"HH:MM:SS" dari TIME Postgres tidak menyisakan ":00" (walkthrough 28 Nov D5)', () => {
-    expect(formatJamRange('13:00:00', '15:00:00')).toBe('13.00–15.00')
+    expect(formatJamRange('13:00:00', '15:00:00')).toBe('13.00–15.00 WIB')
   })
 })
 

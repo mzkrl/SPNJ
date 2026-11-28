@@ -231,7 +231,7 @@ export default function JadwalPage() {
                         </span>
                         <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
                           <span className="inline-flex items-center gap-1.5">
-                            <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)} WIB
+                            <Clock className="size-4" aria-hidden /> {formatJamRange(j.jam_mulai, j.jam_selesai)}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
                             <MapPin className="size-4" aria-hidden /> {j.ruangan_nama ?? '—'}
@@ -273,7 +273,7 @@ export default function JadwalPage() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Jam</dt>
-                    <dd className="font-medium text-slate-900">{formatJamRange(selected.jam_mulai, selected.jam_selesai)} WIB</dd>
+                    <dd className="font-medium text-slate-900">{formatJamRange(selected.jam_mulai, selected.jam_selesai)}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Ruangan</dt>

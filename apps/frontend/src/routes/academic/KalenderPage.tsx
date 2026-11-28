@@ -180,7 +180,7 @@ export default function KalenderPage() {
                           </span>
                           <span className="mt-1 flex flex-wrap gap-x-3 text-sm text-slate-700">
                             <span className="inline-flex items-center gap-1.5">
-                              <Clock className="size-4" aria-hidden /> {formatJamRange(it.jam_mulai, it.jam_selesai)} WIB
+                              <Clock className="size-4" aria-hidden /> {formatJamRange(it.jam_mulai, it.jam_selesai)}
                             </span>
                             {it.fasilitas_nama ? <span>{it.fasilitas_nama}</span> : null}
                           </span>

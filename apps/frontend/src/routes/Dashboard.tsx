@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
-import { tampilKodeLaporan } from '@/lib/format'
+import { formatRentangJam as formatRentangJamKanonik, tampilKodeLaporan } from '@/lib/format'
 import { ROLE_LABELS, useAuth } from '@/lib/auth'
 import { ROUTES } from '@/lib/routes'
 import { fetchUnreadCount } from '@/routes/Notifications'
@@ -184,7 +184,10 @@ export function formatTanggalPanjang(date: Date): string {
   }).format(date)
 }
 
-/** "10.00–12.00" — jam memakai titik + WIB di tempat pemakaian (§4.4).
+/** "10.00–12.00 WIB" — spasi sebelum WIB hidup DI DALAM string hasil
+ *  (delegasi ke helper kanonik lib/format; `{x} WIB` di JSX rapuh: spasi
+ *  JSX hilang bila baris dirapikan ulang — itulah "13.00–15.00WIB" di
+ *  verifikasi ulang walkthrough 28 Nov 2026).
  *  Potong ke HH:MM dulu — "13:00:00" (TIME Postgres) harus jadi "13.00",
  *  bukan "13.00:00" (akar defect walkthrough 28 Nov D5). */
 export function formatRentangJam(jamMulai?: string | null, jamSelesai?: string | null): string {
@@ -193,8 +196,9 @@ export function formatRentangJam(jamMulai?: string | null, jamSelesai?: string |
     const [h, m] = j.split(':')
     return h !== undefined && m !== undefined && h !== '' && m !== '' ? `${h}.${m}` : j
   }
-  if (jamMulai && jamSelesai) return `${rapikan(jamMulai)}–${rapikan(jamSelesai)}`
-  return rapikan(jamMulai) || rapikan(jamSelesai) || '—'
+  if (jamMulai && jamSelesai) return formatRentangJamKanonik(jamMulai, jamSelesai)
+  const satu = rapikan(jamMulai) || rapikan(jamSelesai)
+  return satu ? `${satu} WIB` : '—'
 }
 
 /** "23.59" dari ISO date-time (jam WIB). */
@@ -720,7 +724,7 @@ export default function Dashboard() {
                     <li key={k.id} className="rounded-lg border border-slate-200 px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-base font-semibold text-slate-900">
-                          {formatRentangJam(k.jam_mulai, k.jam_selesai)} WIB
+                          {formatRentangJam(k.jam_mulai, k.jam_selesai)}
                         </p>
                         {berlangsung ? <Lencana tone="primer">● Sedang Berlangsung</Lencana> : null}
                         {k.status === 'diganti' ? <Lencana tone="amber">▲ Jadwal Berubah</Lencana> : null}
@@ -807,7 +811,7 @@ export default function Dashboard() {
                   const detailBaris = [
                     p.jenis === 'peminjaman' ? p.fasilitas : null,
                     p.tanggal ? formatTanggalPanjang(new Date(`${p.tanggal}T12:00:00+07:00`)) : null,
-                    p.jam_mulai && p.jam_selesai ? `${formatRentangJam(p.jam_mulai, p.jam_selesai)} WIB` : null,
+                    p.jam_mulai && p.jam_selesai ? `${formatRentangJam(p.jam_mulai, p.jam_selesai)}` : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')
@@ -843,7 +847,7 @@ export default function Dashboard() {
                   <li key={item.id} className="rounded-lg border border-slate-200 px-4 py-3">
                     <p className="text-base font-semibold text-slate-900">{item.judul ?? 'Peminjaman'}</p>
                     <p className="mt-1 text-base text-slate-600">
-                      {formatRentangJam(item.jam_mulai, item.jam_selesai)} WIB
+                      {formatRentangJam(item.jam_mulai, item.jam_selesai)}
                       {item.fasilitas_nama ? ` · ${item.fasilitas_nama}` : ''}
                     </p>
                   </li>
@@ -868,7 +872,7 @@ export default function Dashboard() {
                       </div>
                       <p className="mt-1 text-base text-slate-600">
                         {e.tanggal ? formatTanggalPanjang(new Date(`${e.tanggal}T12:00:00+07:00`)) : '—'}
-                        {e.jam_mulai ? ` · ${formatRentangJam(e.jam_mulai, e.jam_selesai)} WIB` : ''}
+                        {e.jam_mulai ? ` · ${formatRentangJam(e.jam_mulai, e.jam_selesai)}` : ''}
                       </p>
                       {typeof e.kuota === 'number' && typeof e.terdaftar === 'number' ? (
                         <p className="mt-1 text-base text-slate-600">

@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
+import { formatJumlahOrang } from '@/lib/format'
 import { ajukanBeasiswa, getBeasiswa, myPengajuan } from './api'
 import type { Beasiswa } from './types'
 import { labelJenisBeasiswa } from './types'
@@ -142,7 +143,7 @@ export default function DetailBeasiswa() {
           </div>
           <div className="flex gap-2">
             <dt className="w-32 shrink-0 font-medium">Kuota</dt>
-            <dd>{item.kuota} orang</dd>
+            <dd>{formatJumlahOrang(item.kuota)}</dd>
           </div>
           <div className="flex gap-2">
             <dt className="w-32 shrink-0 font-medium">Batas waktu</dt>

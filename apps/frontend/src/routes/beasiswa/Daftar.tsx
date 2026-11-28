@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import { useAuth } from '@/lib/auth'
+import { formatJumlahOrang } from '@/lib/format'
 import { listBeasiswa } from './api'
 import type { Beasiswa } from './types'
 import { labelJenisBeasiswa } from './types'
@@ -149,7 +150,7 @@ export default function DaftarBeasiswa() {
                       {b.pemberi} · {labelJenisBeasiswa(b.jenis)}
                     </p>
                     <p className="mt-1 text-sm text-slate-600">
-                      Kuota: {b.kuota} orang · Batas waktu: {formatTanggal(b.deadline)}
+                      Kuota: {formatJumlahOrang(b.kuota)} · Batas waktu: {formatTanggal(b.deadline)}
                     </p>
                     {b.deskripsi ? (
                       <p className="mt-2 text-slate-700">{b.deskripsi}</p>

@@ -3,6 +3,7 @@
 
 import type { AlternativeSlot, ErrorDetailItem, Hari } from './types'
 import { HARI_LIST } from './types'
+import { formatRentangJam as formatRentangJamKanonik } from '@/lib/format'
 
 /** "10:00" -> "10.00" (design-system §2.2: jam 24 jam, titik sebagai pemisah).
  *  Potong ke HH:MM dulu (split ':') — "10:00:00" dari TIME Postgres harus
@@ -25,8 +26,11 @@ export function labelPekan(pekan: string | null | undefined): string {
   return pekan
 }
 
+/** Rentang jam dengan spasi sebelum WIB — delegasi ke helper kanonik
+ *  lib/format (`{x} WIB` di JSX rapuh: "13.00–15.00WIB" di verifikasi
+ *  ulang walkthrough 28 Nov 2026). */
 export function formatJamRange(jamMulai: string, jamSelesai: string): string {
-  return `${formatJam(jamMulai)}–${formatJam(jamSelesai)}`
+  return formatRentangJamKanonik(jamMulai, jamSelesai)
 }
 
 /** "2026-11-26" -> "Kamis, 26 Nov 2026" (Bahasa Indonesia, design-system §4.4). */

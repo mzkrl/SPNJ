@@ -617,7 +617,7 @@ Katalog buku, peminjaman (14 hari, maksimal 3 buku aktif), pengembalian, laporan
 | GET | `/api/v1/perpustakaan/buku/:id` | Semua | Detail satu buku. |
 | POST | `/api/v1/perpustakaan/buku` | Adm, SA | Tambah buku ke katalog. |
 | POST | `/api/v1/perpustakaan/pinjam` | Mhs, Dsn | Pinjam buku (maksimal 3 aktif, 14 hari). |
-| GET | `/api/v1/perpustakaan/pinjaman` | Semua | Daftar pinjaman (mahasiswa/dosen: miliknya; admin: semua). |
+| GET | `/api/v1/perpustakaan/pinjaman` | Semua | Daftar pinjaman (`scope=saya` default: hanya milik pemanggil; `scope=semua`: semua pinjaman, hanya Adm/SA). |
 | GET | `/api/v1/perpustakaan/pinjaman/:id` | Semua | Detail satu pinjaman. |
 | POST | `/api/v1/perpustakaan/pinjaman/:id/kembali` | Mhs, Dsn, Adm, SA | Kembalikan buku (pinjaman → `dikembalikan`, stok bertambah). |
 | POST | `/api/v1/perpustakaan/pinjaman/:id/hilang` | Adm, SA | Tandai buku hilang (stok berkurang, catatan denda dicatat). |
