@@ -37,12 +37,54 @@ import { auth, type Role } from './auth'
 import { getSql } from './db'
 import { AppError } from '../errors'
 import {
-  CalendarResponse,
   ConflictsResponse,
   Dashboard,
   DataEnvelope,
   SearchResponse,
 } from '../lib/response-schemas'
+
+// --- Skema respons C07 lokal (walkthrough 28 Nov 2026, #4) ---
+// Frontend (routes/academic/shared.tsx JENIS_META + KalenderPage.tsx:162)
+// membaca `item.jenis` dengan nilai 'jadwal_kuliah' | 'peminjaman' |
+// 'event' | 'maintenance'. Backend selama ini hanya mengembalikan `sumber`
+// ('jadwal' | 'peminjaman' | 'event' | 'maintenance') — `it.jenis` selalu
+// undefined sehingga semua badge tampil "Jenis tidak diketahui".
+// Perbaikan ADITIF di sumber (file ini): tiap item membawa `jenis` dengan
+// nilai kontrak frontend, `sumber` TETAP dipertahankan (kompatibel).
+// Skema didefinisikan lokal di sini karena lib/response-schemas.ts di luar
+// modul yang boleh diubah — dan validasi respons Elysia itu ketat: field
+// yang tidak ada di skema DIHAPUS dari respons HTTP (lihat header dto
+// academia), jadi `jenis` wajib ada di skema route ini, bukan hanya di handler.
+const CalendarJenis = t.Union([
+  t.Literal('jadwal_kuliah'),
+  t.Literal('peminjaman'),
+  t.Literal('event'),
+  t.Literal('maintenance'),
+])
+const CalendarNullableString = t.Union([t.String(), t.Null()])
+const CalendarItemWithJenis = t.Object({
+  sumber: t.String(),
+  jenis: CalendarJenis,
+  id: t.String(),
+  judul: CalendarNullableString,
+  tanggal: CalendarNullableString,
+  jam_mulai: CalendarNullableString,
+  jam_selesai: CalendarNullableString,
+  fasilitas_id: CalendarNullableString,
+  fasilitas_nama: CalendarNullableString,
+  kelas_id: CalendarNullableString,
+  kelas_nama: CalendarNullableString,
+  status: CalendarNullableString,
+  referensi_id: CalendarNullableString,
+})
+const CalendarResponseWithJenis = t.Object({
+  data: t.Array(CalendarItemWithJenis),
+  meta: t.Object({
+    dari: t.String(),
+    sampai: t.String(),
+    total: t.Integer(),
+  }),
+})
 
 /** Executor query berparameter — `sql.unsafe(text, values)` di produksi. */
 export type SqlExec = (text: string, values: unknown[]) => Promise<Array<Record<string, unknown>>>
@@ -236,6 +278,9 @@ export function buildCalendarQuery(opts: CalendarQueryOpts): { text: string; val
 
 export interface CalendarItem {
   sumber: string
+  /** Jenis kontrak frontend (JENIS_META): 'jadwal_kuliah' untuk sumber
+   *  'jadwal', selain itu sama dengan `sumber`. */
+  jenis: CalendarJenis
   id: string
   judul: string | null
   tanggal: string | null
@@ -266,6 +311,18 @@ export function validateCalendarRange(dari: string | undefined, sampai: string |
   return { dari: d, sampai: s }
 }
 
+/** Jenis kalender kontrak frontend (JENIS_META di routes/academic/shared.tsx). */
+export type CalendarJenis = 'jadwal_kuliah' | 'peminjaman' | 'event' | 'maintenance'
+
+/** `sumber` (nilai UNION ALL) -> `jenis` (kontrak frontend JENIS_META).
+ *  Hanya 'jadwal' yang berubah nama ('jadwal_kuliah'); sisanya identik. */
+const JENIS_DARI_SUMBER: Record<string, CalendarJenis> = {
+  jadwal: 'jadwal_kuliah',
+  peminjaman: 'peminjaman',
+  event: 'event',
+  maintenance: 'maintenance',
+}
+
 export async function getCalendar(
   exec: SqlExec,
   opts: { dari?: string; sampai?: string; fasilitasId?: string | null; kelasId?: string | null; scope: CalendarScope },
@@ -276,6 +333,9 @@ export async function getCalendar(
   return {
     items: rows.map((r) => ({
       sumber: String(r.sumber),
+      // Fallback 'event' tidak terjangkau: UNION ALL hanya menghasilkan
+      // keempat sumber di atas. Dipakai supaya tipe tetap CalendarJenis.
+      jenis: JENIS_DARI_SUMBER[String(r.sumber)] ?? 'event',
       id: String(r.id),
       judul: typeof r.judul === 'string' ? r.judul : null,
       tanggal: toTanggal(r.tanggal),
@@ -677,7 +737,7 @@ export const calendarViewPlugin = new Elysia({ name: 'calendar-view' })
         fasilitas_id: t.Optional(t.String({ format: 'uuid' })),
         kelas_id: t.Optional(t.String({ format: 'uuid' })),
       }),
-      response: { 200: CalendarResponse },
+      response: { 200: CalendarResponseWithJenis },
     },
     async ({ query, user, activeRole }) => {
       const scope = await resolveScope(execDefault, user.id, activeRole)

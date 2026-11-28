@@ -56,7 +56,7 @@
 //  wiring; cast HARUS tetap ada sesudah wiring (tipe union di audit.ts
 //  baru mengenal nama-nama itu setelah ditambah — cast tidak merugikan).
 
-import { getSql } from '../../core/db'
+import { escapeLikePattern, getSql } from '../../core/db'
 import { write as writeAudit, type AuditAction, type AuditEntity, type AuditTx } from '../../core/audit'
 import { AppError, mapPgError, notFound } from '../../errors'
 import type {
@@ -139,6 +139,96 @@ function validationError(message: string, details?: unknown): AppError {
   const err = new AppError(400, 'VALIDATION_ERROR', message)
   if (details !== undefined) (err as AppError & { details?: unknown }).details = details
   return err
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// ---------------------------------------------------------------------------
+// Resolve nama -> id (walkthrough 28 Nov 2026, dosen D6 / admin D3 /
+// petugas D14): form + placeholder memakai NAMA ("Algoritma & Pemrograman",
+// nama mahasiswa), bukan UUID mentah. Bila input bukan UUID, resolve
+// server-side: cocok persis dulu (nama, tak peduli kapital; mahasiswa juga
+// NIM), lalu cocok sebagian (ILIKE %...%). Tidak ketemu atau ambigu ->
+// 400 VALIDATION_ERROR dengan pesan yang membantu (bukan error mentah
+// "must match format uuid" dari TypeBox). UUID tetap diterima apa adanya
+// (kompatibel dengan pemanggil lama + API key).
+// ---------------------------------------------------------------------------
+
+type SqlFn = import('postgres').Sql
+
+interface NamaRow {
+  id: string
+  nama: string
+  kode?: string | null
+}
+
+function namaTidakKetemu(label: string, nama: string, contoh: string): AppError {
+  return validationError(
+    `${label} "${nama}" tidak ditemukan. ${contoh}`,
+  )
+}
+
+function namaAmbigu(label: string, nama: string, cocok: NamaRow[]): AppError {
+  const daftar = cocok
+    .slice(0, 5)
+    .map((r) => (r.kode ? `${r.nama} (${r.kode})` : r.nama))
+    .join(', ')
+  return validationError(
+    `${label} "${nama}" cocok dengan ${cocok.length} ${label.toLowerCase()}: ${daftar}. Tulis nama lengkap atau ID-nya.`,
+  )
+}
+
+/** Resolve mahasiswa: UUID -> apa adanya; nama/NIM -> id baris mahasiswa. */
+async function resolveMahasiswaId(sql: SqlFn, raw: string): Promise<string> {
+  const nama = raw.trim()
+  if (UUID_RE.test(nama)) return nama
+  if (nama.length === 0) throw validationError('mahasiswa_id wajib diisi')
+  const literal = escapeLikePattern(nama)
+  // 1) Cocok persis: nama (case-insensitive) atau NIM.
+  const exact = (await sql`
+    SELECT u.id, u.nama FROM users u JOIN mahasiswa m ON m.user_id = u.id
+    WHERE u.nama ILIKE ${literal} OR m.nim ILIKE ${literal}`) as unknown as NamaRow[]
+  if (exact.length === 1) return exact[0].id
+  if (exact.length > 1) throw namaAmbigu('Mahasiswa', nama, exact)
+  // 2) Cocok sebagian pada nama.
+  const like = `%${literal}%`
+  const partial = (await sql`
+    SELECT u.id, u.nama FROM users u JOIN mahasiswa m ON m.user_id = u.id
+    WHERE u.nama ILIKE ${like} ORDER BY u.nama ASC`) as unknown as NamaRow[]
+  if (partial.length === 1) return partial[0].id
+  if (partial.length > 1) throw namaAmbigu('Mahasiswa', nama, partial)
+  throw namaTidakKetemu(
+    'Mahasiswa',
+    nama,
+    'Tulis nama lengkap mahasiswa (sesuai data kampus) atau ID mahasiswa.',
+  )
+}
+
+/** Resolve mata kuliah: UUID -> apa adanya; nama/kode -> id mata_kuliah. */
+async function resolveMataKuliahId(sql: SqlFn, raw: string): Promise<string> {
+  const nama = raw.trim()
+  if (UUID_RE.test(nama)) return nama
+  if (nama.length === 0) throw validationError('mata_kuliah_id wajib diisi')
+  const literal = escapeLikePattern(nama)
+  // 1) Cocok persis: nama atau kode (case-insensitive).
+  const exact = (await sql`
+    SELECT id, kode, nama FROM mata_kuliah
+    WHERE deleted_at IS NULL AND (nama ILIKE ${literal} OR kode ILIKE ${literal})`) as unknown as NamaRow[]
+  if (exact.length === 1) return exact[0].id
+  if (exact.length > 1) throw namaAmbigu('Mata kuliah', nama, exact)
+  // 2) Cocok sebagian pada nama atau kode.
+  const like = `%${literal}%`
+  const partial = (await sql`
+    SELECT id, kode, nama FROM mata_kuliah
+    WHERE deleted_at IS NULL AND (nama ILIKE ${like} OR kode ILIKE ${like})
+    ORDER BY kode ASC`) as unknown as NamaRow[]
+  if (partial.length === 1) return partial[0].id
+  if (partial.length > 1) throw namaAmbigu('Mata kuliah', nama, partial)
+  throw namaTidakKetemu(
+    'Mata kuliah',
+    nama,
+    'Tulis nama/kode lengkap mata kuliah (mis. "Algoritma & Pemrograman" atau "TI102") atau ID mata kuliah.',
+  )
 }
 
 function invalidTransition(message: string): AppError {
@@ -526,12 +616,15 @@ export const academiaService: AcademiaService = {
   async inputNilai(auth, input) {
     await requireDosenAdmin(auth)
     const sql = getSql()
+    // Walkthrough 28 Nov 2026: terima NAMA, bukan hanya UUID.
+    const mahasiswaId = await resolveMahasiswaId(sql, input.mahasiswa_id)
+    const mataKuliahId = await resolveMataKuliahId(sql, input.mata_kuliah_id)
     // Mahasiswa + matkul harus ada (404 lebih ramah dari 500 FK).
     const mhs = await sql<Array<{ id: string }>>`
-      SELECT id FROM users WHERE id = ${input.mahasiswa_id} LIMIT 1`
+      SELECT id FROM users WHERE id = ${mahasiswaId} LIMIT 1`
     if (!mhs[0]) throw notFound('Mahasiswa')
     const mk = await sql<Array<{ id: string }>>`
-      SELECT id FROM mata_kuliah WHERE id = ${input.mata_kuliah_id} LIMIT 1`
+      SELECT id FROM mata_kuliah WHERE id = ${mataKuliahId} LIMIT 1`
     if (!mk[0]) throw notFound('Mata kuliah')
     const nilaiAngka = input.nilai_angka ?? NILAI_ANGKA[input.nilai_huruf]
     if (nilaiAngka === undefined) {
@@ -545,7 +638,7 @@ export const academiaService: AcademiaService = {
       result = await sql.begin(async (tx) => {
         const rows = (await tx`
           INSERT INTO nilai (mahasiswa_id, mata_kuliah_id, semester, nilai_huruf, nilai_angka, diinput_oleh)
-          VALUES (${input.mahasiswa_id}, ${input.mata_kuliah_id}, ${input.semester},
+          VALUES (${mahasiswaId}, ${mataKuliahId}, ${input.semester},
                   ${input.nilai_huruf}, ${nilaiAngka}, ${auth.userId})
           ON CONFLICT (mahasiswa_id, mata_kuliah_id, semester)
           DO UPDATE SET nilai_huruf = EXCLUDED.nilai_huruf,
@@ -562,8 +655,8 @@ export const academiaService: AcademiaService = {
           entity: 'nilai' as AuditEntity,
           entityId: created.id,
           meta: {
-            mahasiswa_id: input.mahasiswa_id,
-            mata_kuliah_id: input.mata_kuliah_id,
+            mahasiswa_id: mahasiswaId,
+            mata_kuliah_id: mataKuliahId,
             semester: input.semester,
             nilai_huruf: input.nilai_huruf,
             nilai_angka: nilaiAngka,
@@ -584,17 +677,66 @@ export const academiaService: AcademiaService = {
   async listNilaiKelas(auth, query) {
     await requireDosenAdmin(auth)
     const sql = getSql()
+    // Walkthrough 28 Nov 2026: rekap menerima NAMA matkul, bukan hanya UUID.
+    const mataKuliahId = await resolveMataKuliahId(sql, query.mata_kuliah_id)
     const rows = await sql<Array<NilaiRow>>`
       ${sql.unsafe(NILAI_SELECT)}
-      WHERE n.mata_kuliah_id = ${query.mata_kuliah_id}
+      WHERE n.mata_kuliah_id = ${mataKuliahId}
         AND (${query.semester ?? null}::text IS NULL OR n.semester = ${query.semester ?? null})
       ORDER BY u.nama ASC
       LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`
     const counted = await sql<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM nilai n
-      WHERE n.mata_kuliah_id = ${query.mata_kuliah_id}
+      WHERE n.mata_kuliah_id = ${mataKuliahId}
         AND (${query.semester ?? null}::text IS NULL OR n.semester = ${query.semester ?? null})`
     return { items: rows.map(toNilaiDTO), total: counted[0]?.n ?? 0 }
+  },
+
+  // --- Daftar nilai per peran (walkthrough 28 Nov 2026, #5) ---
+  // /akademia/nilai KOSONG untuk semua role non-mahasiswa (ormawa 9,
+  // fasilitas D4, panitia D4): halaman hanya punya 2 form untuk
+  // dosen/admin dan tidak ada daftar apa pun untuk peran lain.
+  //   mahasiswa      -> nilainya sendiri (+ IPK, sama seperti G04)
+  //   dosen          -> nilai mata kuliah yang ia ampu (via jadwal_kuliah)
+  //   admin_jurusan / super_admin -> semua nilai (jurusan = semua, MVP)
+  //   peran lain     -> 200, list kosong, lingkup 'tanpa-lingkup-nilai'
+  //                     (BUKAN 403/500 — halaman boleh render empty state).
+  async listNilaiPeran(auth, query) {
+    const sql = getSql()
+    let rows: NilaiRow[]
+    let lingkup: string
+    if (isMahasiswa(auth)) {
+      lingkup = 'milik-sendiri'
+      rows = await sql<Array<NilaiRow>>`
+        ${sql.unsafe(NILAI_SELECT)}
+        WHERE n.mahasiswa_id = ${auth.userId}
+        ORDER BY n.semester DESC, mk.nama ASC`
+    } else if (isDosen(auth)) {
+      lingkup = 'kelas-diampu'
+      const d = await sql<Array<{ id: string }>>`
+        SELECT id FROM dosen WHERE user_id = ${auth.userId} LIMIT 1`
+      if (!d[0]) return { items: [], total: 0, lingkup, ipk: null, total_sks: 0 }
+      rows = await sql<Array<NilaiRow>>`
+        ${sql.unsafe(NILAI_SELECT)}
+        WHERE n.mata_kuliah_id IN (
+          SELECT DISTINCT mata_kuliah_id FROM jadwal_kuliah
+          WHERE dosen_id = ${d[0].id} AND deleted_at IS NULL)
+        ORDER BY u.nama ASC, mk.nama ASC`
+    } else if (isAdmin(auth)) {
+      lingkup = 'jurusan'
+      rows = await sql<Array<NilaiRow>>`
+        ${sql.unsafe(NILAI_SELECT)}
+        ORDER BY u.nama ASC, mk.nama ASC`
+    } else {
+      return { items: [], total: 0, lingkup: 'tanpa-lingkup-nilai', ipk: null, total_sks: 0 }
+    }
+    const items = rows.map(toNilaiDTO)
+    const { ipk, total_sks } = isMahasiswa(auth)
+      ? hitungIpk(items)
+      : { ipk: null, total_sks: items.reduce((s, r) => s + r.sks, 0) }
+    const total = items.length
+    const start = (query.page - 1) * query.perPage
+    return { items: items.slice(start, start + query.perPage), total, lingkup, ipk, total_sks }
   },
 
   // --- G07 — transkrip saya (mahasiswa): per semester + IPK kumulatif ---

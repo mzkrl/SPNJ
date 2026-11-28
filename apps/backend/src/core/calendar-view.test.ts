@@ -90,11 +90,36 @@ describe('C07 — kalender terpadu (UNION ALL, bukan tabel)', () => {
     expect(calls.length).toBe(1) // SATU query gabungan, bukan 4 query
     expect(res.items.length).toBe(3)
     expect(res.items.map((i) => i.sumber)).toEqual(['jadwal', 'peminjaman', 'event'])
+    // Walkthrough 28 Nov 2026 (#4): `jenis` mengikuti kontrak frontend
+    // (JENIS_META: jadwal_kuliah/peminjaman/event/maintenance) — `sumber`
+    // tetap dipertahankan apa adanya.
+    expect(res.items.map((i) => i.jenis)).toEqual(['jadwal_kuliah', 'peminjaman', 'event'])
     expect(res.items[0].tanggal).toBe('2026-11-26')
     expect(res.items[0].jam_mulai).toBe('10:00')
     expect(res.items[0].jam_selesai).toBe('11:40')
     expect(res.dari).toBe('2026-11-26')
     expect(res.sampai).toBe('2026-11-28')
+  })
+
+  test('jenis: keempat sumber dipetakan ke kontrak frontend (jadwal -> jadwal_kuliah)', async () => {
+    const { exec } = createFakeExec([
+      {
+        match: 'UNION ALL',
+        rows: [
+          { sumber: 'jadwal', id: 'jdw-1', judul: 'Kuliah', tanggal: new Date('2026-11-26T00:00:00Z'), jam_mulai: '08:00:00', jam_selesai: '10:00:00', fasilitas_id: null, fasilitas_nama: null, kelas_id: null, kelas_nama: null, status: 'aktif', referensi_id: 'jdw-1' },
+          { sumber: 'peminjaman', id: 'pmj-1', judul: 'Aula', tanggal: new Date('2026-11-26T00:00:00Z'), jam_mulai: '13:00:00', jam_selesai: '15:00:00', fasilitas_id: null, fasilitas_nama: null, kelas_id: null, kelas_nama: null, status: 'disetujui', referensi_id: 'pmj-1' },
+          { sumber: 'event', id: 'ev-1', judul: 'Seminar', tanggal: new Date('2026-11-26T00:00:00Z'), jam_mulai: '16:00:00', jam_selesai: '18:00:00', fasilitas_id: null, fasilitas_nama: null, kelas_id: null, kelas_nama: null, status: 'publikasi', referensi_id: 'ev-1' },
+          { sumber: 'maintenance', id: 'mnt-1', judul: 'Maintenance: Aula', tanggal: new Date('2026-11-26T00:00:00Z'), jam_mulai: '07:00:00', jam_selesai: '08:00:00', fasilitas_id: null, fasilitas_nama: null, kelas_id: null, kelas_nama: null, status: 'aktif', referensi_id: 'mnt-1' },
+        ],
+      },
+    ])
+    const res = await getCalendar(exec, { dari: '2026-11-26', sampai: '2026-11-26', scope: mhsScope })
+    expect(res.items.map((i) => i.jenis)).toEqual(['jadwal_kuliah', 'peminjaman', 'event', 'maintenance'])
+    // Semua nilai jenis dikenal JENIS_META frontend — tidak ada lagi yang
+    // jatuh ke fallback "Jenis tidak diketahui".
+    for (const item of res.items) {
+      expect(['jadwal_kuliah', 'peminjaman', 'event', 'maintenance']).toContain(item.jenis)
+    }
   })
 
   test('rentang tidak valid ditolak: dari > sampai, >31 hari', () => {
@@ -295,6 +320,28 @@ describe('C06–C08 + C12 — regression DB live (audit OpenAPI, 26 Nov 2026)', 
     expect(res.status).toBe(200)
     const body = (await res.json()) as { data: unknown[] }
     expect(Array.isArray(body.data)).toBe(true)
+  })
+
+  test('GET /api/v1/calendar (DB test) -> tiap item punya jenis kontrak frontend', async () => {
+    // Walkthrough 28 Nov 2026 (#4): 2026-11-28 ada peminjaman disetujui
+    // (Aula 13.00–15.00) + event publikasi (Workshop 16.00–18.00) di seed —
+    // keduanya harus membawa `jenis` yang dikenal JENIS_META frontend.
+    const { app } = await import('../app')
+    const res = await app.handle(
+      new Request('http://localhost/api/v1/calendar?dari=2026-11-28&sampai=2026-11-28', {
+        headers: cookie(),
+      }),
+    )
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as {
+      data: Array<{ sumber: string; jenis: string; judul: string | null }>
+    }
+    expect(body.data.length).toBeGreaterThan(0)
+    for (const item of body.data) {
+      expect(['jadwal_kuliah', 'peminjaman', 'event', 'maintenance']).toContain(item.jenis)
+    }
+    expect(body.data.some((i) => i.jenis === 'peminjaman')).toBe(true)
+    expect(body.data.some((i) => i.jenis === 'event')).toBe(true)
   })
 
   test('GET /api/v1/dashboard (DB test) -> 200 + data.tanggal', async () => {

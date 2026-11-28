@@ -132,6 +132,16 @@ const SasaranType = t.Union([
 ])
 const Prioritas = t.Union([t.Literal('biasa'), t.Literal('penting')])
 
+/** Lookup kelas untuk picker (walkthrough 28 Nov 2026, D3/D6): id + kode +
+ *  nama. `kode` = nama kelas — tabel `kelas` tidak punya kolom kode. */
+const KelasLookup = t.Object({
+  id: t.String(),
+  kode: t.String(),
+  nama: t.String(),
+  prodi: t.String(),
+  angkatan: t.Integer(),
+})
+
 /** Pagination OpenAPI §1.5–§1.6: page default 1, per_page default 20. */
 /* t.Numeric = koersi string query -> number (khusus Elysia). per_page > 100
    TIDAK di-422-kan — dipotong jadi 100 di handler (OpenAPI §1.5). */
@@ -286,7 +296,13 @@ const PENGUMUMAN_CREATE_ROLES = [
  * Nama plugin HARUS beda per instance — Elysia melewati .use() kedua bila
  * namanya sama (deduplikasi plugin).
  */
-function buildAcademicRoutes(prefix: string, name: string) {
+function buildAcademicRoutes(prefix: string, name: string, hideDocs = false) {
+  // detail OpenAPI per route. hideDocs=true menyembunyikan SELURUH instance
+  // ini dari spec (pola graphql/index.ts: { detail: { hide: true } }) —
+  // dipakai instance alias /api/v1/academic (DEVIASI D1): perilaku runtime
+  // tetap identik, hanya dokumentasi yang tidak menduplikasi A01–A11.
+  const det = (summary: string): { tags: ['Akademik']; summary: string; hide?: true } =>
+    hideDocs ? { tags: ['Akademik'], summary, hide: true } : { tags: ['Akademik'], summary }
   return new Elysia({
     name,
     prefix,
@@ -310,7 +326,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // diampu; admin: jurusannya — scope di service.
       .get(
         '/jadwal-kuliah',
-        { detail: { tags: ['Akademik'], summary: 'A01 — Daftar jadwal kuliah (dalam lingkup peran)' }, query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), hari: t.Optional(Hari), dari: t.Optional(Tanggal), sampai: t.Optional(Tanggal) }), response: { 200: PagedEnvelope(JadwalPola) } },
+        { detail: det('A01 — Daftar jadwal kuliah (dalam lingkup peran)'), query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), hari: t.Optional(Hari), dari: t.Optional(Tanggal), sampai: t.Optional(Tanggal) }), response: { 200: PagedEnvelope(JadwalPola) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listJadwal(toCtx(user, activeRole), {
             kelas_id: query.kelas_id,
@@ -326,7 +342,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // mencakup pemanggil — filter di service.
       .get(
         '/pengumuman',
-        { detail: { tags: ['Akademik'], summary: 'A09 — Daftar pengumuman (sasaran mencakup pemanggil)' }, query: t.Object({ ...PaginationQuery, sasaran_type: t.Optional(SasaranType), sasaran_id: t.Optional(t.String({ minLength: 1 })), prioritas: t.Optional(Prioritas) }), response: { 200: PagedEnvelope(Pengumuman) } },
+        { detail: det('A09 — Daftar pengumuman (sasaran mencakup pemanggil)'), query: t.Object({ ...PaginationQuery, sasaran_type: t.Optional(SasaranType), sasaran_id: t.Optional(t.String({ minLength: 1 })), prioritas: t.Optional(Prioritas) }), response: { 200: PagedEnvelope(Pengumuman) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listPengumuman(toCtx(user, activeRole), {
             sasaran_type: query.sasaran_type,
@@ -354,7 +370,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // bentrok -> 409 CONFLICT_DETECTED + alternatives[], baris TIDAK disimpan.
       .post(
         '/jadwal-kuliah',
-        { detail: { tags: ['Akademik'], summary: 'A02 — Buat jadwal kuliah' }, body: JadwalCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(JadwalDibuat) } },
+        { detail: det('A02 — Buat jadwal kuliah'), body: JadwalCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(JadwalDibuat) } },
         async ({ body, user, activeRole, status, set, request }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
           const throttle = takeWriteSlot(user.id, 'jadwal-kuliah')
@@ -385,7 +401,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // Service: cek bentrok slot baru, tulis audit, notifikasi ke kelas itu.
       .patch(
         '/jadwal-kuliah/:id',
-        { detail: { tags: ['Akademik'], summary: 'A03 — Ubah jadwal kuliah' }, params: IdParam, body: JadwalUpdateBody, response: { 429: ErrorResponse,  200: DataEnvelope(JadwalDiubah) } },
+        { detail: det('A03 — Ubah jadwal kuliah'), params: IdParam, body: JadwalUpdateBody, response: { 429: ErrorResponse,  200: DataEnvelope(JadwalDiubah) } },
         async ({ params, body, user, activeRole, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
           const throttle = takeWriteSlot(user.id, 'jadwal-kuliah-ubah')
@@ -423,7 +439,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // A11 — GET /kelas/{kelasId} (UC-08). Dosen wali kelas itu — dicek service.
       .get(
         '/kelas/:kelasId',
-        { detail: { tags: ['Akademik'], summary: 'A11 — Detail kelas' }, params: t.Object({ kelasId: t.String({ minLength: 1 }) }), response: { 200: DataEnvelope(KelasDetail) } },
+        { detail: det('A11 — Detail kelas'), params: t.Object({ kelasId: t.String({ minLength: 1 }) }), response: { 200: DataEnvelope(KelasDetail) } },
         async ({ params, user, activeRole }) => {
           const kelas = await academicService.getKelas(
             toCtx(user, activeRole),
@@ -453,7 +469,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // A04 — GET /mata-kuliah (UC-08). Mahasiswa: yang diambil; dosen: yang diampu.
       .get(
         '/mata-kuliah',
-        { detail: { tags: ['Akademik'], summary: 'A04 — Daftar mata kuliah' }, query: t.Object({ ...PaginationQuery, prodi: t.Optional(t.String({ minLength: 1 })), semester: t.Optional(t.Numeric({ minimum: 1 })) }), response: { 200: PagedEnvelope(MataKuliah) } },
+        { detail: det('A04 — Daftar mata kuliah'), query: t.Object({ ...PaginationQuery, prodi: t.Optional(t.String({ minLength: 1 })), semester: t.Optional(t.Numeric({ minimum: 1 })) }), response: { 200: PagedEnvelope(MataKuliah) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listMataKuliah(toCtx(user, activeRole), {
             prodi: query.prodi,
@@ -482,7 +498,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // yang dihitung sistem — bukan status yang dipilih manual.
       .get(
         '/tugas',
-        { detail: { tags: ['Akademik'], summary: 'A05 — Daftar tugas (terurut deadline)' }, query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), status: t.Optional(t.Union([t.Literal('belum'), t.Literal('selesai'), t.Literal('terlambat')])), mendesak: t.Optional(t.Union([t.Literal('true'), t.Literal('false')])), sort: t.Optional(t.Union([t.Literal('deadline'), t.Literal('-deadline'), t.Literal('created_at')])) }), response: { 200: PagedEnvelope(Tugas) } },
+        { detail: det('A05 — Daftar tugas (terurut deadline)'), query: t.Object({ ...PaginationQuery, kelas_id: t.Optional(t.String({ minLength: 1 })), status: t.Optional(t.Union([t.Literal('belum'), t.Literal('selesai'), t.Literal('terlambat')])), mendesak: t.Optional(t.Union([t.Literal('true'), t.Literal('false')])), sort: t.Optional(t.Union([t.Literal('deadline'), t.Literal('-deadline'), t.Literal('created_at')])) }), response: { 200: PagedEnvelope(Tugas) } },
         async ({ query, user, activeRole }) => {
           const result = await academicService.listTugas(toCtx(user, activeRole), {
             kelas_id: query.kelas_id,
@@ -512,7 +528,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // untuk tiap mahasiswa sasaran + notifikasi tugas baru.
       .post(
         '/tugas',
-        { detail: { tags: ['Akademik'], summary: 'A06 — Buat tugas' }, body: TugasCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(TugasDibuat) } },
+        { detail: det('A06 — Buat tugas'), body: TugasCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(TugasDibuat) } },
         async ({ body, user, activeRole, status, set, request }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
           const throttle = takeWriteSlot(user.id, 'tugas')
@@ -528,7 +544,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // deadline memicu notifikasi ulang (service).
       .patch(
         '/tugas/:id',
-        { detail: { tags: ['Akademik'], summary: 'A07 — Ubah tugas' }, params: IdParam, body: TugasUpdateBody, response: { 429: ErrorResponse,  200: DataEnvelope(TugasDiubah) } },
+        { detail: det('A07 — Ubah tugas'), params: IdParam, body: TugasUpdateBody, response: { 429: ErrorResponse,  200: DataEnvelope(TugasDiubah) } },
         async ({ params, body, user, activeRole, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
           const throttle = takeWriteSlot(user.id, 'tugas-ubah')
@@ -563,7 +579,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       // konsisten dengan fondasi §1.3.2: selesai tidak kembali ke belum).
       .patch(
         '/tugas/:id/status',
-        { detail: { tags: ['Akademik'], summary: 'A08 — Tandai tugas selesai' }, params: IdParam, body: TugasStatusBody, response: { 429: ErrorResponse,  200: DataEnvelope(TugasStatus) } },
+        { detail: det('A08 — Tandai tugas selesai'), params: IdParam, body: TugasStatusBody, response: { 429: ErrorResponse,  200: DataEnvelope(TugasStatus) } },
         async ({ params, body, user, activeRole, set, request, status }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
           const throttle = takeWriteSlot(user.id, 'tugas-status')
@@ -599,7 +615,7 @@ function buildAcademicRoutes(prefix: string, name: string) {
       })
       .post(
         '/pengumuman',
-        { detail: { tags: ['Akademik'], summary: 'A10 — Buat pengumuman' }, body: PengumumanCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(PengumumanDibuat) } },
+        { detail: det('A10 — Buat pengumuman'), body: PengumumanCreateBody, response: { 429: ErrorResponse,  201: DataEnvelope(PengumumanDibuat) } },
         async ({ body, user, activeRole, status, set, request }) => {
           // Throttle tulis per-user (putaran 12, SEDANG-1): maks 100/menit/user — selebihnya 429.
           const throttle = takeWriteSlot(user.id, 'pengumuman')
@@ -618,5 +634,25 @@ function buildAcademicRoutes(prefix: string, name: string) {
     .as('plugin')
 }
 
-export const academicRoutes = buildAcademicRoutes('/api/v1/academic', 'academic-routes')
+export const academicRoutes = buildAcademicRoutes('/api/v1/academic', 'academic-routes', true)
+  // Lookup kelas untuk picker (walkthrough 28 Nov 2026, D3/D6) — HANYA di
+  // prefix ini, dengan detail TANPA hide: terdokumentasi sebagai
+  // GET /api/v1/academic/kelas. Semua peran login; read-only.
+  // Guard `role:` (macro core/auth.ts): beforeHandle-nya ditandai
+  // __rbacGuard sehingga audit default-deny core/rbac.test.ts mengenalinya
+  // — route baru tanpa guard yang dikenali auditor akan menggagalkan test
+  // itu. Semua peran boleh baca daftar kelas; scope jadwal tetap di service.
+  .get(
+    '/kelas',
+    {
+      role: ALL_ROLES,
+      detail: { tags: ['Akademik'], summary: 'Daftar kelas (lookup picker: id, kode, nama)' },
+      query: t.Object({ ...PaginationQuery }),
+      response: { 200: PagedEnvelope(KelasLookup) },
+    },
+    async ({ query, user, activeRole }) => {
+      const result = await academicService.listKelas(toCtx(user, activeRole), pageParams(query))
+      return { data: result.data, meta: result.meta }
+    },
+  )
 export const academicCanonicalRoutes = buildAcademicRoutes('/api/v1', 'academic-routes-kanonik')

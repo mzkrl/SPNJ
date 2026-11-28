@@ -59,6 +59,7 @@ import {
   Edom,
   EdomAgregat,
   Nilai,
+  NilaiPeranEnvelope,
   NilaiSaya,
   PagedEnvelope,
   Presensi,
@@ -220,6 +221,11 @@ export interface AcademiaService {
     auth: ServiceAuth,
     query: { mata_kuliah_id: string; semester?: string; page: number; perPage: number },
   ): Promise<{ items: NilaiDTO[]; total: number }>
+  /** Daftar nilai sesuai peran pemanggil (walkthrough 28 Nov 2026, #5). */
+  listNilaiPeran(
+    auth: ServiceAuth,
+    query: { page: number; perPage: number },
+  ): Promise<{ items: NilaiDTO[]; total: number; lingkup: string; ipk: number | null; total_sks: number }>
   myTranskrip(auth: ServiceAuth): Promise<TranskripDTO>
   submitEdom(
     auth: ServiceAuth,
@@ -305,9 +311,16 @@ const PresensiRecordBody = t.Object({
   catatan: t.Optional(t.String({ maxLength: 2000 })),
 })
 
+// Walkthrough 28 Nov 2026 (dosen D6 / admin D3): form memakai NAMA
+// mahasiswa + matkul, bukan UUID mentah — validasi `format: 'uuid'` di sini
+// yang menghasilkan error mentah "must match format uuid". Terima string
+// bebas; resolve nama -> id dilakukan server-side di service (tidak ketemu
+// / ambigu -> 400 dengan pesan membantu). UUID tetap diterima apa adanya.
+const NamaAtauUuid = t.String({ minLength: 1, maxLength: 200 })
+
 const NilaiInputBody = t.Object({
-  mahasiswa_id: Uuid,
-  mata_kuliah_id: Uuid,
+  mahasiswa_id: NamaAtauUuid,
+  mata_kuliah_id: NamaAtauUuid,
   semester: t.String({ minLength: 1, maxLength: 20 }),
   nilai_huruf: NilaiHurufEnum,
   nilai_angka: t.Optional(t.Number({ minimum: 0, maximum: 4 })),
@@ -523,7 +536,7 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
         {
           detail: { tags: ['Academia'], summary: 'G06 — Rekap nilai satu mata kuliah' },
           query: t.Object({
-            mata_kuliah_id: Uuid,
+            mata_kuliah_id: NamaAtauUuid,
             semester: t.Optional(t.String({ minLength: 1, maxLength: 20 })),
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
@@ -538,6 +551,38 @@ export const academiaRoutes = new Elysia({ name: 'academia-routes' })
           )
           return { data: items, meta: pageMeta(page, perPage, total) }
         }),
+  )
+
+  // --- Nilai per peran (walkthrough 28 Nov 2026, #5): GET /api/v1/akademia/nilai ---
+  // /akademia/nilai KOSONG untuk semua role non-mahasiswa — halaman tidak
+  // punya daftar apa pun untuk mereka. Endpoint ini mengembalikan data
+  // sesuai peran (mahasiswa: nilainya; dosen: nilai kelas yang dia ampu;
+  // admin: nilai jurusannya; peran lain: 200 + list kosong + meta.lingkup
+  // 'tanpa-lingkup-nilai'). Guard `role:` (macro core/auth.ts, semua peran):
+  // beforeHandle-nya ditandai __rbacGuard untuk audit default-deny;
+  // scope per peran ditegakkan di service.
+  .get(
+    '/akademia/nilai',
+    {
+      role: ['mahasiswa', 'dosen', 'admin_jurusan', 'pengelola_fasilitas', 'pengurus_ormawa', 'panitia_event', 'super_admin'],
+      detail: { tags: ['Academia'], summary: 'Daftar nilai sesuai peran pemanggil (mahasiswa / dosen / admin / lainnya)' },
+      query: t.Object({
+        page: t.Optional(t.Integer({ minimum: 1 })),
+        per_page: t.Optional(t.Integer({ minimum: 1 })),
+      }),
+      response: { 200: NilaiPeranEnvelope },
+    },
+    async ({ user, activeRole, query }) => {
+      const { page, perPage } = pagination(query)
+      const r = await academiaService.listNilaiPeran(
+        { userId: user.id, activeRole },
+        { page, perPage },
+      )
+      return {
+        data: r.items,
+        meta: { ...pageMeta(page, perPage, r.total), lingkup: r.lingkup, ipk: r.ipk, total_sks: r.total_sks },
+      }
+    },
   )
 
   // --- EDOM: isi (mahasiswa), daftar saya, agregat dosen ---

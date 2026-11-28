@@ -125,6 +125,24 @@ export const NilaiSaya = t.Object({
   total_sks: t.Integer(),
 })
 
+/** Daftar nilai per peran (walkthrough 28 Nov 2026, #5): meta membawa
+ *  `lingkup` — 'milik-sendiri' | 'kelas-diampu' | 'jurusan' |
+ *  'tanpa-lingkup-nilai' — supaya frontend bisa render empty state yang
+ *  jelas untuk peran tanpa lingkup nilai, bukan halaman kosong. `ipk`
+ *  hanya terisi untuk mahasiswa; `total_sks` = jumlah SKS baris di lingkup. */
+export const NilaiPeranEnvelope = t.Object({
+  data: t.Array(Nilai),
+  meta: t.Object({
+    page: t.Integer(),
+    per_page: t.Integer(),
+    total: t.Integer(),
+    total_pages: t.Integer(),
+    lingkup: t.String(),
+    ipk: NullableNumber,
+    total_sks: t.Integer(),
+  }),
+})
+
 export const TranskripSemester = t.Object({
   semester: t.String(),
   items: t.Array(Nilai),

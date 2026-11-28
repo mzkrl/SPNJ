@@ -2139,6 +2139,22 @@ function toSnakeKelasDetail(d: KelasDetail) {
 }
 
 // --- Resolusi kelas untuk A01 (tanpa kelas_id eksplisit) ---------------------
+//
+// Walkthrough 28 Nov 2026 (fasilitas D8, panitia D5): peran staf TANPA kelas
+// (pengelola_fasilitas, pengurus_ormawa, panitia_event) mendapat daftar
+// KOSONG bila tanpa filter — /academic selalu "Belum ada jadwal" padahal
+// kalender menampilkan kelas Senin–Jumat. Jadwal kuliah adalah informasi
+// publik kampus (T1) — staf melihat SEMUA jadwal, sama seperti
+// admin_jurusan/super_admin. Ini soal kelengkapan data, bukan izin: staf
+// tetap hanya BACA jadwal (tulis tetap guard A02/A03), dan scope
+// mahasiswa (kelasnya) / dosen (yang ia ampu/wali) TIDAK berubah.
+
+/** Peran staf tanpa kelas — baca jadwal publik semua kelas (T1). */
+const STAF_TANPA_KELAS: readonly Role[] = [
+  'pengelola_fasilitas',
+  'pengurus_ormawa',
+  'panitia_event',
+]
 
 async function resolveKelasIdsForList(ctx: AcademicContext, explicitKelasId?: string): Promise<string[]> {
   const db = getSql()
@@ -2161,22 +2177,41 @@ async function resolveKelasIdsForList(ctx: AcademicContext, explicitKelasId?: st
       SELECT id FROM kelas WHERE wali_kelas_id = ${resolved.dosen.id} AND deleted_at IS NULL`
     return [...new Set([...taught.map((r) => r.kelas_id), ...wali.map((r) => r.id)])]
   }
-  // RBAC FIX 28 Nov 2026: peran TANPA kelas (pengelola fasilitas, pengurus
-  // ormawa, panitia event) mendapat daftar KOSONG — bukan 404. Sebelumnya
-  // mereka jatuh ke "semua kelas" di bawah lalu assertKelasVisible melempar
-  // 403 yang dibungkus wrapper listJadwal menjadi 404 'Kelas tidak
-  // ditemukan'. Jadwal adalah daftar (bukan satu baris): tidak ada kelas
-  // = tidak ada baris, 200 { data: [] }.
-  if (
-    actor.role === 'pengelola_fasilitas' ||
-    actor.role === 'pengurus_ormawa' ||
-    actor.role === 'panitia_event'
-  ) {
-    return []
-  }
+  // RBAC FIX 28 Nov 2026 (walkthrough, fasilitas D8 / panitia D5): peran
+  // staf TANPA kelas mendapat SEMUA kelas bila tanpa filter — bukan [].
+  // Sebelumnya mereka jatuh ke "semua kelas" di bawah lalu
+  // assertKelasVisible melempar 403 yang dibungkus wrapper listJadwal
+  // menjadi 404 'Kelas tidak ditemukan'; perbaikan putaran itu mengubahnya
+  // jadi [] (200 kosong) — tetap salah: jadwal ada, hanya tidak terlihat.
+  // Staf tetap TIDAK bisa menulis jadwal (guard A02/A03) dan TIDAK melihat
+  // data mahasiswa (A01 hanya mengembalikan pola jadwal, tanpa nama mhs).
   const all = await db<{ id: string }[]>`
     SELECT id FROM kelas WHERE deleted_at IS NULL ORDER BY nama ASC`
   return all.map((r) => r.id)
+}
+
+// --- Lookup kelas untuk picker (walkthrough 28 Nov 2026, D3/D6) ---------------
+// Filter kelas di /academic + /calendar berupa textbox bebas ("TI-3A") yang
+// ditolak backend (`kelas_id` harus UUID). Picker frontend butuh daftar
+// kelas nyata: id + kode + nama. Tabel `kelas` TIDAK punya kolom kode —
+// `nama` (mis. 'TI-1A') adalah kode kelas itu sendiri, jadi kode := nama.
+
+export interface KelasLookupItem {
+  id: string
+  /** Kode kelas = nama kelas (tabel `kelas` tidak punya kolom kode). */
+  kode: string
+  nama: string
+  prodi: string
+  angkatan: number
+}
+
+export async function listKelas(db: Sql, _actor: AcademicActor): Promise<ReadResult<KelasLookupItem[]>> {
+  const rows = await db<{ id: string; nama: string; prodi: string; angkatan: number }[]>`
+    SELECT id, nama, prodi, angkatan FROM kelas
+    WHERE deleted_at IS NULL ORDER BY nama ASC`
+  return {
+    data: rows.map((r) => ({ id: r.id, kode: r.nama, nama: r.nama, prodi: r.prodi, angkatan: r.angkatan })),
+  }
 }
 
 // --- Penerbitan event mutasi (best-effort, setelah commit) -------------------
@@ -2254,7 +2289,12 @@ export const academicService = {
       try {
         // T1: kelas_id diberikan = jalur terfilter = baca publik
         // (jadwalPublik) — PF/PO/PE mendapat jadwal kelas itu, bukan 404.
-        const r = await listJadwal(db, actor, { kelasId, hari: q.hari, dari: q.dari, sampai: q.sampai, jadwalPublik: q.kelas_id !== undefined })
+        // Walkthrough 28 Nov 2026: staf TANPA filter pun baca publik —
+        // resolveKelasIdsForList sudah mengembalikan semua kelas untuk
+        // mereka, dan flag ini yang mengizinkan assertKelasVisible lolos.
+        const publik =
+          q.kelas_id !== undefined || STAF_TANPA_KELAS.includes(ctx.activeRole)
+        const r = await listJadwal(db, actor, { kelasId, hari: q.hari, dari: q.dari, sampai: q.sampai, jadwalPublik: publik })
         all.push(...r.data.pola)
       } catch (e) {
         // A01: kelas di luar lingkup -> 404 (bukan 403) — kontrak test.
@@ -2318,6 +2358,12 @@ export const academicService = {
   async getKelas(ctx: AcademicContext, kelasId: string) {
     const r = await getKelasDetail(getSql(), toActor(ctx), kelasId)
     return toSnakeKelasDetail(r.data)
+  },
+
+  /** Lookup kelas untuk picker (GET /api/v1/academic/kelas) — semua peran login. */
+  async listKelas(ctx: AcademicContext, q: { page: number; per_page: number }) {
+    const r = await listKelas(getSql(), toActor(ctx))
+    return paginate(r.data, q.page, q.per_page)
   },
 
   async createJadwal(ctx: AcademicContext, body: Record<string, unknown>) {
