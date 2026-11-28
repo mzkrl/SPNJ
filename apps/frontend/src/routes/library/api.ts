@@ -56,9 +56,13 @@ export async function borrowBook(buku_id: string): Promise<PeminjamanBuku> {
   return body.data
 }
 
+export type LoansScope = 'saya' | 'semua'
+
 export async function listLoans(params: {
   status?: PeminjamanBukuStatus
   buku_id?: string
+  /** 'saya' = hanya milik pemanggil (semua peran); 'semua' = semua pinjaman (staf saja, non-staf -> 403). */
+  scope?: LoansScope
   page?: number
   per_page?: number
 }): Promise<ListResult<PeminjamanBuku>> {

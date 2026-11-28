@@ -19,6 +19,7 @@ import {
   MHS2_USER_ID,
   MHS_USER_ID,
   PENGELOLA_USER_ID,
+  SUPERADMIN_USER_ID,
   bodyInit,
   cleanupSessionTokens,
   expectErrorEnvelope,
@@ -385,6 +386,105 @@ describe('F05/F06 — daftar + detail pinjaman', () => {
 
     const back = await kembalikan(mhs2, loanId)
     expect(back.status).toBe(200)
+  })
+})
+
+describe('F05 — scope=saya/semua (putaran perbaikan 2, walkthrough #7)', () => {
+  test.skipIf(skipLibDb)('scope=saya memaksa staf (admin_jurusan/super_admin) ke miliknya sendiri', async () => {
+    // REGRESI defect petugas D12: akun petugas login dengan peran aktif
+    // admin_jurusan — tanpa scope eksplisit ia masuk cabang admin dan
+    // melihat semua pinjaman. Tab "Pinjaman Saya" memakai scope=saya dan
+    // HARUS mengembalikan hanya milik pemanggil, juga untuk staf.
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
+    const superAdmin = await cookieFor(SUPERADMIN_USER_ID, 'super_admin')
+    const bukuId = await buatBuku(admin, { jumlah_total: 1 })
+    const borrowed = await pinjam(mhs2, bukuId)
+    expect(borrowed.status).toBe(201)
+    const loanId = String(dataOf(borrowed.body).id)
+
+    for (const [cookie, ownId] of [
+      [admin, ADMIN_USER_ID],
+      [superAdmin, SUPERADMIN_USER_ID],
+    ] as const) {
+      const res = await reqJson('/api/v1/perpustakaan/pinjaman?scope=saya', { headers: { cookie } })
+      expect(res.status).toBe(200)
+      const items = listOf(res.body)
+      expect(items.every((l) => l.peminjam_id === ownId)).toBe(true)
+      expect(items.some((l) => l.id === loanId)).toBe(false)
+      expect(items.some((l) => l.id === 'b2000000-0000-4000-8000-000000000001')).toBe(false)
+    }
+
+    const back = await kembalikan(mhs2, loanId)
+    expect(back.status).toBe(200)
+  })
+
+  test.skipIf(skipLibDb)('scope=semua: staf melihat semua pinjaman; non-staf -> 403', async () => {
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
+    const pengelola = await cookieFor(PENGELOLA_USER_ID, 'pengelola_fasilitas')
+    const bukuId = await buatBuku(admin, { jumlah_total: 1 })
+    const borrowed = await pinjam(mhs2, bukuId)
+    expect(borrowed.status).toBe(201)
+    const loanId = String(dataOf(borrowed.body).id)
+
+    const staf = await reqJson('/api/v1/perpustakaan/pinjaman?scope=semua', { headers: { cookie: admin } })
+    expect(staf.status).toBe(200)
+    expect(listOf(staf.body).some((l) => l.id === loanId)).toBe(true)
+    expect(listOf(staf.body).some((l) => l.id === 'b2000000-0000-4000-8000-000000000001')).toBe(true)
+
+    for (const cookie of [mhs2, dosen, pengelola]) {
+      const res = await reqJson('/api/v1/perpustakaan/pinjaman?scope=semua', { headers: { cookie } })
+      expect(res.status).toBe(403)
+      expectErrorEnvelope(res.body, 'FORBIDDEN')
+    }
+
+    const back = await kembalikan(mhs2, loanId)
+    expect(back.status).toBe(200)
+  })
+
+  test.skipIf(skipLibDb)('scope=saya untuk tiap peran hanya milik sendiri', async () => {
+    // Mahasiswa, dosen (peminjam), dan pengelola (peran non-peminjam —
+    // wakil ormawa/panitia yang tidak punya helper user sendiri di file
+    // ini; ketiganya menempuh cabang non-admin yang sama di service).
+    const mhs2 = await cookieFor(MHS2_USER_ID, 'mahasiswa')
+    const dosen = await cookieFor(DOSEN_USER_ID, 'dosen')
+    const admin = await cookieFor(ADMIN_USER_ID, 'admin_jurusan')
+    const pengelola = await cookieFor(PENGELOLA_USER_ID, 'pengelola_fasilitas')
+    const bukuMhs = await buatBuku(admin, { jumlah_total: 1 })
+    const bukuDosen = await buatBuku(admin, { jumlah_total: 1 })
+    const pinjamMhs = await pinjam(mhs2, bukuMhs)
+    expect(pinjamMhs.status).toBe(201)
+    const loanMhs = String(dataOf(pinjamMhs.body).id)
+    const pinjamDosen = await pinjam(dosen, bukuDosen)
+    expect(pinjamDosen.status).toBe(201)
+    const loanDosen = String(dataOf(pinjamDosen.body).id)
+
+    const mine = await reqJson('/api/v1/perpustakaan/pinjaman?scope=saya', { headers: { cookie: mhs2 } })
+    expect(mine.status).toBe(200)
+    expect(listOf(mine.body).every((l) => l.peminjam_id === MHS2_USER_ID)).toBe(true)
+    expect(listOf(mine.body).some((l) => l.id === loanMhs)).toBe(true)
+    expect(listOf(mine.body).some((l) => l.id === loanDosen)).toBe(false)
+
+    const milikDosen = await reqJson('/api/v1/perpustakaan/pinjaman?scope=saya', { headers: { cookie: dosen } })
+    expect(milikDosen.status).toBe(200)
+    expect(listOf(milikDosen.body).every((l) => l.peminjam_id === DOSEN_USER_ID)).toBe(true)
+    expect(listOf(milikDosen.body).some((l) => l.id === loanDosen)).toBe(true)
+    expect(listOf(milikDosen.body).some((l) => l.id === loanMhs)).toBe(false)
+
+    const milikPengelola = await reqJson('/api/v1/perpustakaan/pinjaman?scope=saya', {
+      headers: { cookie: pengelola },
+    })
+    expect(milikPengelola.status).toBe(200)
+    expect(listOf(milikPengelola.body).every((l) => l.peminjam_id === PENGELOLA_USER_ID)).toBe(true)
+    expect(listOf(milikPengelola.body).some((l) => l.id === loanMhs)).toBe(false)
+    expect(listOf(milikPengelola.body).some((l) => l.id === loanDosen)).toBe(false)
+
+    const backMhs = await kembalikan(mhs2, loanMhs)
+    expect(backMhs.status).toBe(200)
+    const backDosen = await kembalikan(dosen, loanDosen)
+    expect(backDosen.status).toBe(200)
   })
 })
 

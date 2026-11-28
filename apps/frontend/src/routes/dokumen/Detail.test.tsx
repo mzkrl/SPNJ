@@ -59,9 +59,18 @@ describe('guard regresi — role-gating + validasi form (level sumber)', () => {
     expect(isi).toContain('Surat keterangan hanya untuk mahasiswa')
   })
 
-  test('PinjamanSaya: judul "Semua Pinjaman" untuk staf', async () => {
+  test('PinjamanSaya: "Pinjaman Saya" default semua peran; "Semua Pinjaman" hanya tab staf (scope)', async () => {
+    // PUTARAN PERBAIKAN 2 (walkthrough #7, petugas D12): judul landing
+    // "Semua Pinjaman" untuk staf adalah perbaikan putaran 1 yang
+    // dinyatakan FAIL — itu hanya relabel, datanya tetap pinjaman orang
+    // lain. Kontrak baru: judul mengikuti tab, default 'saya' untuk SEMUA
+    // peran (termasuk staf); "Semua Pinjaman" hanya tab staf ber-scope
+    // eksplisit (F05 scope=semua, backend yang menegakkan).
     const isi = await Bun.file(`${import.meta.dir}/../library/PinjamanSaya.tsx`).text()
-    expect(isi).toContain("isAdmin ? 'Semua Pinjaman' : 'Pinjaman Saya'")
+    expect(isi).toContain("tab === 'semua' ? 'Semua Pinjaman' : 'Pinjaman Saya'")
+    expect(isi).toContain("useState<LoansTab>('saya')")
+    expect(isi).toContain('scope')
+    expect(isi).not.toContain("isAdmin ? 'Semua Pinjaman' : 'Pinjaman Saya'")
   })
 
   test('Katalog + Detail fasilitas: tombol ajukan di-gate per peran', async () => {

@@ -383,7 +383,7 @@ export const libraryService: LibraryService = {
     return created
   },
 
-  // --- F05 — daftar pinjaman (ter-scope peran) ---
+  // --- F05 — daftar pinjaman (ter-scope peran + param scope) ---
   async listLoans(auth, query) {
     const sql = getSql()
     // RBAC FIX 28 Nov 2026 (over-permissive, audit peran baseline live):
@@ -395,17 +395,24 @@ export const libraryService: LibraryService = {
     // pengelola) praktis mendapat daftar kosong — itu benar: mereka tidak
     // bisa meminjam buku (F04 = mahasiswa/dosen saja).
     //
-    // KEPUTUSAN SCOPING (walkthrough 28 Nov 2026, defect #18/petugas D12
-    // — "Pinjaman Saya" menampilkan pinjaman user lain untuk petugas):
-    // akun petugas login dengan peran aktif admin_jurusan, jadi ia masuk
-    // cabang admin di atas dan TETAP melihat semua pinjaman — itu
-    // disengaja: staf perpustakaan (admin_jurusan/super_admin) BUTUH
-    // melihat semua pinjaman untuk memproses pengembalian/hilang (F07/
-    // F08). Yang diperbaiki adalah LABEL, bukan datanya: frontend wave 2
-    // mengganti judul halaman untuk staf menjadi "Semua Pinjaman"
-    // (koordinator diberitahu lewat laporan fixer ini). Mahasiswa/dosen
-    // tetap hanya melihat miliknya sendiri.
-    const peminjamId = isAdmin(auth) ? null : auth.userId
+    // PUTARAN PERBAIKAN 2, 28 Nov 2026 (walkthrough #7 — petugas D12,
+    // "Pinjaman Saya" menampilkan pinjaman user lain untuk petugas):
+    // param `scope` memisahkan dua tampilan secara eksplisit di backend
+    // (bukan sekadar relabel di frontend):
+    // - scope='saya'  -> HANYA milik pemanggil, untuk SEMUA peran
+    //   (termasuk admin — akun petugas yang peran aktifnya admin_jurusan
+    //   pun hanya melihat miliknya di tab "Pinjaman Saya").
+    // - scope='semua' -> semua pinjaman, HANYA admin_jurusan/super_admin
+    //   (mereka yang memproses pengembalian/hilang, F07/F08); non-admin
+    //   -> 403, bukan daftar yang diam-diam dipersempit.
+    // - tanpa scope  -> perilaku lama dipertahankan (admin -> semua,
+    //   non-admin -> miliknya) demi pemanggil lama (GraphQL pinjamanBuku).
+    const scopeSemua = query.scope === 'semua'
+    if (scopeSemua && !isAdmin(auth)) {
+      throw new AppError(403, 'FORBIDDEN', 'Hanya admin perpustakaan yang boleh melihat semua pinjaman')
+    }
+    const lihatSemua = scopeSemua || (query.scope === undefined && isAdmin(auth))
+    const peminjamId = lihatSemua ? null : auth.userId
     const rows = await sql<Array<PeminjamanBukuRow>>`
       ${sql.unsafe(LOAN_SELECT)}
       WHERE (${query.status ?? null}::text IS NULL OR pb.status = ${query.status ?? null})

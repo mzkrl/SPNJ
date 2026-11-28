@@ -20,11 +20,17 @@
 //   permissive). WALKTHROUGH FIX 28 Nov 2026 (defect #18): listSuggestions
 //   JUGA memaksa semua peran non-admin ke miliknya sendiri (sebelumnya
 //   hanya mahasiswa/dosen yang dipaksa — ormawa/panitia/pengelola melihat
-//   SEMUA usulan orang lain). KEPUTUSAN SCOPING pinjaman staf: admin
-//   (admin_jurusan/super_admin — termasuk akun petugas yang peran aktifnya
-//   admin_jurusan) TETAP melihat semua pinjaman karena mereka memproses
-//   pengembalian/hilang; frontend wave 2 mengganti judul halaman untuk
-//   staf menjadi "Semua Pinjaman".
+//   SEMUA usulan orang lain).
+// - PUTARAN PERBAIKAN 2, 28 Nov 2026 (walkthrough #7 — petugas D12):
+//   F05 mendapat param `scope`: `saya` = HANYA pinjaman milik pemanggil
+//   (berlaku untuk SEMUA peran, termasuk admin — staf pun punya tab
+//   "Pinjaman Saya" yang hanya menampilkan miliknya); `semua` = semua
+//   pinjaman, HANYA admin_jurusan/super_admin (non-admin -> 403).
+//   Tanpa `scope`, perilaku lama dipertahankan (admin -> semua, non-admin
+//   -> miliknya) demi kompatibilitas pemanggil lama (GraphQL
+//   pinjamanBuku + tes F05 yang ada). Frontend /library/loans SELALU
+//   mengirim scope eksplisit: tab "Pinjaman Saya" -> scope=saya (default
+//   halaman untuk SEMUA peran), tab staf "Semua Pinjaman" -> scope=semua.
 // - borrowBook: buku harus ada (404); stok habis → 400 VALIDATION_ERROR;
 //   peminjam aktif >= 3 → 400; pinjaman aktif buku yang sama → 409
 //   CONFLICT_DETECTED. Jatuh tempo = tanggal pinjam + 14 hari. INSERT
@@ -133,7 +139,7 @@ export interface LibraryService {
   borrowBook(auth: ServiceAuth, input: { buku_id: string }): Promise<PeminjamanBukuDTO>
   listLoans(
     auth: ServiceAuth,
-    query: { status?: PeminjamanBukuStatus; buku_id?: string; page: number; perPage: number },
+    query: { status?: PeminjamanBukuStatus; buku_id?: string; scope?: 'saya' | 'semua'; page: number; perPage: number },
   ): Promise<{ items: PeminjamanBukuDTO[]; total: number }>
   getLoan(auth: ServiceAuth, id: string): Promise<PeminjamanBukuDTO | null>
   returnBook(auth: ServiceAuth, id: string): Promise<PeminjamanBukuDTO | null>
@@ -365,14 +371,19 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
           return status(403, forbiddenResponse(request, 'Peran Anda tidak boleh melihat daftar pinjaman buku'))
         }
       })
-      // F05 — GET /api/v1/perpustakaan/pinjaman?status=&buku_id=&page=&per_page=
+      // F05 — GET /api/v1/perpustakaan/pinjaman?status=&buku_id=&scope=saya|semua&page=&per_page=
+      // scope=saya (default halaman "Pinjaman Saya"): hanya milik pemanggil,
+      // untuk SEMUA peran termasuk admin. scope=semua ("Semua Pinjaman"):
+      // hanya admin_jurusan/super_admin; non-admin -> 403 (dicek service).
+      // Tanpa scope: perilaku lama (admin -> semua, non-admin -> miliknya).
       .get(
         '/perpustakaan/pinjaman',
         {
-          detail: { tags: ['Perpustakaan'], summary: 'F05 — Daftar pinjaman buku (ter-scope peran)' },
+          detail: { tags: ['Perpustakaan'], summary: 'F05 — Daftar pinjaman buku (scope=saya|semua)' },
           query: t.Object({
             status: t.Optional(PeminjamanBukuStatusEnum),
             buku_id: t.Optional(Uuid),
+            scope: t.Optional(t.Union([t.Literal('saya'), t.Literal('semua')])),
             page: t.Optional(t.Integer({ minimum: 1 })),
             per_page: t.Optional(t.Integer({ minimum: 1 })),
           }),
@@ -382,7 +393,7 @@ export const libraryRoutes = new Elysia({ name: 'library-routes' })
           const { page, perPage } = pagination(query)
           const { items, total } = await libraryService.listLoans(
             { userId: user.id, activeRole },
-            { status: query.status, buku_id: query.buku_id, page, perPage },
+            { status: query.status, buku_id: query.buku_id, scope: query.scope, page, perPage },
           )
           return { data: items, meta: pageMeta(page, perPage, total) }
         })
