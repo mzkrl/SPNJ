@@ -754,7 +754,7 @@ curl -s -b cookies.txt -X POST https://api.ajsb.tech/api/v1/elearning/lab/<lab_i
 | GET | `/api/v1/verify/certificate/:kode` | Verifikasi sertifikat: masukkan kode sertifikat → data peserta + event (atau `404` bila kode tidak ada). Dibatasi 60/menit/IP. |
 | GET | `/api/v1/health` | `{"ok":true}` — liveness. |
 | GET | `/api/v1/health/ready` | Readiness: `{"ok":true,"db":"ok","minio":"ok"}`. Bila salah satu down, `ok:false` + komponen yang down. |
-| GET | `/api/v1/status/summary` | Ringkasan status publik (`{ok, uptimeSec}`). Ada di kode; tidak muncul di `/openapi/json` (tidak diekspos di spesifikasi). |
+| GET | `/api/v1/status/summary` | Ringkasan status publik (`{ok, uptimeSec}`). Muncul di `/openapi/json` (tag Kesehatan, publik minimal). |
 | GET | `/api/v1/status` | Status internal — butuh header rahasia (`X-Status-Key`). Tanpa header → `404` (sengaja disembunyikan). Bukan untuk pemakaian umum. |
 
 **Contoh — verifikasi sertifikat:**

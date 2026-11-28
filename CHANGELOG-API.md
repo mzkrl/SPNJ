@@ -11,15 +11,24 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~08.45 WIB
+## Keadaan saat ini — 28 Nov 2026 ~09.10 WIB
 
-- HEAD `dde06d1`, 122 commit; CI HIJAU run 46094186578 (1362 pass / 0 fail, 65 file).
+- HEAD `eb4ed47`, 127 commit; CI HIJAU run 46095852817 (1368 pass / 0 fail, 66 file).
 - OpenAPI live **134 paths / 163 operasi, 0 operasi tanpa summary**
-  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`). Endpoint putaran 12 — PATCH fasilitas status, POST qr-token rotate/revoke — kini ter-deploy ke api.ajsb.tech; live naik dari 160 ke 163 operasi.
-- Migrasi terakhir: **018** tetap (putaran 13 mengisi `token_hash` seed QR `K7M4P9` + komentar jujur hash tanpa salt; tanpa migrasi baru).
+  (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`; deployment saat ini `cff0024` — deploy `eb4ed47` ditahan sampai final selesai; setelah deploy menjadi **133 paths / 162 operasi** karena GET `/api/v1/status` disembunyikan dari spec).
+- Migrasi terakhir: **018** tetap (putaran 14 tanpa migrasi baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
 ## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~09.00 WIB — HEAD `eb4ed47` (127 commit)
+
+- CORS preflight: `cff0024` (1 baris, `app.ts`) menambahkan `Idempotency-Key` ke `access-control-allow-headers` — POST peminjaman (B05) + registrasi event (E06) yang selalu gagal di browser kini jalan (terverifikasi live: preflight mengembalikan `Idempotency-Key`, POST asli 201). Bukan mirror, bukan restart backend.
+- Backend (`eb4ed47`): GET `/api/v1/status` disembunyikan dari OpenAPI (`hide: true`, seperti seed-reset) — spec live menjadi 133 paths / 162 operasi setelah deploy (deploy ditahan sampai final selesai; live saat ini masih 134/163); `requestContext` membaca status dari `ElysiaStatus` sehingga metrik + log JSON mencatat 404/403 yang benar (sebelumnya 200); regression test baru `round14-fixes.test.ts` (6 tes: preflight B05/E06 + logger).
+- Frontend (`75d16d5`): label jenis pengajuan di Dashboard (`jenis ?? 'peminjaman'`), filter Unit Dokumen memakai `UNIT_LABEL`, komentar usang diperbarui, fail-fast `VITE_API_URL` (throw saat boot bila kosong/placeholder, hanya di PROD).
+- Dokumen (`699ab8c`): `docs/API.md` 134/163 + 5 path baru didokumentasikan; `openapi-integrasi.md` + kronologi putaran 13+14 + placeholder domain → `ajsb.tech`; zip di-rebuild.
+- Test: harness 1368 pass / 0 fail (66 file), CI hijau run 46095852817. Catatan: CI run `75d16d5` sempat GAGAL 1 tes (429 di GET `/health/ready` — limiter readiness 60/menit/IP habis di harness, flaky, bukan regresi).
+- OpenAPI live 134 paths / 163 operasi; migrasi 018 tetap terakhir.
 
 ### 28 Nov 2026 ~08.45 WIB — HEAD `dde06d1` (122 commit)
 
