@@ -11,15 +11,33 @@
 > perubahan merusak API di kemudian hari, ia dicatat di sini dengan label
 > **BREAKING**.
 
-## Keadaan saat ini — 28 Nov 2026 ~07.05 WIB
+## Keadaan saat ini — 28 Nov 2026 ~07.30 WIB
 
-- HEAD `2203f68`, 112 commit; CI hijau run 46085721081.
+- HEAD `df8d4e8`, 115 commit; CI hijau run 46087988021.
 - OpenAPI live **131 paths / 159 operasi, 0 operasi tanpa summary**
   (terverifikasi langsung ke `https://api.ajsb.tech/openapi/json`).
 - Migrasi terakhir: **017** (EXCLUDE tumpang tindih `jadwal_maintenance` + partial-unique satu token QR aktif per event; tanpa tabel baru).
 - 12 modul LIVE; Neon 60 entri (56 tabel + 4 view).
 
-## Kronologi (terbaru dulu)
+## Kronologi (terbaru dulu, semua waktu WIB)
+
+### 28 Nov 2026 ~07.30 WIB — HEAD `df8d4e8` (115 commit)
+
+- Throttle tulis diperluas ke 6 handler (laporan, surat, beasiswa,
+  registrasi event, perpustakaan, e-learning); `foto_url` hanya
+  menerima key internal (URL eksternal ditolak).
+- Rate-window evict hanya entri kedaluwarsa (tanpa evict-oldest);
+  `GET /api/v1/event/:id/qr-token` read-only, `POST` membuat token
+  (rotate token kedaluwarsa diperbaiki).
+- CSV anti-formula (prefix sel `=`, `+`, `-`, `@`); re-check B05 vs
+  B11 dalam transaksi; `deleted_at` maintenance; konflik bentrok
+  kembali 23P01; `expires_at` Kunci API divalidasi ISO ketat.
+- Frontend: auto-submit verifikasi sertifikat (`/verify?kode=`),
+  "Beranda panitia" (OrganizerDashboard), "Layanan Inti" (direktori),
+  "Nilai & Wisuda" (academia), label Admin Jurusan, penjelasan
+  singkatan direktori.
+- OpenAPI tetap 131 paths / 159 operasi; tidak ada migrasi baru
+  (migrasi 017 tetap terakhir).
 
 ### 28 Nov 2026 ~07.05 WIB — HEAD `2203f68` (112 commit)
 
@@ -45,41 +63,41 @@
 - Tidak ada perubahan API — sinkronisasi dokumen putaran 9 saja.
   Perilaku API sama seperti putaran 8 di bawah.
 
-### 27 Nov 2026 — HEAD `70ddd2f` (isi komit putaran 8 Fase 2)
+### 28 Nov 2026 ~06.15 WIB — HEAD `70ddd2f` (isi komit putaran 8 Fase 2)
 
 - Klaim Idempotency-Key C102 diterapkan di dalam transaksi.
 - Gate DB `bun run test`; kontrak alias sesi.
 - Counter `idempotency_put_failed` ditambahkan.
 
-### 27 Nov 2026 — HEAD `738a7f3` (komit "putaran 7 Fase 2")
+### 28 Nov 2026 ~05.50 WIB — HEAD `738a7f3` (komit "putaran 7 Fase 2")
 
 - Pengecualian owner TRUNCATE audit dicabut (migrasi 016 — lihat tabel
   migrasi di bawah); idempotency best-effort; lockout atomik.
 - Audit LOGOUT teramati; `createSession` legacy dihapus.
 
-### 27 Nov 2026 — HEAD `fe7d5ed` (komit "putaran 6 Fase 2")
+### 28 Nov 2026 ~05.20 WIB — HEAD `fe7d5ed` (komit "putaran 6 Fase 2")
 
 - Sinkron lockout dua counter; audit LOGOUT; login atomik.
 - Blokir TRUNCATE audit (migrasi 015); replay paralel E06; bind loopback.
 
-### 27 Nov 2026 — HEAD `e1ab4d1` (komit "putaran 4 Fase 2")
+### 28 Nov 2026 ~04.40 WIB — HEAD `e1ab4d1` (komit "putaran 4 Fase 2")
 
 - Rate limit login per-IP; envelope `request_id`; security headers.
 
-### 27 Nov 2026 — HEAD `9bdbb35` (komit "putaran 3 Fase 2")
+### 28 Nov 2026 ~04.00 WIB — HEAD `9bdbb35` (komit "putaran 3 Fase 2")
 
 - Telemetry auth; log isi laporan; `mapPgError`; metrik; dead code.
-
-### 27 Nov 2026 — HEAD `a40ddf5` (komit "putaran 1 Fase 2")
-
-- Kunci API cookie-only + audit; auth cookie-dulu; status/summary +
-  metrics; OpenAPI lengkap.
-- OpenAPI: 128 paths / 156 operasi.
 
 ### 28 Nov 2026 ~03.30 WIB — HEAD `6268ba2` (88 commit, putaran 2)
 
 - OpenAPI: **128 paths / 156 operasi → 131 paths / 159 operasi**.
   Angka ini tidak berubah sejak itu (putaran 3–9).
+
+### 28 Nov 2026 ~03.00 WIB — HEAD `a40ddf5` (komit "putaran 1 Fase 2")
+
+- Kunci API cookie-only + audit; auth cookie-dulu; status/summary +
+  metrics; OpenAPI lengkap.
+- OpenAPI: 128 paths / 156 operasi.
 
 ### 28 Nov 2026 ~02.00 WIB — Fase 1, HEAD `3e345dd` (81 commit)
 
@@ -91,7 +109,7 @@
 - OpenAPI: 112 → 128 paths; Neon 54 → 60 entri (56 tabel + 4 view).
 - Direktori layanan 33 terintegrasi / 8 sebagian / 33 tautan.
 
-### 27 Nov 2026 — komit `1f4d231` (baseline)
+### 28 Nov 2026 ~01.30 WIB — komit `1f4d231` (baseline)
 
 - API lengkap SuperPNJ: **112 paths** live; **135 operasi**
   (terverifikasi live 28 Nov 2026 01.16 WIB).
