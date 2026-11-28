@@ -86,10 +86,10 @@ const NAV_ITEMS: NavItem[] = [
   { to: ROUTES.directory, label: 'Direktori Layanan', icon: <Globe aria-hidden /> },
   // Profil — di sidebar desktop (di HP sudah ada di bottom nav).
   { to: ROUTES.profile, label: 'Profil', icon: <User aria-hidden /> },
-  // Dokumentasi API — tautan eksternal ke spesifikasi OpenAPI live
-  // (bukan route internal): dibuka di tab baru.
+  // Dokumentasi API — tautan eksternal ke Scalar UI OpenAPI live
+  // (bukan route internal, bukan JSON mentah): dibuka di tab baru.
   {
-    to: `${API_URL}/openapi/json`,
+    to: `${API_URL}/openapi`,
     label: 'Dokumentasi API',
     icon: <Braces aria-hidden />,
     external: true,
