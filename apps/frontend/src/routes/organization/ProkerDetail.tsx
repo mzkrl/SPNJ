@@ -39,6 +39,13 @@ import { ROUTES, organisasiDetail, organisasiProkerProposal } from '@/lib/routes
 
 type Tab = 'tugas' | 'dokumentasi'
 
+/** Label jenis dokumentasi — sama dengan opsi select form tambah dokumentasi. */
+const LABEL_JENIS_DOKUMENTASI: Record<string, string> = {
+  foto: 'Foto',
+  dokumen: 'Dokumen',
+  lainnya: 'Lainnya',
+}
+
 export default function ProkerDetail() {
   const { prokerId = '' } = useParams()
   const { me } = useAuth()
@@ -443,7 +450,7 @@ export default function ProkerDetail() {
                       <div>
                         <p className="font-medium text-slate-900">{d.judul}</p>
                         <p className="text-sm text-slate-600">
-                          {d.jenis} {d.created_at ? `• ${formatTanggalWaktu(d.created_at)}` : ''}
+                          {LABEL_JENIS_DOKUMENTASI[d.jenis] ?? d.jenis} {d.created_at ? `• ${formatTanggalWaktu(d.created_at)}` : ''}
                         </p>
                       </div>
                       <a

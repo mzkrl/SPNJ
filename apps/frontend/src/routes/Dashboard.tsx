@@ -153,6 +153,7 @@ export function tambahHariISO(iso: string, n: number): string {
 
 /** "Selasa, 25 Nov 2026" — Bahasa Indonesia, tanpa tanggal mentah (§4.4). */
 export function formatTanggalPanjang(date: Date): string {
+  if (Number.isNaN(date.getTime())) return 'Tanggal tidak valid'
   return new Intl.DateTimeFormat('id-ID', {
     timeZone: ZONA_WAKTU,
     weekday: 'long',
@@ -171,6 +172,7 @@ export function formatRentangJam(jamMulai?: string | null, jamSelesai?: string |
 
 /** "23.59" dari ISO date-time (jam WIB). */
 export function formatJam(deadlineISO: string): string {
+  if (Number.isNaN(new Date(deadlineISO).getTime())) return 'Tanggal tidak valid'
   return new Intl.DateTimeFormat('id-ID', { timeZone: ZONA_WAKTU, hour: '2-digit', minute: '2-digit' })
     .format(new Date(deadlineISO))
     .replace(':', '.')
@@ -181,6 +183,7 @@ export function formatJam(deadlineISO: string): string {
  * "Lusa, 23.59" / "Rabu, 27 Nov 2026, 23.59" — bukan tanggal mentah.
  */
 export function formatDeadline(deadlineISO: string, now: Date): string {
+  if (Number.isNaN(new Date(deadlineISO).getTime())) return 'Tanggal tidak valid'
   const jam = formatJam(deadlineISO)
   const hariIni = tanggalISO(now)
   const hariDeadline = tanggalISO(new Date(deadlineISO))

@@ -22,7 +22,7 @@ lalu `{facilityRoutes}` di dalam `<Routes>`.
 - **Availability (B03):** slot `Terisi` menampilkan label `penyebab` (kuliah/peminjaman/event/maintenance); slot `Kosong` bisa diketik → form B-02 terisi fasilitas + tanggal + jam.
 - **Ajukan (B05):** kirim `Idempotency-Key: <uuid>` (satu kunci per pengajuan, `crypto.randomUUID()`). Bentrok → `409 CONFLICT_DETECTED`, baris TIDAK disimpan; `alternatives[]` dirender sebagai tombol pengisi ulang tanggal/jam.
 - **Keputusan (B07):** sebelum Setujui, frontend cek ulang bentrok via `GET /api/v1/calendar/conflicts?exclude_peminjaman_id=` (C08) dan memperingatkan bila kini bentrok; server tetap otoritas akhir (cek ulang dalam transaksi). Tolak wajib `catatan_pengelola` — tombol Tolak nonaktif tanpa alasan.
-- **Error:** semua tampilan error menunjukkan pesan server + `error_code` + `request_id` ("Kode: req_…").
+- **Error:** semua tampilan error menunjukkan pesan server + "Kode laporan".
 - **Foto:** `foto_url` dipakai apa adanya; path relatif dinormalisasi ke origin API (streaming backend, panduan §2h). Tidak ada fetch langsung ke MinIO. Bila `foto_url` kosong → placeholder.
 - **Scope daftar:** server yang membatasi (mahasiswa: miliknya; pengelola: fasilitasnya; admin: jurusannya) — frontend tidak mengirim `peminjam_id` eksplisit di "Peminjaman Saya".
 

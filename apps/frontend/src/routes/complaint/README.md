@@ -26,7 +26,7 @@ const ComplaintRoutes = lazy(() => import('@/routes/complaint/routes'))
 - `api.ts` — C101–C105 + `uploadPhoto()` (proxy backend).
 - `photo.ts` — validasi foto klien: JPEG/PNG/WebP, maks 2 MB, **magic bytes**.
 - `StatusBadge.tsx`, `ErrorBox.tsx` — lencana status; kotak error (selalu
-  menampilkan `error_code` + `request_id` dari `ApiError`).
+  menampilkan pesan + "Kode laporan" dari `ApiError`).
 - `ComplaintForm.tsx`, `ComplaintList.tsx`, `ComplaintDetail.tsx` — layar.
 - `ListPage.tsx`, `CreatePage.tsx`, `DetailPage.tsx`, `routes.tsx` — halaman + wiring.
 - `photo.test.ts`, `types.test.ts` — test unit (`bun test src/routes/complaint/`).
@@ -34,8 +34,8 @@ const ComplaintRoutes = lazy(() => import('@/routes/complaint/routes'))
 ## Kontrak yang dipakai
 
 - C101 `GET /api/v1/laporan?kategori=&status=&sort=-created_at` — filter
-  `lokasi` dilakukan di klien (parameter itu disebut di katalog, belum ada di
-  skema OpenAPI). Daftar dipaginasikan `{ data, meta }` atau array telanjang.
+  `lokasi` dilakukan di klien (spec live `GET /api/v1/laporan/` memang punya
+  query param `lokasi`). Daftar dipaginasikan `{ data, meta }` atau array telanjang.
 - C102 `POST /api/v1/laporan` `{ kategori, lokasi, fasilitas_id?, deskripsi, foto_url? }` → status awal `diajukan`.
 - C103 `GET /api/v1/laporan/{id}` → `{ data: LaporanDetail }` (`riwayat[]`).
 - C104 `PATCH /api/v1/laporan/{id}/status` `{ status, pesan*, petugas_id?, eta?, alasan_penolakan? }` —

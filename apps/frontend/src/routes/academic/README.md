@@ -15,7 +15,7 @@ ubah jadwal dosen (K-02), kalender akademik. Alur A01–A08, endpoint A01–A11
 | `api.ts` | Semua panggilan via SATU wrapper `@/api/client` (A01, A03, A04, A05, A11, C07, C08) |
 | `types.ts` | Tipe dari OpenAPI §3 + `database-schema.sql` |
 | `helpers.ts` | Fungsi murni tanggal/jam/error (diuji di `helpers.test.ts`) |
-| `shared.tsx` | Potongan bersama: `StatusBadge`, `JenisBadge`, `ErrorBox` (error_code + request_id), `EmptyState`, `ListSkeleton` |
+| `shared.tsx` | Potongan bersama: `StatusBadge`, `JenisBadge`, `ErrorBox` (pesan + "Kode laporan"), `EmptyState`, `ListSkeleton` |
 | `index.ts` | Barrel + tabel `ACADEMIC_ROUTES` untuk wiring |
 
 ## Wiring (dilakukan pemilik App.tsx — file ini TIDAK disentuh pekerja modul)
@@ -40,15 +40,15 @@ const KalenderPage = lazy(() => import('@/routes/academic/KalenderPage'))
   alasan (wajib — dicatat di `audit_log` server) dan menampilkan catatan bahwa
   tindak lanjut (kelas pengganti / sesi minggu depan lebih lama) menjadi
   tanggung jawab dosen. Server tetap penegak akhir (403 bila bukan kelas yang
-  ia ampu → ditampilkan dengan `error_code` + `request_id`).
+  ia ampu → ditampilkan dengan pesan + "Kode laporan").
 - **Bentrok:** sebelum simpan, layar memanggil `GET /calendar/conflicts`
   (C08) untuk slot baru. Bila `bentrok: true`, tampilkan penabrak +
   `alternatives[]` + "Pakai slot ini" (mengisi jam + hari dari tanggal
   alternatif). Bila server menjawab 409 `CONFLICT_DETECTED` saat PATCH, layar
-  menampilkan pesan server + kode + `request_id`, lalu menjalankan ulang C08
+  menampilkan pesan server + "Kode laporan", lalu menjalankan ulang C08
   untuk mengambil `alternatives[]` terbaru.
-- **Error:** setiap kegagalan menampilkan pesan server + `Kode error: …` +
-  `Kode permintaan: req_…` (panduan §4.2). `VALIDATION_ERROR` memetakan
+- **Error:** setiap kegagalan menampilkan pesan server + "Kode laporan"
+  (panduan §4.2). `VALIDATION_ERROR` memetakan
   `details[]` ke pesan di bawah field yang salah.
 - **RBAC baca:** mahasiswa hanya melihat jadwal kelasnya (server memfilter);
   tombol ubah disembunyikan untuk peran lain (design-system: menu/aksi yang
@@ -88,10 +88,8 @@ const KalenderPage = lazy(() => import('@/routes/academic/KalenderPage'))
    dari `ui/` + HTML/Tailwind polos dengan pola yang sama di `shared.tsx`
    (bukan komponen baru per layar). Bila `bunx shadcn add …` dijalankan,
    ganti isi `shared.tsx` — layar tidak berubah.
-7. **Backend Akademik masih stub** (`apps/backend/src/modules/academic/`
-   hanya `/_stub`). Validasi di sini: `tsc --noEmit` + `bun test` + `vite
-   build` saja; uji live A01/A03/C07/C08 belum bisa dilakukan sampai backend
-   Modul A jalan.
+7. **Backend Modul A LIVE** — 14 endpoint `/api/v1/akademia` (ada di spec
+   live 133/162). Uji live A01/A03/C07/C08 bisa dilakukan terhadap API live.
 
 ## Validasi
 
