@@ -26,7 +26,7 @@ Petugas — petugas@demo.pnj.ac.id
 |---|---|
 | Backend | **ElysiaJS 2 (2.0.0-rc.4, pin exact)** + Bun |
 | Frontend | React + Vite SPA, shadcn/ui + Tailwind, font Inter self-hosted |
-| Database | PostgreSQL 16 self-hosted (VPS) |
+| Database | PostgreSQL 16 self-hosted (VPS) (Planned, Demo on PostgreSQL 18 cloud-hosted (neon.com) |
 | Storage | MinIO self-hosted (VPS, hanya localhost) |
 | Deploy | Frontend: Cloudflare Pages · Backend: VPS + Caddy (TLS) |
 | Auth | Credentials + session Postgres + cookie `__Host-sid` (bcrypt cost 10) |
