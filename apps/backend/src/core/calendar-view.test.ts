@@ -168,6 +168,19 @@ describe('C06 — dashboard: satu query per sumber, gabung di service', () => {
     expect(tugasCall.values[0]).toBe('dsn-1')
   })
 
+  test('Minggu 29 Nov 2026: tanpa query kuliah (hari_enum hanya Senin–Sabtu), kuliah_hari_ini kosong', async () => {
+    // CI 29 Nov 2026 (Minggu): dashboard 500 — hariIndonesia() mengembalikan
+    // "Minggu" dan getDashboard meng-bind-nya ke j.hari (hari_enum) → Postgres
+    // menolak (invalid input value for enum hari_enum). Di hari Minggu tidak
+    // ada kuliah, jadi query kuliah dilewati dan hasilnya [].
+    const { exec, calls } = createFakeExec(routes)
+    const d = await getDashboard(exec, mhsScope, new Date('2026-11-29T05:00:00Z')) // Minggu, 29 Nov 2026, 12.00 WIB
+    expect(d.tanggal).toBe('2026-11-29')
+    expect(calls.filter((c) => c.text.includes('FROM jadwal_kuliah j')).length).toBe(0)
+    expect(d.kuliah_hari_ini).toEqual([])
+    expect(calls.length).toBe(5) // 6 sumber minus kuliah
+  })
+
   test('walkthrough 28 Nov #17: pengumuman jurusan tampil + event bawa terdaftar/hadir', async () => {
     // Sebelum perbaikan: query pengumuman hanya 'kampus' + 'kelas', padahal
     // SEMUA pengumuman seed adalah 'jurusan' — dashboard selalu "Belum ada

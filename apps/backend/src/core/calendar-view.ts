@@ -113,7 +113,9 @@ export function todayJakarta(d = new Date()): string {
   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
 }
 
-/** Nama hari Indonesia ('Senin'..'Sabtu') untuk tanggal YYYY-MM-DD. */
+/** Nama hari Indonesia untuk tanggal YYYY-MM-DD. Perhatian: bisa "Minggu"
+ * (hari libur, tidak ada di hari_enum Senin–Sabtu) — pemanggil TIDAK BOLEH
+ * meng-bind hasilnya ke kolom hari_enum. */
 export function hariIndonesia(tanggal: string): string {
   const name = new Intl.DateTimeFormat('id-ID', { weekday: 'long', timeZone: 'Asia/Jakarta' }).format(
     new Date(`${tanggal}T12:00:00+07:00`),
@@ -470,8 +472,14 @@ export async function getDashboard(exec: SqlExec, scope: CalendarScope, now = ne
   const mingguDepan = addDays(today, 6)
 
   // 1 — kuliah hari ini (kelas dalam lingkup; canSeeAll = semua kelas).
-  const qKuliah = exec(
-    `SELECT j.id, mk.nama AS mata_kuliah, k.nama AS kelas, f.nama AS ruangan,
+  // Hari Minggu tidak ada kuliah: hari_enum hanya Senin–Sabtu, jadi "Minggu"
+  // TIDAK BOLEH di-bind ke j.hari — Postgres menolaknya (invalid input value
+  // for enum hari_enum) dan dashboard 500 setiap hari Minggu (CI 29 Nov 2026:
+  // 5 dari 7 fail). Di hari Minggu kembalikan [] tanpa query.
+  let qKuliah: Promise<Array<Record<string, unknown>>> = Promise.resolve([])
+  if (hari !== 'Minggu') {
+    qKuliah = exec(
+      `SELECT j.id, mk.nama AS mata_kuliah, k.nama AS kelas, f.nama AS ruangan,
             j.jam_mulai::text AS jam_mulai, j.jam_selesai::text AS jam_selesai, j.status::text AS status
      FROM jadwal_kuliah j
      JOIN mata_kuliah mk ON mk.id = j.mata_kuliah_id
@@ -480,8 +488,9 @@ export async function getDashboard(exec: SqlExec, scope: CalendarScope, now = ne
      WHERE j.status = 'aktif' AND j.deleted_at IS NULL AND j.hari = $1
        AND ($2::boolean OR j.kelas_id = ANY($3::uuid[]))
      ORDER BY j.jam_mulai`,
-    [hari, scope.canSeeAll, scope.kelasIds],
-  )
+      [hari, scope.canSeeAll, scope.kelasIds],
+    )
+  }
 
   // 2 — tugas mendesak <48 jam (mahasiswa: yang belum dikerjakan; dosen: yang dibuatnya).
   let qTugas: Promise<Array<Record<string, unknown>>> = Promise.resolve([])
